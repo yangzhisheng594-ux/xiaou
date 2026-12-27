@@ -39,9 +39,9 @@ fun LiquidGlassSurface(
     val isDark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(cornerRadius)
     val baseColor = if (isDark) {
-        Color(0xFF171B24).copy(alpha = alpha.coerceIn(0.88f, 0.96f))
+        Color(0xFF171B24).copy(alpha = alpha.coerceIn(0.60f, 0.96f))
     } else {
-        Color(0xFFF8FAFD).copy(alpha = alpha.coerceIn(0.90f, 0.97f))
+        Color(0xFFF8FAFD).copy(alpha = alpha.coerceIn(0.60f, 0.97f))
     }
     val highlightBrush = Brush.verticalGradient(
         colors = if (isDark) {

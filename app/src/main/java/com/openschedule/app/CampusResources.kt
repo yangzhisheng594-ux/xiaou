@@ -1,0 +1,149 @@
+package com.openschedule.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import java.time.LocalDate
+import org.json.JSONArray
+
+internal data class Guide(
+    val title: String, val audience: String, val materials: String, val steps: String, val caution: String,
+    val url: String = PORTAL_URL, val checked: String? = null,
+) {
+    val source get() = "来源：华农办事入口 $url · ${checked?.let { "核对于 $it" } ?: "流程待校方核对"}"
+    val body get() = "$title · $audience\n材料：$materials\n步骤：$steps\n注意：$caution\n$source"
+}
+
+internal val guides = listOf(
+    Guide("宿舍报修", "宿舍设施损坏", "楼栋、寝室号、故障位置、现场照片和联系电话",
+        "登录校园维修报修，选择报修区域和故障类别。写明故障现象及可上门时段，提交后保存工单号，在「请假报修」查看进度。",
+        "漏电或大量漏水时先远离现场并联系宿管，别等待线上工单。", "https://bx.hzau.edu.cn/wxweb/"),
+    Guide("请假", "因病或因事需要请假", "起止时间、原因、去向、联系方式和学院要求的证明",
+        "进入新学工系统，搜索「请假」，选择相应类型，填写时间和去向并上传材料。提交后查看审批进度，返校后按要求销假。",
+        "提交后仍需确认获批。涉及考试时另向学院确认缓考手续。", "https://bkxgxt.hzau.edu.cn/"),
+    Guide("在读证明", "需要证明在校身份", "学号、用途、语言版本及收件方要求",
+        "登录校园门户，检索「在读证明」或「自助打印」。核对学籍信息，按页面提供的方式下载或打印。查不到入口时联系学院教学办。",
+        "先向接收方确认是否接受电子章、是否要求英文版。"),
+    Guide("体测", "预约或查询体测", "学号、测试批次、免测或缓测证明（如需）", "在「健康运动」查看体测信息，按体育课通知选择场次，到场前再核对场地。", "缓测和免测以本学期体育部门通知为准。"),
+    Guide("评教", "课程评价开放期间", "学期和课程清单", "进入教务系统，选择当前学期的教学评价，逐门填写并亲自提交。回到列表查看完成状态。", "请以教务系统截止日期为准，小U不会代填。", STUDY_URL),
+    Guide("转专业", "计划变更专业", "成绩单、意向专业及接收学院要求", "检索当年转专业通知，核对接收条件，按通知申请并跟踪考核与公示。", "名额和时间逐年变动。", "https://www.hzau.edu.cn/"),
+    Guide("奖学金", "申请校院奖项", "成绩、获奖材料和评审表", "向辅导员确认评审范围，在通知指定系统申报并核对公示。", "综合测评口径按学院通知执行。"),
+    Guide("助学贷款", "办理生源地或校园地贷款", "身份证明、学籍信息和受理回执", "向学院资助老师确认贷款类型和受理部门，按通知提交并核验回执。", "不要向非官方渠道提供证件或验证码。"),
+    Guide("勤工俭学", "申请校内岗位", "个人简历、空闲时段", "查询资助中心或学院招聘信息，联系用人单位，按要求登记工时。", "先核实岗位来源，警惕押金。"),
+    Guide("社团注册", "新建社团或学年注册", "章程、负责人及指导教师信息", "联系校团委确认当期要求，整理申请材料并跟进审核。", "新建和年度注册流程不同。"),
+    Guide("经费报销", "办理项目报销", "发票、支付凭证、预算及审批记录", "向项目负责人核对经费科目及抬头，在财务系统提交，按要求递交原件。", "购买前确认是否需要事前审批。"),
+    Guide("实习盖章", "实习材料需要用印", "实习协议、单位信息、学院模板", "先向学院教学办确认章种和用印流程，核对协议后提交审批。", "确认是否需单位先盖章。"),
+    Guide("毕业流程", "毕业离校", "毕业资格核查结果、离校清单", "查看学院离校通知，完成学分核对、图书归还和宿舍交接，按通知领证。", "按离校系统逐项核对状态。"),
+    Guide("档案去向", "毕业生档案转递", "接收单位全称、地址和联系方式", "向接收单位核实接收资格，按学院通知填报去向，寄出后追踪签收。", "档案接收地址可能不同于工作地址。"),
+    Guide("户口迁移", "户口在学校集体户的学生", "身份证明、落户地要求及毕业信息", "先问落户地户籍部门，再向学校户籍管理部门核对迁出材料，按要求办理。", "未迁入学校集体户的同学先确认本人户籍所在地。"),
+)
+
+@Composable
+internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -> Unit) {
+    var index by rememberSaveable { mutableIntStateOf(-1) }
+    val close = { if (index >= 0) index = -1 else back() }
+    BackHandler(onBack = close)
+    val guide = guides.getOrNull(index)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CampusTitle(guide?.title ?: "办事指南", close)
+        if (guide == null) {
+            Text("办理前请以学校当期通知为准。下列清单用于准备材料，尚未完成校方核对。", color = tone(3))
+            guides.forEachIndexed { i, g -> ListItem(headlineContent = { Text(g.title) }, supportingContent = { Text(g.audience) },
+                trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { index = i }) }
+        } else {
+            Text(guide.audience); Text(guide.source, color = if (guide.checked == null || LocalDate.parse(guide.checked).plusMonths(3).isBefore(LocalDate.now())) tone(3) else tone(1))
+            listOf("准备材料" to guide.materials, "办理步骤" to guide.steps, "常见卡点" to guide.caution).forEach { (key, value) ->
+                Text(key, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text(value, lineHeight = 26.sp)
+            }
+            Button({ open(guide.url) }, Modifier.fillMaxWidth()) { Text("前往学校入口") }
+            Row { TextButton({ ask("怎么办理${guide.title}？") }) { Text("问小U") }
+                TextButton({ open("https://github.com/yangzhisheng594-ux/xiaou/issues/new?title=" + android.net.Uri.encode("指南纠错 · ${guide.title}")) }) { Text("反馈错误") } }
+        }
+    }
+}
+
+private data class MaterialLink(val subject: String, val name: String, val url: String, val code: String, val date: String, val bytes: Long)
+
+@Composable
+internal fun Materials(back: () -> Unit) {
+    val context = LocalContext.current
+    val catalog = remember {
+        runCatching {
+            val rows = JSONArray(context.assets.open("materials.json").bufferedReader().use { it.readText() })
+            (0 until rows.length()).map { i -> rows.getJSONObject(i).run {
+                MaterialLink(getString("subject"), getString("name"), getString("url"), optString("code"), optString("date"), optLong("bytes"))
+            } }.filter { it.url.startsWith("https://pan.baidu.com/") && it.subject.isNotBlank() }
+        }.getOrDefault(emptyList())
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableIntStateOf(0) }
+    var grid by rememberSaveable { mutableStateOf(true) }
+    var selected by rememberSaveable { mutableStateOf("") }
+    val close = { if (selected.isEmpty()) back() else selected = "" }
+    BackHandler(onBack = close)
+    val results = catalog.filter { (it.subject + it.name).contains(query.trim(), true) }
+    val groups = results.groupBy { it.subject }.entries.toList()
+    val ordered = when (sort) {
+        1 -> groups.sortedBy { it.key }
+        2 -> groups.sortedByDescending { it.value.maxOf(MaterialLink::date) }
+        3 -> groups.sortedByDescending { it.value.sumOf(MaterialLink::bytes) }
+        else -> groups
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CampusTitle(selected.ifEmpty { "资料库" }, close) { IconButton({ grid = !grid }) { Icon(if (grid) Icons.Rounded.List else Icons.Rounded.GridView, "切换视图") } }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("搜课件、历年卷、笔记") })
+        if (selected.isEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label -> FilterChip(sort == i, { sort = i }, { Text(label) }) }
+            }
+            Text("${groups.size} 个文件夹")
+            if (catalog.isEmpty()) Text("资料库维护中，暂无经核对的网盘链接。")
+            ordered.chunked(if (grid) 2 else 1).forEachIndexed { i, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEachIndexed { j, group ->
+                        Surface({ selected = group.key }, Modifier.weight(1f), shape = RoundedCornerShape(16.dp), color = tone(i * 2 + j).copy(0.12f)) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(group.key.take(1), Modifier.background(tone(i * 2 + j), RoundedCornerShape(9.dp)).padding(9.dp), color = MaterialTheme.colorScheme.surface)
+                                Text(group.key, Modifier.padding(start = 9.dp))
+                            }
+                        }
+                    }
+                    if (grid && row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        } else {
+            val files = results.filter { it.subject == selected }
+            if (files.isEmpty()) Text("没有匹配的资料")
+            files.forEach { file -> ListItem(headlineContent = { Text(file.name) }, supportingContent = { Text(file.date) }, trailingContent = {
+                TextButton({
+                    val clip = file.url + if (file.code.isBlank()) "" else "  提取码 ${file.code}"
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(file.name, clip))
+                    Toast.makeText(context, "网盘信息已复制", Toast.LENGTH_SHORT).show()
+                }) { Text("复制链接") }
+            }) }
+        }
+    }
+}

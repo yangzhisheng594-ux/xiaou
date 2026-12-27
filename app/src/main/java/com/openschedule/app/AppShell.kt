@@ -332,16 +332,12 @@ fun AppShell(
     val pluginStates by graph.pluginRuntime.states.collectAsStateWithLifecycle()
     val moduleWidgets by graph.pluginRuntime.homeWidgets.collectAsStateWithLifecycle()
     val nativePlugins by graph.nativePlugins.plugins.collectAsStateWithLifecycle()
-    val installedModules by graph.moduleStore.modules.collectAsStateWithLifecycle()
-
-    val homeViewModel = rememberedViewModel(HomeViewModel::class.java, "home") {
-        HomeViewModel(graph.timetableStore, graph.weatherStore)
-    }
-
     val moduleScreens by graph.pluginRuntime.screens.collectAsStateWithLifecycle()
     val openModuleScreen = openModuleId?.let { moduleScreens[it] }
 
+    var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
     val openDestination: (String) -> Unit = { id ->
+        browserUrl = null
         selectedId = id
         pluginSettingsId = null
         wallpaperOpen = false
@@ -349,143 +345,26 @@ fun AppShell(
         openNativeId = null
     }
 
-    val homeShortcuts = listOf(
-        HomeShortcut(
-            id = "timetable",
-            label = "课表",
-            iconKey = "calendar",
-            installed = "timetable" !in settings.disabledPlugins,
-        ),
-        HomeShortcut(
-            id = "hotwater",
-            label = "热水",
-            iconKey = "water",
-            installed = "hotwater" !in settings.disabledPlugins,
-        ),
-        HomeShortcut(
-            id = "scores",
-            label = "成绩",
-            iconKey = "school",
-            installed = "scores" !in settings.disabledPlugins,
-        ),
-        HomeShortcut(id = "plugins", label = "插件", iconKey = "extension", installed = true),
-        HomeShortcut(id = "settings", label = "我的", iconKey = "settings", installed = true),
-    )
-    val externalHomeWidgets = listOf(
-        HomeWidgetSpec(
-            id = "hotwater",
-            title = "热水",
-            iconKey = "water",
-            available = "hotwater" !in settings.disabledPlugins,
-            content = { modifier ->
-                HotWaterHomeWidget(
-                    modifier = modifier,
-                    onOpen = { openDestination("hotwater") },
-                )
-            },
-        ),
-        HomeWidgetSpec(
-            id = "scores",
-            title = "GPA",
-            iconKey = "school",
-            available = "scores" !in settings.disabledPlugins,
-            content = { modifier ->
-                ScoresHomeWidget(
-                    modifier = modifier,
-                    onOpen = { openDestination("scores") },
-                )
-            },
-        ),
-    ) + moduleWidgets.map { widget ->
-        HomeWidgetSpec(
-            id = widget.widgetId,
-            title = widget.spec.title.ifBlank { "插件组件" },
-            iconKey = widget.spec.iconKey,
-            available = pluginStates[widget.pluginId]?.status == PluginRuntime.Status.Active,
-            content = { modifier ->
-                PluginViewContent(
-                    node = widget.spec.view,
-                    onAction = { action ->
-                        graph.pluginRuntime.dispatchAction(widget.pluginId, action)
-                    },
-                    modifier = modifier,
-                )
-            },
-        )
-    } + nativePlugins
-        .filter { it.status == NativePluginRuntime.Status.Active }
-        .flatMap { plugin ->
-            plugin.widgets.map { widget ->
-                HomeWidgetSpec(
-                    id = plugin.widgetType(widget.id),
-                    title = widget.title,
-                    iconKey = widget.iconKey,
-                    available = true,
-                    content = { modifier ->
-                        NativePluginWidgetView(
-                            factory = {
-                                graph.nativePlugins.createWidgetView(
-                                    plugin.id,
-                                    widget.id,
-                                    context,
-                                )
-                            },
-                            modifier = modifier.clickable { openNativeId = plugin.id },
-                        )
-                    },
-                )
+    // The original widget canvas remains in feature/home. XiaoU uses the campus directory.
+    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
+    val refreshing by graph.announcementStore.refreshing.collectAsStateWithLifecycle()
+    val timetable by graph.timetableStore.timetable.collectAsStateWithLifecycle()
+    var chatPrefill by rememberSaveable { mutableStateOf<String?>(null) }
+    val launchTool: (String) -> Unit = { key ->
+        when {
+            key.startsWith("hzau.") -> openNativeId = key
+            key in listOf("enroll", "evaluate") -> browserUrl = STUDY_URL
+            key == "portal" -> browserUrl = PORTAL_URL
+            key == "rain" -> browserUrl = "https://www.yuketang.cn/"
+            key == "card" || key == "phone" || key.startsWith("service") -> {
+                Toast.makeText(context, "此服务维护中，暂未接入数据源", Toast.LENGTH_LONG).show()
             }
-        }
-
-    val homeApps = buildList {
-        if ("timetable" !in settings.disabledPlugins) {
-            add(HomeAppEntry("timetable", "课程表", "周课表与导入", "calendar", 0xFF1F5EFF))
-        }
-        if ("hotwater" !in settings.disabledPlugins) {
-            add(HomeAppEntry("hotwater", "热水", "宿舍热水控制", "water", 0xFF0284C7))
-        }
-        if ("scores" !in settings.disabledPlugins) {
-            add(HomeAppEntry("scores", "成绩", "GPA 与体测", "school", 0xFF7C3AED))
-        }
-        nativePlugins.filter { it.status == NativePluginRuntime.Status.Active }.forEach { plugin ->
-            val accent = when {
-                plugin.id.contains("mobility") -> 0xFF0D9488
-                plugin.id.contains("utilities") -> 0xFFEA580C
-                plugin.id.contains("health") -> 0xFF16A34A
-                plugin.id.contains("calendar") -> 0xFF1F5EFF
-                plugin.id.contains("exams") -> 0xFFDC2626
-                plugin.id.contains("venues") -> 0xFF0284C7
-                plugin.id.contains("library") -> 0xFF7C3AED
-                plugin.id.contains("freeroom") -> 0xFF0E7C66
-                plugin.id.contains("affairs") -> 0xFFD97706
-                else -> 0xFF1F5EFF
+            key in settings.disabledPlugins -> {
+                Toast.makeText(context, "已停用，可在插件管理中恢复", Toast.LENGTH_LONG).show()
+                openDestination("plugins")
             }
-            add(
-                HomeAppEntry(
-                    id = "native:${plugin.id}",
-                    title = plugin.label,
-                    subtitle = plugin.screens.firstOrNull()?.title ?: "校园插件",
-                    iconKey = plugin.iconKey,
-                    accentHex = accent,
-                    isPlugin = true,
-                ),
-            )
+            else -> openDestination(key)
         }
-        moduleScreens.keys.forEach { modId ->
-            val spec = moduleScreens[modId]
-            add(
-                HomeAppEntry(
-                    id = "mod:$modId",
-                    title = spec?.screen?.title?.ifBlank { modId } ?: modId,
-                    subtitle = "扩展模块",
-                    iconKey = "extension",
-                    accentHex = 0xFF4F46E5,
-                    isPlugin = true,
-                ),
-            )
-        }
-        add(HomeAppEntry("plugins", "插件", "市场与管理", "extension", 0xFF0F766E))
-        add(HomeAppEntry("settings", "设置", "账号与外观", "settings", 0xFF475569))
     }
 
     val destinations = listOf(
@@ -495,61 +374,26 @@ fun AppShell(
             iconKey = "home",
             defaultOrder = 0,
             content = {
-                HomeScreen(
-                    viewModel = homeViewModel,
-                    layout = settings.homeLayout,
-                    onLayoutChange = { layout ->
-                        graph.settingsStore.update { it.copy(homeLayout = layout) }
-                    },
-                    externalWidgets = externalHomeWidgets,
-                    shortcuts = homeShortcuts,
-                    timetableEnabled = "timetable" !in settings.disabledPlugins,
-                    onOpen = openDestination,
-                    unreadAnnouncements = unreadAnnouncements,
-                    onOpenAnnouncements = {
-                        announcementToShow = announcements.firstOrNull {
-                            it.id !in announcementReadIds
-                        }
-                    },
-                    homeStyle = settings.homeStyle,
-                    onHomeStyleChange = { style ->
-                        graph.settingsStore.update { it.copy(homeStyle = style) }
-                    },
-                    allApps = homeApps,
-                    onOpenApp = { key ->
-                        when {
-                            key.startsWith("native:") -> {
-                                if (settings.nav.any { it.id == key && it.visible }) {
-                                    openDestination(key)
-                                } else {
-                                    openModuleId = null
-                                    pluginSettingsId = null
-                                    wallpaperOpen = false
-                                    openNativeId = key.removePrefix("native:")
-                                }
-                            }
-                            key.startsWith("mod:") -> {
-                                if (settings.nav.any { it.id == key && it.visible }) {
-                                    openDestination(key)
-                                } else {
-                                    openNativeId = null
-                                    pluginSettingsId = null
-                                    wallpaperOpen = false
-                                    openModuleId = key.removePrefix("mod:")
-                                }
-                            }
-                            else -> openDestination(key)
-                        }
-                    },
-                )
+                CampusHome(announcements, announcementReadIds, { announcementToShow = it }, launchTool,
+                    { chatPrefill = it }, { uiScope.launch {
+                        if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
+                    } }, refreshing)
             },
         ),
         PluginDestination(
-            id = "timetable",
-            label = "课表",
-            iconKey = "calendar",
-            defaultOrder = 1,
-            pluginId = null,
+            id = "guide", label = "办事指南", iconKey = "list", defaultOrder = 7,
+            content = { GuideList({ openDestination("home") }, { browserUrl = it }, { chatPrefill = it }) },
+        ),
+        PluginDestination(
+            id = "materials", label = "资料库", iconKey = "list", defaultOrder = 8,
+            content = { Materials { openDestination("home") } },
+        ),
+        PluginDestination(
+            id = "timetable", label = "课表", iconKey = "calendar", defaultOrder = 1,
+            content = { CampusSchedule(timetable, { openDestination("manage") }, { openDestination("settings") }) },
+        ),
+        PluginDestination(
+            id = "manage", label = "课表管理", iconKey = "calendar", defaultOrder = 9,
             content = {
                 val viewModel = rememberedViewModel(TimetableViewModel::class.java, "timetable") {
                     TimetableViewModel(
@@ -758,9 +602,9 @@ fun AppShell(
     BackHandler(
         enabled = pluginSettingsId == null &&
             navSlots.none { it.id == active.id } &&
-            active.id != "home",
+            openModuleId == null && openNativeId == null && browserUrl == null && active.id != "home",
     ) {
-        selectedId = "home"
+        selectedId = if (active.id == "manage") "timetable" else "home"
     }
     BackHandler(enabled = wallpaperOpen) {
         wallpaperOpen = false
@@ -796,6 +640,7 @@ fun AppShell(
                         .padding(innerPadding),
                 ) {
                     when {
+                        browserUrl != null -> CampusBrowser(browserUrl!!) { browserUrl = null }
                         openNativeId != null -> {
                             val plugin = nativePlugins.firstOrNull { it.id == openNativeId }
                             NativePluginScreen(
@@ -872,7 +717,7 @@ fun AppShell(
             FloatingNav(
                 slots = navSlots,
                 destinations = destinations,
-                activeId = active.id,
+                activeId = if (active.id == "manage") "timetable" else active.id,
                 opacity = settings.navOpacity,
                 badgedIds = if (showUpdateDot) setOf("settings") else emptySet(),
                 onSelect = { id ->
@@ -888,6 +733,13 @@ fun AppShell(
             )
             }
 
+            if (chatPrefill != null) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { chatPrefill = null }, title = { Text("问小U") },
+                    text = { Text("请先前往我的配置模型") },
+                    confirmButton = { androidx.compose.material3.TextButton({ chatPrefill = null; openDestination("settings") }) { Text("去设置") } },
+                )
+            }
             if (showOnboarding) {
                 WelcomeSteps(
                     onFinish = { destination ->
