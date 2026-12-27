@@ -349,7 +349,9 @@ fun AppShell(
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     val refreshing by graph.announcementStore.refreshing.collectAsStateWithLifecycle()
     val timetable by graph.timetableStore.timetable.collectAsStateWithLifecycle()
-    var chatPrefill by rememberSaveable { mutableStateOf<String?>(null) }
+    val assistant = rememberedViewModel(AssistantState::class.java, "xiaou") {
+        AssistantState(context.applicationContext as android.app.Application)
+    }
     val launchTool: (String) -> Unit = { key ->
         when {
             key.startsWith("hzau.") -> openNativeId = key
@@ -375,14 +377,14 @@ fun AppShell(
             defaultOrder = 0,
             content = {
                 CampusHome(announcements, announcementReadIds, { announcementToShow = it }, launchTool,
-                    { chatPrefill = it }, { uiScope.launch {
+                    { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
                     } }, refreshing)
             },
         ),
         PluginDestination(
             id = "guide", label = "办事指南", iconKey = "list", defaultOrder = 7,
-            content = { GuideList({ openDestination("home") }, { browserUrl = it }, { chatPrefill = it }) },
+            content = { GuideList({ openDestination("home") }, { browserUrl = it }, { assistant.ask(it) }) },
         ),
         PluginDestination(
             id = "materials", label = "资料库", iconKey = "list", defaultOrder = 8,
@@ -522,6 +524,7 @@ fun AppShell(
                         graph.nativePlugins.emitHostEvent(CampusAccountStore.EVENT_ACCOUNT_UPDATED)
                     },
                     onReplayOnboarding = { onboardingReplayOpen = true },
+                    assistantSettings = { AssistantSettings(assistant, launchTool) },
                 )
             },
         ),
@@ -733,13 +736,7 @@ fun AppShell(
             )
             }
 
-            if (chatPrefill != null) {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { chatPrefill = null }, title = { Text("问小U") },
-                    text = { Text("请先前往我的配置模型") },
-                    confirmButton = { androidx.compose.material3.TextButton({ chatPrefill = null; openDestination("settings") }) { Text("去设置") } },
-                )
-            }
+            if (!showOnboarding) AssistantOverlay(assistant, graph)
             if (showOnboarding) {
                 WelcomeSteps(
                     onFinish = { destination ->

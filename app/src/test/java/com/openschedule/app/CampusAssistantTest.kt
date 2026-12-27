@@ -1,0 +1,64 @@
+package com.openschedule.app
+
+import com.openschedule.core.model.*
+import com.wangzan101.mika.core.learn.memory.SensitiveFilter
+import okio.Buffer
+import org.junit.Assert.*
+import org.junit.Test
+
+class CampusAssistantTest {
+    @Test fun pinsRecoverWithoutDuplicates() {
+        assertEquals(listOf("guide", "scores", "card", "hzau.freeroom"), pins("unknown,guide,guide,scores"))
+        assertEquals(4, pins(null).distinct().size)
+    }
+
+    @Test fun perSlotWeeksOverrideCourseWeeksAndRespectTerm() {
+        val course = Course("1", "数学", day = 1, startPeriod = 2, endPeriod = 3, weeks = setOf(1, 3),
+            slots = listOf(CourseSlot(4, 2, 3), CourseSlot(2, 1, 2, setOf(2))))
+        val table = Timetable(totalWeeks = 3, courses = listOf(course))
+        assertEquals(listOf(2, 4), table.lessons(null).map { it.slot.day })
+        assertEquals(1, table.lessons(2, 2).size)
+        assertTrue(table.lessons(2, 4).isEmpty())
+        assertEquals(1, table.lessons(3, 4).size)
+        assertTrue(table.lessons(0).isEmpty() && table.lessons(4).isEmpty())
+    }
+
+    @Test fun expiryAndSensitiveText() {
+        val now = 2 * HISTORY_TTL
+        val lines = listOf(now - HISTORY_TTL, now - 1, now, now + 1).map { ChatLine("user", "x", it) }
+        assertEquals(lines.slice(1..2), retained(lines, now))
+        assertNull(SensitiveFilter.hit("我偏好早课"))
+        assertNotNull(SensitiveFilter.hit("我的密码是12345678"))
+    }
+
+    private fun config(p: Provider, url: String, name: String = "m") = ModelConfig(p, url, name, "test-only")
+
+    @Test fun rejectsAmbiguousUrlsAndInvalidGeminiModel() {
+        listOf("http://example.org", "https://a@b.org", "https://a.org/v1?x=y", "https://a.org/#user").forEach {
+            assertNull(config(Provider.OPENAI, it).url())
+        }
+        assertNull(config(Provider.GEMINI, Provider.GEMINI.base, "../bad").url())
+        val full = "https://example.org/v1/chat/completions"
+        assertEquals(full, config(Provider.OPENAI, "$full/").url())
+        assertNotEquals(problemFor(401), problemFor(429))
+        assertTrue(problemFor(307).contains("跳转"))
+    }
+
+    @Test fun protocolRequestsAttachOnlyLastImageAndKeepAuthOutOfUrl() {
+        val messages = listOf(ChatLine("user", "q"), ChatLine("assistant", "a"), ChatLine("user", "picture"))
+        Provider.entries.forEach { p ->
+            val req = AssistantApi.request(config(p, p.base), "sys", messages, "photo-data")
+            assertFalse(req.url.toString().contains("test-only"))
+            val body = Buffer().also { req.body!!.writeTo(it) }.readUtf8()
+            assertEquals(1, "photo-data".toRegex().findAll(body).count())
+            assertNotNull(req.header(listOf("Authorization", "x-api-key", "x-goog-api-key")[p.ordinal]))
+        }
+    }
+
+    @Test fun readsNativeResponsesAndRejectsEmptyAnswers() {
+        assertEquals("ok", AssistantApi.decode(Provider.OPENAI, """{"choices":[{"message":{"content":"ok"}}]}"""))
+        assertEquals("ok", AssistantApi.decode(Provider.CLAUDE, """{"content":[{"text":"o"},{"text":"k"}]}"""))
+        assertEquals("ok", AssistantApi.decode(Provider.GEMINI, """{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}"""))
+        assertThrows(ChatProblem::class.java) { AssistantApi.decode(Provider.CLAUDE, """{"content":[]}""") }
+    }
+}

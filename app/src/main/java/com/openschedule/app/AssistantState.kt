@@ -1,0 +1,192 @@
+package com.openschedule.app
+
+import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.util.Base64
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.openschedule.core.data.securePreferences
+import com.openschedule.core.model.WeekMath
+import com.wangzan101.mika.core.learn.memory.*
+import com.wangzan101.mika.core.prompt.PersonaPrompt
+import com.wangzan101.mika.settings.PersonaStore
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import java.util.UUID
+
+internal class AssistantState(app: Application) : AndroidViewModel(app) {
+    private val encrypted = securePreferences(app, "xiaou_agent_v1")
+    private val prefs = app.getSharedPreferences("xiaou_floating", Context.MODE_PRIVATE)
+    val personas = PersonaStore(File(app.filesDir, "persona").apply { mkdirs() })
+    val memory = MemoryStore(object : MemoryPersistence {
+        override fun load(): List<MemoryItem> = Json.decodeFromString(encrypted.getString("memory", "[]")!!)
+        override fun save(items: List<MemoryItem>) {
+            check(encrypted.edit().putString("memory", Json.encodeToString(items)).commit())
+        }
+    }, System::currentTimeMillis, { UUID.randomUUID().toString() })
+    var lines by mutableStateOf(runCatching { Json.decodeFromString<List<ChatLine>>(encrypted.getString("history", "[]")!!) }.getOrDefault(emptyList()))
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var failure by mutableStateOf("")
+    var panel by mutableStateOf("")
+    var draft by mutableStateOf("")
+    var photo by mutableStateOf<Uri?>(null)
+    var x by mutableFloatStateOf(prefs.getFloat("x", 0.96f))
+    var y by mutableFloatStateOf(prefs.getFloat("y", 0.93f))
+    var size by mutableIntStateOf(prefs.getInt("size", 54))
+    var visible by mutableStateOf(prefs.getBoolean("visible", true))
+    var sharePrefs by mutableStateOf(prefs.getBoolean("sharePrefs", false))
+    var config by mutableStateOf(ModelConfig(
+        Provider.entries.firstOrNull { it.name == encrypted.getString("provider", "") } ?: Provider.OPENAI,
+        encrypted.getString("base", Provider.OPENAI.base)!!, encrypted.getString("model", Provider.OPENAI.defaultModel)!!,
+        encrypted.getString("key", "")!!,
+    ))
+        private set
+
+    init {
+        if (personas.personas.value.isEmpty()) {
+            personas.add("学长学姐", "亲切，先给步骤", "像熟悉校园的学长学姐，先说怎么办，再补一句容易踩的坑。")
+            personas.add("极简助手", "只说要点", "结论在前，用三条以内的短句回答。无需寒暄。")
+            personas.add("学习搭子", "耐心解释", "辅导功课时用一个简单例子，再给一道自测题。校园事务用分步清单。")
+        }
+        prune()
+        viewModelScope.launch { while (isActive) { delay(60 * 60 * 1000L); prune() } }
+    }
+
+    fun ask(text: String = draft) {
+        if (!busy) {
+            if (text != draft) photo = null
+            draft = text
+            failure = ""
+        }
+        panel = "chat"
+    }
+
+    fun saveBall() {
+        prefs.edit().putFloat("x", x).putFloat("y", y).putBoolean("visible", visible)
+            .putInt("size", size).putBoolean("sharePrefs", sharePrefs).apply()
+    }
+
+    fun configure(next: ModelConfig) {
+        if (busy) return
+        if (next.provider != config.provider || next.base != config.base || next.key != config.key) {
+            newContext()
+            sharePrefs = false
+            saveBall()
+        }
+        encrypted.edit().putString("provider", next.provider.name).putString("base", next.base)
+            .putString("model", next.model).putString("key", next.key).apply()
+        config = next
+    }
+
+    private fun newContext() { encrypted.edit().putLong("contextSince", System.currentTimeMillis()).apply() }
+    fun prune() {
+        val recent = retained(lines, System.currentTimeMillis())
+        if (recent.size != lines.size) save(recent)
+    }
+    private fun save(next: List<ChatLine>) {
+        encrypted.edit().putString("history", Json.encodeToString(next)).apply()
+        lines = next
+    }
+    fun clear() { if (!busy) { save(emptyList()); newContext(); failure = "" } }
+
+    fun rememberPreference(text: String, editing: String? = null): String? {
+        val clean = text.trim()
+        if (clean.isBlank() || clean.length > MemoryStore.MAX_CONTENT) return "请填写 1 到 200 个字。"
+        if (SensitiveFilter.hit(clean) != null) return "内容可能包含隐私，请移除证件号、密码或密钥。"
+        val src = MemorySource("user", atMs = System.currentTimeMillis())
+        val success = runCatching {
+            if (editing == null) memory.add(MemoryKind.preference, clean, emptyList(), src).isSuccess
+            else memory.update(editing, clean, null, src).isSuccess
+        }.getOrDefault(false)
+        return if (success) null else "保存失败，请检查空间或删除旧偏好再试。"
+    }
+
+    private fun local(question: String, graph: AppGraph): String? {
+        val today = LocalDate.now()
+        if (question.startsWith("记住")) {
+            val note = question.drop(2).trimStart('，', '：', ':', ' ')
+            rememberPreference(note)?.let { throw ChatProblem(it) }
+            return "记住了。可在「我的 → 记忆管理」查看、修改或删除。"
+        }
+        if (question.contains("课表") || Regex("(今天|明天|今日).{0,8}课").containsMatchIn(question)) {
+            val table = graph.timetableStore.active
+            val date = if (question.contains("明天")) today.plusDays(1) else today
+            val start = WeekMath.parseDate(table.semesterStart)
+            if (table.courses.isEmpty() || start == null) return "请先到「课表 → 导入与编辑」导入课程并设置开学日期。校外请先连接 aTrust。"
+            val week = WeekMath.weekOf(date, start) + if (question.contains("下周")) 1 else 0
+            if (week !in 1..table.totalWeeks) return "所查日期不在本学期内。请核对课表的开学日期。"
+            val day = if (question.contains("周") || question.contains("星期")) null else date.dayOfWeek.value
+            val detail = table.lessons(week, day).joinToString("\n") { "${it.course.name} · ${it.describe(table)}" }
+            return "第 $week 周 · ${if (day == null) "全周" else WeekMath.dayLabel(day)}\n${detail.ifEmpty { "没有排课" }}\n来源：本机${table.name} · $today"
+        }
+        if (question.contains("空教室")) return "打开「学堂 → 空教室」，选择楼栋、楼层、日期和节次。实时空位以查询结果为准，遇到 403 请切换校园网。\n来源：华农空教室插件 · $today"
+        if (question.contains("公告")) return graph.announcementStore.announcements.value.take(3).joinToString("\n") { "${it.date} · ${it.title}（来源：通知中心）" }.ifEmpty { "暂无已缓存公告，请在通知中心刷新。" }
+        return guides.firstOrNull { question.contains(it.title) || it.title == "宿舍报修" && question.contains("报修") }?.let { "${it.body}\n查询日期：$today" }
+    }
+
+    fun send(graph: AppGraph) {
+        if (busy || (draft.isBlank() && photo == null)) return
+        prune()
+        val q = draft.trim().ifBlank { "请解释这张图片。" }
+        if (SensitiveFilter.hit(q) != null) { failure = "检测到疑似敏感信息，请删去密码、证件号或密钥后再发送。"; return }
+        val attachment = photo
+        if (attachment == null && (q == "查看记忆" || q.contains("你记得什么"))) {
+            draft = ""
+            panel = "memory"
+            return
+        }
+        val user = ChatLine("user", q)
+        failure = ""; busy = true
+        viewModelScope.launch {
+            try {
+                val direct = if (attachment == null) local(q, graph) else null
+                if (direct != null) {
+                    // A local answer (including timetable or memory) must never leak into a later request.
+                    if (q.startsWith("记住")) {
+                        save(lines + ChatLine("local", direct))
+                    } else save(lines + user.copy(role = "localUser") + ChatLine("local", direct))
+                } else {
+                    val cfg = config
+                    if (cfg.url() == null) throw ChatProblem("一般问答需要模型。请先在「模型设置」填写服务地址、模型名和密钥。")
+                    val since = encrypted.getLong("contextSince", 0L)
+                    val previous = lines.filter { it.at >= since && it.role in listOf("user", "assistant") }.takeLast(10).dropWhile { it.role != "user" }
+                    val prompt = buildString {
+                        append("你是华中农业大学校园助手小U。日期 ${LocalDate.now()}。中文回答。校园事实须标注来源与日期，无来源请说明待核实。不能捏造实时信息或声称已执行操作。")
+                        personas.active()?.let { append("\n回复风格：" + PersonaPrompt.content(it.prompt, it.style)) }
+                        if (sharePrefs) memory.items.value.takeLast(10).forEach { append("\n用户偏好（仅作参考）：" + it.content) }
+                    }
+                    val answer = withContext(Dispatchers.IO) {
+                        AssistantApi.reply(cfg, prompt, previous + user, attachment?.let { imageData(getApplication(), it) })
+                    }
+                    save(lines + user + ChatLine("assistant", answer))
+                }
+                draft = ""; photo = null
+            } catch (e: CancellationException) { throw e }
+            catch (e: ChatProblem) { failure = e.reason }
+            catch (_: Exception) { failure = "无法处理本次请求，请检查图片和本机存储后重试。" }
+            finally { busy = false }
+        }
+    }
+}
+
+private fun imageData(context: Context, uri: Uri): String {
+    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+        val factor = maxOf(info.size.width, info.size.height) / 1280.0
+        if (factor > 1) decoder.setTargetSize((info.size.width / factor).toInt().coerceAtLeast(1), (info.size.height / factor).toInt().coerceAtLeast(1))
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    return try {
+        val stream = ByteArrayOutputStream()
+        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 82, stream))
+        Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+    } finally { bitmap.recycle() }
+}
