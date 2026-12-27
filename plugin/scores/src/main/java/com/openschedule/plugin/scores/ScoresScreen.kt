@@ -64,8 +64,8 @@ fun ScoresScreen(
     campusAccountStore: CampusAccountStore? = null,
     onOpenSettings: () -> Unit = {},
 ) {
-    val viewModel = rememberScoresViewModel(campusAccountStore)
-    var tab by rememberSaveable { mutableStateOf(0) }
+    val viewModel = rememberScoresViewModel()
+    var tab by rememberSaveable { mutableStateOf(if (campusAccountStore != null) 2 else 0) }
     var peGender by rememberSaveable { mutableStateOf(PeGender.MALE.name) }
     var peValues by rememberSaveable { mutableStateOf(List(9) { "" }) }
     var graduationValues by rememberSaveable { mutableStateOf(List(4) { "" }) }
@@ -86,6 +86,9 @@ fun ScoresScreen(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (campusAccountStore != null) {
+                    FilterChip(tab == 2, { tab = 2 }, { Text("教务成绩") })
+                }
                 FilterChip(
                     selected = tab == 0,
                     onClick = { tab = 0 },
@@ -106,8 +109,10 @@ fun ScoresScreen(
                     .padding(top = 12.dp, bottom = LocalFloatingNavSpace.current + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (tab == 0) {
-                    GpaTab(viewModel, onOpenSettings)
+                if (tab == 2 && campusAccountStore != null) {
+                    CampusGrades(campusAccountStore, onOpenSettings)
+                } else if (tab == 0) {
+                    GpaTab(viewModel, campusAccountStore, onOpenSettings)
                 } else {
                     PeTab(
                         genderName = peGender,
@@ -133,6 +138,7 @@ fun ScoresScreen(
 @Composable
 private fun GpaTab(
     viewModel: ScoresViewModel,
+    campusAccountStore: CampusAccountStore?,
     onOpenSettings: () -> Unit,
 ) {
     val courses by viewModel.courses.collectAsStateWithLifecycle()
@@ -174,7 +180,7 @@ private fun GpaTab(
             )
         }
         TextButton(
-            onClick = { viewModel.syncFromCampusAccount(onOpenSettings) },
+            onClick = { viewModel.syncFromCampusAccount(campusAccountStore, onOpenSettings) },
             enabled = !gradeImporting,
         ) {
             Text(if (gradeImporting) "同步中..." else "一键同步")

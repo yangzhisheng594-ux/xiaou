@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -57,6 +58,7 @@ sealed interface CampusLoginResult {
     data class Error(val message: String) : CampusLoginResult
 }
 
+@kotlinx.serialization.Serializable
 data class LionScoreItem(
     val name: String,
     val credit: Double,
@@ -77,6 +79,23 @@ class CampusAccountStore(context: Context) {
 
     val current: CampusAccount get() = _account.value
 
+    private val _scores = MutableStateFlow(runCatching {
+        Json.decodeFromString<ScoreSnapshot>(prefs.getString("schoolScores", null) ?: "{}")
+    }.getOrDefault(ScoreSnapshot()))
+    val scores = _scores.asStateFlow()
+    private val scoreLock = kotlinx.coroutines.sync.Mutex()
+
+    @Synchronized
+    private fun updateScores(transform: (ScoreSnapshot) -> ScoreSnapshot) {
+        val next = transform(_scores.value)
+        if (next == _scores.value) return
+        prefs.edit().putString("schoolScores", Json.encodeToString(next)).apply()
+        _scores.value = next
+    }
+
+    fun enableScoreChecks(enabled: Boolean) = updateScores { it.copy(enabled = enabled) }
+    fun markScoresRead() = updateScores { it.copy(unread = false) }
+
     private fun readFromPrefs(): CampusAccount = CampusAccount(
         username = prefs.getString(K_USERNAME, "").orEmpty(),
         password = prefs.getString(K_PASSWORD, "").orEmpty(),
@@ -88,6 +107,7 @@ class CampusAccountStore(context: Context) {
         phone = prefs.getString(K_PHONE, "").orEmpty(),
     )
 
+    @Synchronized
     fun save(
         username: String,
         password: String,
@@ -108,7 +128,8 @@ class CampusAccountStore(context: Context) {
             casIdToken = casIdToken.trim(),
             phone = phone.trim(),
         )
-        prefs.edit()
+        val switched = next.username != current.username
+        val editor = prefs.edit()
             .putString(K_USERNAME, next.username)
             .putString(K_PASSWORD, next.password)
             .putString(K_PORTAL_TOKEN, next.portalToken)
@@ -117,13 +138,19 @@ class CampusAccountStore(context: Context) {
             .putString(K_CAS_TGC, next.casTgc)
             .putString(K_CAS_ID_TOKEN, next.casIdToken)
             .putString(K_PHONE, next.phone)
-            .apply()
+        if (switched) {
+            editor.remove("schoolScores")
+            _scores.value = ScoreSnapshot()
+        }
+        editor.apply()
         _account.value = next
     }
 
+    @Synchronized
     fun clear() {
         pendingCasSms = null
         prefs.edit().clear().apply()
+        _scores.value = ScoreSnapshot()
         _account.value = CampusAccount()
     }
 
@@ -409,6 +436,9 @@ class CampusAccountStore(context: Context) {
 
     /** 使用学号密码直连狮山有你统一认证登录，自动获取姓名与令牌。 */
     suspend fun loginAndVerify(username: String, password: String): CampusLoginResult =
+        loginAndVerify(username, password, null)
+
+    private suspend fun loginAndVerify(username: String, password: String, expected: CampusAccount?): CampusLoginResult =
         withContext(Dispatchers.IO) {
             val u = username.trim()
             if (u.isBlank() || password.isBlank()) {
@@ -420,7 +450,7 @@ class CampusAccountStore(context: Context) {
                     "$LION_BASE/bind",
                     JSONObject().put("username", u).put("password", enc).put("type", 1),
                 )
-                handleLoginResp(u, password, resp)
+                handleLoginResp(u, password, resp, expected)
             } catch (e: Exception) {
                 CampusLoginResult.Error(e.message ?: "网络连接失败")
             }
@@ -452,7 +482,7 @@ class CampusAccountStore(context: Context) {
         }
     }
 
-    private fun handleLoginResp(u: String, p: String, resp: JSONObject): CampusLoginResult {
+    private fun handleLoginResp(u: String, p: String, resp: JSONObject, expected: CampusAccount? = null): CampusLoginResult {
         val code = resp.optInt("code", -1)
         val rawData = resp.opt("data")
         val data = when (rawData) {
@@ -483,13 +513,46 @@ class CampusAccountStore(context: Context) {
                 .joinToString(" · ")
         }.getOrDefault("")
 
-        save(username = u, password = p, portalToken = token, jwxtToken = "", displayName = name)
+        synchronized(this) {
+            if (expected != null && current !== expected) return CampusLoginResult.Error("账号状态已变化，请重试")
+            val same = u == current.username
+            save(username = u, password = p, portalToken = token, jwxtToken = "", displayName = name,
+                casTgc = if (same) current.casTgc else "", casIdToken = if (same) current.casIdToken else "",
+                phone = if (same) current.phone else "")
+        }
         return CampusLoginResult.Success(name.ifBlank { u })
     }
 
     /** 直接使用已登录的统一账号从智慧狮山获取全学期课程成绩。 */
-    suspend fun fetchScoresFromLion(): Result<List<LionScoreItem>> = withContext(Dispatchers.IO) {
+    suspend fun fetchScoresFromLion(): Result<List<LionScoreItem>> = scoreLock.withLock {
+        readScores(current, automatic = false)
+    }
+
+    suspend fun checkScoreUpdates() = scoreLock.withLock {
         val acc = current
+        if (acc.portalToken.isNotBlank() && scores.value.due(System.currentTimeMillis())) {
+            readScores(acc, automatic = true)
+        }
+    }
+
+    private suspend fun readScores(acc: CampusAccount, automatic: Boolean): Result<List<LionScoreItem>> = withContext(Dispatchers.IO) {
+        val result = requestScores(acc, automatic)
+        synchronized(this@CampusAccountStore) {
+            if (current.username != acc.username || !current.isConfigured) {
+                return@synchronized Result.failure(IllegalStateException("账号已变化，请重新查询"))
+            }
+            if (!automatic || scores.value.enabled) {
+                val now = System.currentTimeMillis()
+                updateScores { snapshot -> result.fold(
+                    onSuccess = { snapshot.refreshed(it, now) },
+                    onFailure = { snapshot.copy(attemptedAt = now, failed = true) },
+                ) }
+            }
+            result
+        }
+    }
+
+    private suspend fun requestScores(acc: CampusAccount, automatic: Boolean): Result<List<LionScoreItem>> = withContext(Dispatchers.IO) {
         if (!acc.isConfigured) {
             return@withContext Result.failure(IllegalStateException("请先在「设置」登录华农统一账号"))
         }
@@ -501,8 +564,9 @@ class CampusAccountStore(context: Context) {
                     IllegalStateException("教务直连需要学号密码授权，请在「设置」使用学号密码登录一次"),
                 )
             }
-            when (val res = loginAndVerify(acc.username, acc.password)) {
+            when (val res = loginAndVerify(acc.username, acc.password, acc)) {
                 is CampusLoginResult.Success -> {
+                    if (current.username != acc.username) return@withContext Result.failure(IllegalStateException("账号已变化"))
                     token = current.portalToken
                     jwxt = current.jwxtToken
                 }
@@ -527,9 +591,10 @@ class CampusAccountStore(context: Context) {
             }
 
             var resp = requestOnce(token, jwxt)
-            if (resp.optInt("code", -1) != 2) {
-                when (val relogin = loginAndVerify(acc.username, acc.password)) {
+            if (resp.optInt("code", -1) != 2 && !automatic && acc.portalToken.isNotBlank()) {
+                when (val relogin = loginAndVerify(acc.username, acc.password, acc)) {
                     is CampusLoginResult.Success -> {
+                        check(current.username == acc.username) { "账号已变化" }
                         token = current.portalToken
                         jwxt = current.jwxtToken
                         resp = requestOnce(token, jwxt)
@@ -542,16 +607,13 @@ class CampusAccountStore(context: Context) {
                 error(resp.optString("msg").ifBlank { "成绩接口返回异常（code=${resp.optInt("code")}）" })
             }
             val newJwxt = resp.optString("token").trim()
-            if (newJwxt.isNotBlank() && newJwxt != current.jwxtToken) {
-                save(
-                    username = current.username,
-                    password = current.password,
-                    portalToken = token,
-                    jwxtToken = newJwxt,
-                    displayName = current.displayName,
-                )
+            synchronized(this@CampusAccountStore) {
+                check(current.username == acc.username && current.portalToken == token) { "账号状态已变化，请重试" }
+                if (newJwxt.isNotBlank() && newJwxt != current.jwxtToken) {
+                    save(current.username, current.password, jwxtToken = newJwxt)
+                }
             }
-            val arr = resp.optJSONArray("data") ?: return@runCatching emptyList()
+            val arr = resp.optJSONArray("data") ?: error("成绩接口未返回列表，已保留上次结果")
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
@@ -560,8 +622,8 @@ class CampusAccountStore(context: Context) {
                     val credit = obj.optString("xf").trim().toDoubleOrNull()
                         ?: obj.optDouble("xf", 0.0).takeIf { !it.isNaN() }
                         ?: 0.0
-                    val rawScore = obj.optString("cj").trim()
-                    val numScore = rawScore.toDoubleOrNull()
+                    val rawScore = if (obj.isNull("cj")) "" else obj.optString("cj").trim()
+                    val numScore = rawScore.toDoubleOrNull()?.takeIf { it.isFinite() }
                     val xnm = obj.optString("xnm").trim()
                     val xqmLabel = when (obj.optString("xqm").trim()) {
                         "3" -> "1"

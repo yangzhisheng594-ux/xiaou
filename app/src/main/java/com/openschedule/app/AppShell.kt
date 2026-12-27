@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.widget.Toast
 import com.openschedule.app.widget.WidgetUpdater
@@ -350,6 +351,15 @@ fun AppShell(
     val campusStatus by graph.announcementStore.campusStatus.collectAsStateWithLifecycle()
     val refreshing by graph.announcementStore.refreshing.collectAsStateWithLifecycle()
     val timetable by graph.timetableStore.timetable.collectAsStateWithLifecycle()
+    val scores by graph.campusAccountStore.scores.collectAsStateWithLifecycle()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, selectedId, scores.enabled, settings.disabledPlugins) {
+        if (selectedId == "home" && scores.enabled && "scores" !in settings.disabledPlugins) {
+            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                graph.campusAccountStore.checkScoreUpdates()
+            }
+        }
+    }
     val assistant = rememberedViewModel(AssistantState::class.java, "xiaou") {
         AssistantState(context.applicationContext as android.app.Application)
     }
@@ -394,7 +404,7 @@ fun AppShell(
                 CampusHome(announcements, announcementReadIds, { announcementToShow = it }, { assistant.skills.observe(it); launchTool(it) },
                     { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
-                    } }, refreshing, campusStatus, showTasks) { showTasks = false }
+                    } }, refreshing, campusStatus, showTasks, scores.unread) { showTasks = false }
             },
         ),
         PluginDestination(

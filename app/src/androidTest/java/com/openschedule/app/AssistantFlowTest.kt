@@ -129,6 +129,13 @@ class AssistantFlowTest {
         ui.onNodeWithText(task).assertDoesNotExist()
     }
 
+    @Test fun guestsCanFindLoginFromGrades() {
+        ui.onAllNodesWithTag("campus_scores").onFirst().performClick()
+        ui.onNodeWithText("教务成绩").assertExists()
+        tap("去登录华农账号")
+        ui.onNodeWithText("回复风格").assertExists()
+    }
+
     @Test fun timetableImportIsReachable() {
         tap("课表")
         tap("导入课表")

@@ -2,6 +2,7 @@ package com.openschedule.app
 
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,7 +95,7 @@ internal fun CampusTitle(text: String, back: (() -> Unit)? = null, trailing: @Co
 }
 
 @Composable
-private fun ToolTiles(entries: List<CampusTool>, columns: Int, click: (CampusTool) -> Unit) {
+private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boolean, click: (CampusTool) -> Unit) {
     entries.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             row.forEach { item ->
@@ -103,6 +104,9 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, click: (CampusToo
                     .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
                     .clickable { click(item) }.padding(10.dp)) {
                     Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
+                    if (item.key == "scores" && unreadScores) {
+                        Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
+                    }
                     if (item.hint == "维护中" || item.key in listOf("phone", "card")) Text("维护中", Modifier.align(Alignment.BottomStart), fontSize = 11.sp)
                     Icon(item.icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
                 }
@@ -116,7 +120,7 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, click: (CampusToo
 internal fun CampusHome(
     announcements: List<Announcement>, readIds: Set<String>,
     show: (Announcement) -> Unit, launch: (String) -> Unit, ask: (String) -> Unit,
-    refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, consumed: () -> Unit,
+    refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, unreadScores: Boolean, consumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
@@ -144,7 +148,7 @@ internal fun CampusHome(
                 FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth()) { Text("问小U") }
                 val results = tools.filter { (it.title + it.hint).contains(keyword.trim(), true) }
                 if (results.isEmpty()) Text("没有匹配的入口，可以换个词或问小U。")
-                ToolTiles(results, 3, select)
+                ToolTiles(results, 3, unreadScores, select)
             }
             "消息" -> {
                 CampusTitle("通知中心", back) { IconButton(refresh, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, "刷新公告") } }
@@ -204,9 +208,9 @@ internal fun CampusHome(
                     }
                 }
                 CampusTitle("常用功能") { TextButton({ page = "编辑" }) { Text("编辑") } }
-                ToolTiles(pinned.map { key -> tools.first { it.key == key } }, 4, select)
+                ToolTiles(pinned.map { key -> tools.first { it.key == key } }, 4, unreadScores, select)
                 sections.forEach { (name, group) ->
-                    Spacer(Modifier.height(6.dp)); CampusTitle(name); ToolTiles(group, 3, select)
+                    Spacer(Modifier.height(6.dp)); CampusTitle(name); ToolTiles(group, 3, unreadScores, select)
                 }
             }
         }

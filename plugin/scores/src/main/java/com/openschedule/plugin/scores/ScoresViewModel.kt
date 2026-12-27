@@ -20,8 +20,16 @@ import java.util.UUID
 
 internal class ScoreStore(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences("openschedule_scores", Context.MODE_PRIVATE)
+    private val prefs = com.openschedule.core.data.securePreferences(context, "xiaou_gpa_secure")
+
+    init {
+        val legacy = context.getSharedPreferences("openschedule_scores", Context.MODE_PRIVATE)
+        legacy.getString(KEY_COURSES, null)?.let { raw ->
+            if (prefs.contains(KEY_COURSES) || prefs.edit().putString(KEY_COURSES, raw).commit()) {
+                legacy.edit().remove(KEY_COURSES).apply()
+            }
+        }
+    }
 
     fun load(): List<GpaCourse> {
         val raw = prefs.getString(KEY_COURSES, null) ?: return emptyList()
@@ -42,7 +50,6 @@ internal class ScoreStore(context: Context) {
 
 internal class ScoresViewModel(
     private val store: ScoreStore,
-    private val campusAccountStore: CampusAccountStore? = null,
 ) : ViewModel() {
 
     private val _courses = MutableStateFlow(store.load())
@@ -123,7 +130,7 @@ internal class ScoresViewModel(
         }
         store.save(next)
         _courses.value = next
-        val added = next.size - existing.size
+        val added = if (replace) next.size else next.size - existing.size
         AppLog.i("Grades", "${if (replace) "替换" else "追加"}成绩 · 新增 $added 门")
         _pendingGrades.value = null
         _message.value = buildString {
@@ -146,10 +153,9 @@ internal class ScoresViewModel(
         _message.value = null
     }
 
-    fun syncFromCampusAccount(onNeedLogin: () -> Unit) {
-        val accountStore = campusAccountStore
+    fun syncFromCampusAccount(accountStore: CampusAccountStore?, onNeedLogin: () -> Unit) {
         if (accountStore == null || !accountStore.current.isConfigured) {
-            _message.value = "请先在「设置」登录华农统一账号"
+            _message.value = "请先在「我的」登录华农统一账号"
             onNeedLogin()
             return
         }
@@ -197,15 +203,13 @@ internal class ScoresViewModel(
 }
 
 @Composable
-internal fun rememberScoresViewModel(
-    campusAccountStore: CampusAccountStore? = null,
-): ScoresViewModel {
+internal fun rememberScoresViewModel(): ScoresViewModel {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val factory = remember(context, campusAccountStore) {
+    val factory = remember(context) {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return ScoresViewModel(ScoreStore(context), campusAccountStore) as T
+                return ScoresViewModel(ScoreStore(context)) as T
             }
         }
     }
