@@ -105,6 +105,22 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         panel = "chat"
     }
 
+    fun attachScreenScreenshot(path: String) {
+        runCatching {
+            val directory = File(getApplication<Application>().cacheDir, "xiaou-assist").canonicalFile
+            val file = File(path).canonicalFile
+            require(file.parentFile == directory && file.isFile && file.length() in 1..3_000_000)
+            photo = Uri.fromFile(file)
+            draft = "请概括当前屏幕，说明需要注意的内容。"
+            failure = ""
+            panel = "chat"
+        }.onFailure {
+            photo = null
+            failure = "屏幕截图已过期或无效。请重新唤起系统助理，或手动选择截图。"
+            panel = "chat"
+        }
+    }
+
     fun saveBall() {
         prefs.edit().putFloat("x", x).putFloat("y", y).putBoolean("visible", visible)
             .putInt("size", size).putBoolean("sharePrefs", sharePrefs).apply()

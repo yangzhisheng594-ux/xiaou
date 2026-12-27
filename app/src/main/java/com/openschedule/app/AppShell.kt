@@ -135,6 +135,7 @@ import java.io.File
 fun AppShell(
     graph: AppGraph,
     requestedDestination: String? = null,
+    requestedScreenshotPath: String? = null,
     onDestinationConsumed: () -> Unit = {},
 ) {
     val settings by graph.settingsStore.settings.collectAsStateWithLifecycle()
@@ -364,7 +365,7 @@ fun AppShell(
         AssistantState(context.applicationContext as android.app.Application)
     }
     var showTasks by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(requestedDestination, showOnboarding) {
+    LaunchedEffect(requestedDestination, requestedScreenshotPath, showOnboarding) {
         if (requestedDestination == "todos" && !showOnboarding) {
             openDestination("home")
             assistant.panel = ""
@@ -372,7 +373,8 @@ fun AppShell(
             onDestinationConsumed()
         }
         if (requestedDestination == "assistant" && !showOnboarding) {
-            assistant.ask()
+            if (requestedScreenshotPath == null) assistant.ask()
+            else assistant.attachScreenScreenshot(requestedScreenshotPath)
             onDestinationConsumed()
         }
     }

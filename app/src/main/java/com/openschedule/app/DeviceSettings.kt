@@ -105,7 +105,7 @@ internal fun AssistantRoleSettings() {
         onPauseOrDispose { }
     }
     Text(if (selected) "小U是当前默认助理" else "由你选择默认助理", style = MaterialTheme.typography.titleMedium)
-    Text("在系统设置的数字助理应用中选择小U。设备支持时，使用助理快捷键即可打开对话。部分机型还需单独设置电源键。不会自动截屏或上传当前页面。")
+    Text("在系统设置中选择小U作为默认数字助理。设备支持时，从助理快捷键唤起可预览系统提供的当前屏幕截图。点击「在小U查看」后进入对话，仍须手动点「发送」才会把截图交给模型。电源键和截图支持因系统而异。普通问答不需要授权。")
     Button({ runCatching { context.startActivity(AssistantRole.settingsIntent(context)) }.onFailure { failed = true } }) { Text("打开系统助理设置") }
     if (failed) Text("请在系统设置中搜索「默认应用」。")
 }

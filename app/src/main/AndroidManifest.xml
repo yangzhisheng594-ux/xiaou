@@ -20,6 +20,9 @@
         <intent>
             <action android:name="com.openschedule.plugin.NATIVE" />
         </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
@@ -58,6 +61,20 @@
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/campus_access" />
+        </service>
+
+        <service android:name="com.wangzan101.mika.assist.MikaVoiceInteractionService"
+            android:exported="true" android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/voice_interaction" />
+        </service>
+        <service android:name="com.wangzan101.mika.assist.MikaVoiceSessionService"
+            android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service android:name="com.wangzan101.mika.assist.MikaRecognitionService"
+            android:exported="true" android:label="@string/app_name">
+            <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
+            <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />
         </service>
 
         <activity

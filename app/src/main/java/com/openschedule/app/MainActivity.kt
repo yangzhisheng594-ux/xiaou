@@ -17,11 +17,13 @@ import com.openschedule.core.ui.OpenScheduleTheme
 class MainActivity : ComponentActivity() {
 
     private val requestedTab = mutableStateOf<String?>(null)
+    private val requestedScreenshot = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         requestedTab.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
+        requestedScreenshot.value = intent?.getStringExtra(EXTRA_ASSIST_SCREENSHOT)
 
         val graph = (application as OpenScheduleApp).graph
 
@@ -44,7 +46,8 @@ class MainActivity : ComponentActivity() {
                 AppShell(
                     graph = graph,
                     requestedDestination = requestedTab.value,
-                    onDestinationConsumed = { requestedTab.value = null },
+                    requestedScreenshotPath = requestedScreenshot.value,
+                    onDestinationConsumed = { requestedTab.value = null; requestedScreenshot.value = null },
                 )
             }
         }
@@ -53,6 +56,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(EXTRA_ASSIST_SCREENSHOT)?.let { requestedScreenshot.value = it }
         intent.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { it.isNotBlank() }?.let {
             requestedTab.value = it
         }
@@ -60,5 +64,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_TAB = "open_tab"
+        const val EXTRA_ASSIST_SCREENSHOT = "assist_screen_path"
     }
 }
