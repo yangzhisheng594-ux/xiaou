@@ -16,5 +16,6 @@ captures/
 *.aab
 dist/
 .qoder-credits/
+__pycache__/
 
 /test/

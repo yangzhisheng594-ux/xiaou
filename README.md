@@ -2,7 +2,9 @@
 
 面向华农学生的 Android 应用，打开后从「课表」「学堂」「我的」进入校园服务。项目由社区维护，非校方官方产品。
 
-**试用版 0.1.0-alpha01** · Android 10 及以上 · `com.youyou.xiaou` · versionCode 36。开发分支为 `feat/xiaou-android`，该版本对应标签 `v0.1.0-alpha01`。仅构建了调试包，尚未完成真机和校内网络验收。
+**试用版 0.1.0-alpha02** · Android 10 及以上 · `com.youyou.xiaou` · versionCode 37。已建立 GitHub 版本标签与 APK 校验值，发布类型为调试签名的公开预览版。需在一加 13 上安装并确认校园网、教务登录和系统助理权限后，才可对外试推。
+
+安装包、逐提交历史和 [独立模型接手说明](docs/交接-0.1.0-alpha02.md)都在 [GitHub v0.1.0-alpha02 预览发布](https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha02)。下一轮改动从 `feat/xiaou-android` 新建任务分支，先阅读接手说明和当前验收边界。
 
 ## 第一次试用
 
@@ -15,14 +17,14 @@
 
 | 功能 | 当前行为 | 待验证或补齐 |
 | --- | --- | --- |
-| 课表和成绩 | 今日、周、学期视图，教务导入与成绩同步入口 | 用授权账号核对真实课表、成绩和成绩更新提示。测试网络访问校方网站曾返回 HTTP 403 |
-| 学堂 | 随包分发 9 个华农插件，公告按来源缓存，支持搜索、通知和本机待办提醒 | 校园卡、黄页及友友服务显示维护中。提醒受系统省电策略影响，通知送达待测 |
+| 课表和成绩 | 今日、周、学期视图，教务导入，等级制成绩与 GPA 分开显示。成绩本机加密缓存，选开启成绩红点后，进学堂时每 6 小时最多请求一次 | 本次环境访问华农官网、教务和门户仍全部返回 HTTP 403。真实登录、真实成绩和成绩更新须用校园网或 aTrust 验收。测试账号不在仓库 |
+| 学堂 | 随包分发 9 个华农插件，公告按来源缓存。全局搜索支持入口、指南、公告及本机已导入资料。待办支持一次、每天和每周本机提醒 | 校园卡、黄页及友友服务显示维护中。提醒取决于通知权限和系统省电策略，需在真机验收 |
 | 指南和资料 | 15 条指南初稿，显示来源与核对状态。可预览并导入个人网盘目录 | 指南待校方核对，内置资料清单为空，不能当作官方流程或已有资源 |
-| 助手 | 本地课表与指南问答、语音、图片、可选悬浮球、系统助理入口 | 联网模型、语音服务与不同手机系统的唤起行为待实测。进程被清理后悬浮球会消失 |
+| 助手 | 本地课表与指南问答、语音、图片、可选悬浮球。设为默认助理且系统支持时，可预览屏幕截图并自行决定带入对话。图像只在用户点「发送」后交给自选模型 | 默认助理、快捷键、截屏回调及模型上传待一加 13 真机验证。截图手动选择也须由用户点发送。进程被清理后悬浮球会消失 |
 | 教小U | 可录制、检查、保存、回放和删除学堂入口步骤。无障碍只处理本应用学堂入口和搜索框，执行前确认 | 无障碍授权后点击与输入仍需真机验证。不能代办第三方应用中的操作 |
 | 校园小窗 | 独立虚拟屏展示本机课表、指南和通知，可触控。Shizuku 需手动配对和授权，仅按需运行固定的只读身份检查 | 未完成通用后台操作、锁屏执行、通话代理、小应用、MCP 和周期任务 |
 
-账号、模型配置、对话、记忆和导入的网盘清单加密保存在本机。对话按 30 天清理，偏好需单独删除。开启偏好共享后才会把最近 10 条偏好附给配置的模型。选择图片并发送会把图片交给该服务。系统助理入口不会自动上传屏幕。请勿将真实账号、网盘清单、对话、个人截图或签名材料提交到仓库。
+账号、模型配置、对话、记忆、GPA 以及导入的网盘清单加密保存在本机。教务成绩在校园账号切换或退出时清除。对话按 30 天清理，偏好需单独删除。开启偏好共享后才会把最近 10 条偏好附给配置的模型。图片、系统助理截图只在用户点「发送」后交给模型。请勿将真实账号、网盘清单、对话、个人截图或签名材料提交到仓库。
 
 ## 构建与验证
 
@@ -41,7 +43,7 @@ python scripts/verify_android.py --emulator emulator-5554
 
 输出在 `app/build/outputs/apk/debug/app-debug.apk`。脚本会编译主包和测试包，运行单元测试与 Android Lint，验证 APK 签名、应用 ID、100 MB 上限、插件及许可证内容，最后打印 SHA-256。调试签名因构建环境而异，不同密钥生成的 APK 无法互相覆盖升级。请先备份本地数据。
 
-本版本本地运行了 140 项单元测试，其中 138 项通过、2 项因上游未附带 `demo-app.osplugin` 和 `demo-native.osplugin` 跳过。另有 9 项模拟器测试通过。Lint 报告为 0 错误、257 警告、1 提示。测试覆盖偏好的增改删与敏感内容拒绝、风格、教学回放、课表导入入口、提醒预览和改期取消、小窗触控释放、本进程身份校验。它们不验证真实登录、通知到达或高权限服务授权。
+本次通过 146 项单元测试，2 项因上游未附带 `demo-app.osplugin` 和 `demo-native.osplugin` 跳过。13 项 Android 模拟器交互测试全部通过，另通过多模块构建、APK 签名与大小检查和 Android Lint。Lint 报告为 0 错误、259 警告、1 提示。本地运行结果与限制详见接手说明。测试覆盖加密成绩缓存、账号隔离、更新红点判断、搜索直达指南、搜索离页返回、每周提醒恢复和取消、用户确认截图路径。不验证真实登录、模型网络、截图系统回调、通知到达或实体机的权限授权。
 
 ## 导入资料清单
 
@@ -62,7 +64,7 @@ python scripts/verify_android.py --emulator emulator-5554
 
 ```sh
 git --no-pager fetch origin --tags
-git --no-pager switch -c test/catalog-boundary v0.1.0-alpha01
+git --no-pager switch -c test/catalog-boundary v0.1.0-alpha02
 python scripts/verify_android.py
 ```
 
@@ -72,6 +74,9 @@ python scripts/verify_android.py
 | --- | --- | --- |
 | DeepSeek · 补资料边界测试 | `app/src/test/java/com/openschedule/app/MaterialCatalogTest.kt` | 覆盖超限、非法日期、重复项、非网盘域名，使用合成数据 |
 | DeepSeek · 核对指南与搜索词 | `app/src/main/java/com/openschedule/app/CampusResources.kt`、`CampusHome.kt` | 每条变更有学校公开来源，核对日期只在确实核对后更新 |
+| DeepSeek · 审阅成绩缓存和更新提醒 | `core/data/src/main/java/com/openschedule/core/data/ScoreSnapshot.kt`、`ScoreSnapshotTest.kt`、`plugin/scores/src/main/java/com/openschedule/plugin/scores/CampusGrades.kt` | 检查学期、等级制、改分判重和换账号隔离，保持提醒只在用户开启后联网 |
+| 设备测试 · 默认助理截图 | `app/src/main/java/com/wangzan101/mika/assist/XiaoUScreenSession.kt`、`app/src/androidTest/java/com/openschedule/app/AssistantFlowTest.kt` | 先在系统设置设为默认助理，在实体机检查预览、取消、在小U查看和再次点发送，确认模型未被自动请求 |
+| 独立测试 · 待办重复提醒 | `app/src/test/java/com/openschedule/app/TaskReminderTest.kt`、`TaskReminder.kt` | 验证每天、每周、夏令时、延迟补发、重启恢复、任务改期及完成后取消 |
 | 独立测试 · 排查课表异常 | `CampusSchedule.kt`、`CampusAssistantTest.kt` | 开学日、跨周、最后一周和假期查询均对照固定日期复现 |
 | Opus · 审核权限和数据流 | `AssistantState.kt`、`AssistantApi.kt`、`CampusAccess.kt`、`CampusBrowser.kt` | 检查切换服务后旧对话隔离、撤权、取消和敏感字段处理，先给复现步骤再修复 |
 
