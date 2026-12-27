@@ -93,7 +93,9 @@ class UpdateViewModel(
                 if (current == null || latest == null) {
                     _state.value = UpdateState.Failed("版本号格式无法识别")
                 } else if (latest > current) {
-                    _state.value = UpdateState.Available(info)
+                    _state.value = if (info.apkUrl.isBlank() || !info.sha256.matches(Regex("[a-fA-F0-9]{64}"))) {
+                        UpdateState.Failed("新版本尚未发布可校验的安装包，请稍后再试")
+                    } else UpdateState.Available(info)
                 } else {
                     _state.value = UpdateState.UpToDate(currentVersion, info.version)
                 }
@@ -179,7 +181,7 @@ class UpdateViewModel(
         connection.readTimeout = 8_000
         connection.requestMethod = "GET"
         connection.useCaches = false
-        connection.setRequestProperty("User-Agent", "OpeningSchool-Update")
+        connection.setRequestProperty("User-Agent", "XiaoU-Update")
         connection.setRequestProperty("Cache-Control", "no-cache")
         connection.setRequestProperty("Pragma", "no-cache")
         try {
@@ -190,15 +192,15 @@ class UpdateViewModel(
             val json = JSONObject(raw)
             val version = json.optString("version").trim()
             val apkUrl = json.optString("apkUrl").trim()
-            if (version.isBlank() || apkUrl.isBlank()) {
+            if (version.isBlank()) {
                 throw IOException("更新清单不完整")
             }
-            if (!apkUrl.startsWith("https://")) {
+            if (apkUrl.isNotBlank() && !apkUrl.startsWith("https://")) {
                 throw IOException("更新地址不是 HTTPS")
             }
             return UpdateInfo(
                 version = version,
-                title = json.optString("title").ifBlank { "开源大学 $version" },
+                title = json.optString("title").ifBlank { "小U $version" },
                 notes = json.optString("notes"),
                 pageUrl = json.optString("pageUrl").ifBlank { RELEASES_PAGE },
                 apkUrl = apkUrl,
@@ -234,7 +236,7 @@ class UpdateViewModel(
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
         val safeVersion = info.version.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val target = File(dir, "OpeningSchool-$safeVersion.apk")
+        val target = File(dir, "XiaoU-$safeVersion.apk")
         val temp = File(dir, "update.part")
         var connection: HttpURLConnection? = null
         try {
@@ -244,7 +246,7 @@ class UpdateViewModel(
             http.readTimeout = 30_000
             http.requestMethod = "GET"
             http.instanceFollowRedirects = true
-            http.setRequestProperty("User-Agent", "OpeningSchool-Update")
+            http.setRequestProperty("User-Agent", "XiaoU-Update")
             if (http.responseCode !in 200..299) {
                 throw IOException("下载 HTTP ${http.responseCode}")
             }
@@ -299,10 +301,9 @@ class UpdateViewModel(
         const val KEY_IGNORED_VERSION = "ignored_version"
         const val KEY_IGNORED_UNTIL = "ignored_until"
         const val IGNORE_MILLIS = 48L * 60 * 60 * 1000
-        const val RELEASES_PAGE = "https://gitee.com/PanSomeone/OpeningSchool/releases"
+        const val RELEASES_PAGE = "https://github.com/yangzhisheng594-ux/xiaou/releases"
         val MANIFEST_URLS = listOf(
-            "https://gitee.com/PanSomeone/OpeningSchool/raw/main/update.json",
-            "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/update.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/update.json",
         )
     }
 }

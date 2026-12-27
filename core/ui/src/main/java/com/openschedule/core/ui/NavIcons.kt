@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Science
@@ -36,6 +37,7 @@ data class NavIcon(val key: String, val label: String, val icon: ImageVector)
 object NavIcons {
 
     val catalog: List<NavIcon> = listOf(
+        NavIcon("person", "我的", Icons.Filled.Person),
         NavIcon("calendar", "课表", Icons.Filled.CalendarMonth),
         NavIcon("water", "热水", Icons.Filled.WaterDrop),
         NavIcon("settings", "设置", Icons.Filled.Settings),

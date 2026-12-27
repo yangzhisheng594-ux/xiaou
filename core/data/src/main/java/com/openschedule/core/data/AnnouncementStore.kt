@@ -129,8 +129,7 @@ class AnnouncementStore(context: Context) {
         const val KEY_READ_IDS = "read_ids"
         const val CACHE_FILE = "announcements.json"
         val FEED_URLS = listOf(
-            "https://gitee.com/PanSomeone/OpeningSchool/raw/main/announcements.json",
-            "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/announcements.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/announcements.json",
         )
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
     }

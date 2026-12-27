@@ -138,6 +138,7 @@ fun SettingsScreen(
     updateViewModel: UpdateViewModel,
     campusAccountStore: CampusAccountStore? = null,
     onCampusAccountChanged: () -> Unit = {},
+    assistantSettings: @Composable () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -148,20 +149,10 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val versionName = remember(context) { appVersionName(context) }
-    val nav = settings.nav
-        .sortedBy { it.order }
-        .filterNot { it.id in hiddenPluginIds }
-    val visibleCount = nav.count { it.visible }
-
-    var iconPickerFor by remember { mutableStateOf<NavSlot?>(null) }
-    var renaming by remember { mutableStateOf<NavSlot?>(null) }
     var showWallpaper by remember { mutableStateOf(false) }
     var showAnnouncements by remember { mutableStateOf(false) }
     var exportingLog by remember { mutableStateOf(false) }
-    var showSponsor by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf(false) }
-    var navExpanded by remember { mutableStateOf(false) }
-    var isDraggingNav by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
@@ -199,12 +190,12 @@ fun SettingsScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ScreenHeader(title = "设置")
+            ScreenHeader(title = "我的")
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(scrollState, enabled = !isDraggingNav)
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp)
                     .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -215,6 +206,7 @@ fun SettingsScreen(
                     onChanged = onCampusAccountChanged,
                 )
             }
+            assistantSettings()
             DesktopWidgetsSection()
             SectionTitle("外观")
             SettingsCard {
@@ -267,80 +259,6 @@ fun SettingsScreen(
                 }
             }
 
-            SectionTitle("底部导航 $visibleCount/$MAX_NAV_SLOTS")
-            SettingsCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { navExpanded = !navExpanded }
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "导航项与排序",
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "$visibleCount/$MAX_NAV_SLOTS",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                    Icon(
-                        imageVector = if (navExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                        contentDescription = if (navExpanded) "收起" else "展开",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (navExpanded) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    if (nav.isEmpty()) {
-                        Text(
-                            text = "暂无可配置项",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 14.dp),
-                        )
-                    } else {
-                        NavReorderList(
-                            items = nav,
-                            visibleCount = visibleCount,
-                            onPickIcon = { iconPickerFor = it },
-                            onRename = { renaming = it },
-                            onToggleVisible = { id, checked ->
-                                viewModel.setNavVisible(id, checked, hiddenPluginIds)
-                            },
-                            onReorder = { orderedIds -> viewModel.reorderNav(orderedIds) },
-                            onDraggingChange = { dragging -> isDraggingNav = dragging },
-                        )
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    var opacity by remember(settings.navOpacity) {
-                        mutableFloatStateOf(settings.navOpacity)
-                    }
-                    Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("透明度", style = MaterialTheme.typography.bodyLarge)
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = "${(opacity * 100).roundToInt()}%",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Slider(
-                            value = opacity,
-                            onValueChange = { opacity = it },
-                            onValueChangeFinished = {
-                                viewModel.update { it.copy(navOpacity = opacity) }
-                            },
-                            valueRange = com.openschedule.core.model.AppSettings.MIN_NAV_OPACITY..1f,
-                        )
-                    }
-                }
-                }
-
             SectionTitle("公告与引导")
             SettingsCard {
                 AboutRow(
@@ -379,19 +297,6 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 AboutRow(
-                    icon = Icons.Filled.Groups,
-                    title = "反馈群",
-                    value = FEEDBACK_GROUP,
-                    onClick = {
-                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        clipboard?.setPrimaryClip(
-                            ClipData.newPlainText("反馈群", FEEDBACK_GROUP),
-                        )
-                        scope.launch { snackbar.showSnackbar("群号已复制") }
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AboutRow(
                     icon = Icons.Filled.Description,
                     title = "导出日志",
                     value = if (exportingLog) "正在导出" else null,
@@ -423,7 +328,7 @@ fun SettingsScreen(
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_STREAM, uri)
-                                    putExtra(Intent.EXTRA_SUBJECT, "开源大学运行日志")
+                                    putExtra(Intent.EXTRA_SUBJECT, "小U运行日志")
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 val opened = runCatching {
@@ -445,9 +350,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("开源大学", style = MaterialTheme.typography.titleMedium)
+                        Text("小U", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "OpeningSchool",
+                            text = "本项目基于开源大学（OpeningSchool）修改\n原作者 PanSomeone · AGPL-3.0\n部分助手组件来自 Mika · wangzan101 · Apache-2.0",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -515,13 +420,6 @@ fun SettingsScreen(
                         },
                     )
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AboutRow(
-                    icon = Icons.Filled.Favorite,
-                    title = "赞助",
-                    value = null,
-                    onClick = { showSponsor = true },
-                )
             }
             }
         }
@@ -531,28 +429,6 @@ fun SettingsScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = LocalFloatingNavSpace.current + 16.dp),
-        )
-    }
-
-    iconPickerFor?.let { slot ->
-        IconPickerDialog(
-            currentKey = slot.iconKey,
-            onPick = { key ->
-                viewModel.setNavIcon(slot.id, key)
-                iconPickerFor = null
-            },
-            onDismiss = { iconPickerFor = null },
-        )
-    }
-
-    renaming?.let { slot ->
-        NavLabelDialog(
-            initial = slot.label.ifBlank { slot.id },
-            onSave = { label ->
-                viewModel.setNavLabel(slot.id, label)
-                renaming = null
-            },
-            onDismiss = { renaming = null },
         )
     }
 
@@ -578,391 +454,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showSponsor) {
-        SponsorSheet(onDismiss = { showSponsor = false })
-    }
-}
-
-private enum class SponsorPlatform { WECHAT, ALIPAY }
-
-@Composable
-private fun NavReorderList(
-    items: List<NavSlot>,
-    visibleCount: Int,
-    onPickIcon: (NavSlot) -> Unit,
-    onRename: (NavSlot) -> Unit,
-    onToggleVisible: (String, Boolean) -> Unit,
-    onReorder: (List<String>) -> Unit,
-    onDraggingChange: (Boolean) -> Unit,
-) {
-    val rowHeight = 58.dp
-    val handleWidth = 40.dp
-    val density = LocalDensity.current
-    val rowHeightPx = with(density) { rowHeight.toPx() }
-    val haptic = LocalHapticFeedback.current
-
-    var localOrder by remember { mutableStateOf(items) }
-    var draggingId by remember { mutableStateOf<String?>(null) }
-    var dragTopPx by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(items, draggingId) {
-        if (draggingId == null) {
-            localOrder = items
-        }
-    }
-    LaunchedEffect(draggingId) {
-        onDraggingChange(draggingId != null)
-    }
-
-    val currentOrder by rememberUpdatedState(localOrder)
-    val currentOnReorder by rememberUpdatedState(onReorder)
-
-    fun startDragAtY(touchY: Float) {
-        val list = currentOrder
-        if (list.size <= 1) return
-        val idx = (touchY / rowHeightPx).toInt().coerceIn(0, list.lastIndex)
-        draggingId = list[idx].id
-        dragTopPx = idx * rowHeightPx
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-    }
-
-    fun stepDrag(deltaY: Float) {
-        val activeId = draggingId ?: return
-        val list = currentOrder
-        val maxTop = ((list.size - 1).coerceAtLeast(0)) * rowHeightPx
-        val nextTop = (dragTopPx + deltaY).coerceIn(0f, maxTop)
-        dragTopPx = nextTop
-
-        var working = list
-        var idx = working.indexOfFirst { it.id == activeId }
-        var moved = false
-        while (idx >= 0) {
-            val targetIdx = when {
-                idx < working.lastIndex && nextTop > (idx + 0.56f) * rowHeightPx -> idx + 1
-                idx > 0 && nextTop < (idx - 0.56f) * rowHeightPx -> idx - 1
-                else -> idx
-            }
-            if (targetIdx == idx) break
-            val mutable = working.toMutableList()
-            val item = mutable.removeAt(idx)
-            mutable.add(targetIdx, item)
-            working = mutable
-            idx = targetIdx
-            moved = true
-        }
-        if (moved) {
-            localOrder = working
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    fun finishDrag() {
-        if (draggingId == null) return
-        val finalIds = currentOrder.map { it.id }
-        draggingId = null
-        currentOnReorder(finalIds)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(rowHeight * localOrder.size)
-            .pointerInput(rowHeightPx) {
-                detectNavHoldDrag(
-                    holdMillis = NAV_ROW_HOLD_MS,
-                    onDragStart = { startY -> startDragAtY(startY) },
-                    onDragY = { deltaY -> stepDrag(deltaY) },
-                    onDragFinish = { finishDrag() },
-                )
-            },
-    ) {
-        localOrder.forEach { slot ->
-            key(slot.id) {
-                val visualIndex = localOrder.indexOfFirst { it.id == slot.id }.coerceAtLeast(0)
-                val isDragging = draggingId == slot.id
-                val targetY = visualIndex * rowHeightPx
-                val animatedY by animateFloatAsState(
-                    targetValue = if (isDragging) dragTopPx else targetY,
-                    animationSpec = spring(
-                        dampingRatio = 0.82f,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                    label = "navRowY",
-                )
-                val scale by animateFloatAsState(
-                    targetValue = if (isDragging) 1.025f else 1f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "navRowScale",
-                )
-                val elevation by animateDpAsState(
-                    targetValue = if (isDragging) 10.dp else 0.dp,
-                    label = "navRowElevation",
-                )
-                val actualY = if (isDragging) dragTopPx else animatedY
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isDragging) {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    } else {
-                        Color.Transparent
-                    },
-                    shadowElevation = elevation,
-                    border = if (isDragging) {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(rowHeight)
-                        .zIndex(if (isDragging) 10f else 0f)
-                        .graphicsLayer {
-                            translationY = actualY
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier.size(handleWidth),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DragHandle,
-                                contentDescription = "拖动排序",
-                                tint = if (isDragging) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                },
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        IconButton(onClick = { onPickIcon(slot) }) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(36.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = NavIcons.icon(slot.iconKey),
-                                        contentDescription = "更换图标",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(enabled = draggingId == null) { onRename(slot) }
-                                .padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = slot.label.ifBlank { slot.id },
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = "重命名",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(start = 6.dp)
-                                    .size(14.dp),
-                            )
-                        }
-                        if (slot.id == "settings") {
-                            Text(
-                                text = "固定",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 8.dp, end = 6.dp),
-                            )
-                        } else {
-                            Switch(
-                                checked = slot.visible,
-                                onCheckedChange = { onToggleVisible(slot.id, it) },
-                                enabled = slot.visible || visibleCount < MAX_NAV_SLOTS,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Stationary drag-handle rail over the left grip icons: deliberate hold prevents accidental scroll hijack.
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .size(width = handleWidth, height = rowHeight * localOrder.size)
-                .zIndex(20f)
-                .pointerInput(rowHeightPx) {
-                    detectNavHoldDrag(
-                        holdMillis = NAV_HANDLE_HOLD_MS,
-                        onDragStart = { startY -> startDragAtY(startY) },
-                        onDragY = { deltaY -> stepDrag(deltaY) },
-                        onDragFinish = { finishDrag() },
-                    )
-                },
-        )
-    }
-}
-
-private const val NAV_HANDLE_HOLD_MS = 520L
-private const val NAV_ROW_HOLD_MS = 650L
-
-private suspend fun PointerInputScope.detectNavHoldDrag(
-    holdMillis: Long,
-    onDragStart: (startY: Float) -> Unit,
-    onDragY: (deltaY: Float) -> Unit,
-    onDragFinish: () -> Unit,
-) {
-    val touchSlop = viewConfiguration.touchSlop
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val pointerId = down.id
-        val startPos = down.position
-
-        // Require a steady hold without moving past touchSlop so normal page scrolling never triggers reorder.
-        var holdCompleted = true
-        try {
-            withTimeout(holdMillis) {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Main)
-                    val change = event.changes.firstOrNull { it.id == pointerId } ?: run {
-                        holdCompleted = false
-                        break
-                    }
-                    if (!change.pressed || change.isConsumed) {
-                        holdCompleted = false
-                        break
-                    }
-                    if ((change.position - startPos).getDistance() > touchSlop) {
-                        holdCompleted = false
-                        break
-                    }
-                }
-            }
-        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-            // Held steadily for holdMillis — engage drag reorder.
-        }
-
-        if (!holdCompleted) return@awaitEachGesture
-
-        onDragStart(startPos.y)
-        try {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                if (!change.pressed) {
-                    change.consume()
-                    break
-                }
-                val dy = change.positionChange().y
-                change.consume()
-                if (dy != 0f) onDragY(dy)
-            }
-        } finally {
-            onDragFinish()
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SponsorSheet(onDismiss: () -> Unit) {
-    var platform by remember { mutableStateOf(SponsorPlatform.WECHAT) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("赞助开源大学", style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = "感谢支持。赞助用于持续维护和更新，纯属自愿，不影响任何功能。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = platform == SponsorPlatform.WECHAT,
-                    onClick = { platform = SponsorPlatform.WECHAT },
-                    label = { Text("微信") },
-                )
-                FilterChip(
-                    selected = platform == SponsorPlatform.ALIPAY,
-                    onClick = { platform = SponsorPlatform.ALIPAY },
-                    label = { Text("支付宝") },
-                )
-            }
-            Crossfade(
-                targetState = platform,
-                animationSpec = tween(durationMillis = 180),
-                label = "sponsorQr",
-            ) { selected ->
-                val (resource, description, ratio) = when (selected) {
-                    SponsorPlatform.WECHAT -> Triple(
-                        R.drawable.sponsor_wechat,
-                        "微信收款二维码",
-                        800f / 1090f,
-                    )
-
-                    SponsorPlatform.ALIPAY -> Triple(
-                        R.drawable.sponsor_alipay,
-                        "支付宝收款二维码",
-                        800f / 1201f,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    modifier = Modifier.fillMaxWidth(0.88f),
-                ) {
-                    Image(
-                        painter = painterResource(resource),
-                        contentDescription = description,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(ratio)
-                            .padding(10.dp),
-                    )
-                }
-            }
-            Text(
-                text = if (platform == SponsorPlatform.WECHAT) "微信扫一扫" else "支付宝扫一扫",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1179,11 +670,10 @@ private fun appVersionName(context: Context): String = runCatching {
     info.versionName
 }.getOrNull().orEmpty().ifBlank { "1.0.0" }
 
-private const val AUTHOR = "PanSomeone"
+private const val AUTHOR = "友友 · 小U"
 
-private const val FEEDBACK_URL = "https://github.com/PanSomeone/OpeningSchool/issues"
+private const val FEEDBACK_URL = "https://github.com/yangzhisheng594-ux/xiaou/issues"
 
-private const val FEEDBACK_GROUP = "1126108304"
 
 
 @Composable
@@ -1202,41 +692,6 @@ private fun ThemeChoice(
         label = { Text(label) },
     )
 }
-
-@Composable
-private fun NavLabelDialog(
-    initial: String,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var value by remember { mutableStateOf(initial) }
-    val trimmed = value.trim()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("重命名") },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { if (it.length <= MAX_NAV_LABEL) value = it },
-                label = { Text("名称") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(trimmed) },
-                enabled = trimmed.isNotBlank(),
-            ) { Text("保存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
-    )
-}
-
-private const val MAX_NAV_LABEL = 6
 
 @Composable
 private fun CampusAccountSection(
@@ -1273,6 +728,7 @@ private fun CampusAccountSection(
                 .padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Text("仅在此设备加密保存登录信息，退出账号即可清除。", style = MaterialTheme.typography.bodySmall)
             if (account.isConfigured && !showReloginForm) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

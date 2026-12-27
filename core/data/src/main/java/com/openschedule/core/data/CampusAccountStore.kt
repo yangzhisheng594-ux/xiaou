@@ -70,8 +70,7 @@ data class LionScoreItem(
  */
 class CampusAccountStore(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = securePreferences(context, PREFS_NAME + "_secure")
 
     private val _account = MutableStateFlow(readFromPrefs())
     val account: StateFlow<CampusAccount> = _account.asStateFlow()

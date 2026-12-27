@@ -153,6 +153,7 @@ fun AppShell(
             autoRefresh = false,
         )
     }
+    LaunchedEffect(graph) { graph.installCampusPlugins(context.applicationContext) }
     LaunchedEffect(autoMarketViewModel) {
         autoMarketViewModel.onModulesChanged = {
             graph.nativePlugins.refresh()
@@ -368,7 +369,7 @@ fun AppShell(
             installed = "scores" !in settings.disabledPlugins,
         ),
         HomeShortcut(id = "plugins", label = "插件", iconKey = "extension", installed = true),
-        HomeShortcut(id = "settings", label = "设置", iconKey = "settings", installed = true),
+        HomeShortcut(id = "settings", label = "我的", iconKey = "settings", installed = true),
     )
     val externalHomeWidgets = listOf(
         HomeWidgetSpec(
@@ -490,7 +491,7 @@ fun AppShell(
     val destinations = listOf(
         PluginDestination(
             id = "home",
-            label = "主页",
+            label = "学堂",
             iconKey = "home",
             defaultOrder = 0,
             content = {
@@ -548,7 +549,7 @@ fun AppShell(
             label = "课表",
             iconKey = "calendar",
             defaultOrder = 1,
-            pluginId = "timetable",
+            pluginId = null,
             content = {
                 val viewModel = rememberedViewModel(TimetableViewModel::class.java, "timetable") {
                     TimetableViewModel(
@@ -651,7 +652,7 @@ fun AppShell(
         ),
         PluginDestination(
             id = "settings",
-            label = "设置",
+            label = "我的",
             iconKey = "settings",
             defaultOrder = 4,
             content = {
@@ -730,71 +731,11 @@ fun AppShell(
             )
         }
 
-    // Merges built-in and installed plugin destinations into the saved nav, preserving
-    // user order/visibility/labels/icons across app restarts and plugin updates.
-    val installedModuleIds = remember(installedModules, nativePlugins) {
-        buildSet {
-            installedModules.forEach { add(it.manifest.id) }
-            nativePlugins.forEach { add(it.id) }
-        }
-    }
-    val destinationIds = destinations.map { it.id }
-    LaunchedEffect(destinationIds, installedModuleIds) {
-        graph.settingsStore.update { current ->
-            val saved = current.nav.associateBy { it.id }
-            val activeById = destinations.associateBy { it.id }
-            val retainedSaved = current.nav.filter { slot ->
-                when {
-                    slot.id in activeById -> true
-                    slot.id.startsWith("native:") -> slot.id.removePrefix("native:") in installedModuleIds
-                    slot.id.startsWith("mod:") -> slot.id.removePrefix("mod:") in installedModuleIds
-                    else -> false
-                }
-            }
-            val retainedIds = retainedSaved.mapTo(mutableSetOf()) { it.id }
-            val nextOrderBase = (retainedSaved.maxOfOrNull { it.order } ?: -1) + 1
-            val newlyAdded = destinations
-                .filter { it.id !in retainedIds }
-                .mapIndexed { idx, destination ->
-                    saved[destination.id] ?: NavSlot(
-                        id = destination.id,
-                        label = destination.label,
-                        visible = destination.visibleByDefault,
-                        order = if (retainedSaved.isEmpty()) destination.defaultOrder else nextOrderBase + idx,
-                        iconKey = destination.iconKey,
-                    )
-                }
-            val merged = (retainedSaved + newlyAdded)
-                .sortedBy { it.order }
-                .mapIndexed { index, slot ->
-                    val normalized = slot.copy(order = index)
-                    if (normalized.id == "settings") normalized.copy(visible = true) else normalized
-                }
-
-            if (merged == current.nav) current else current.copy(nav = merged)
-        }
-    }
-
-    val enabledDestinations = destinations.filter { destination ->
-        destination.pluginId == null || destination.pluginId !in settings.disabledPlugins
-    }
-    val visibleSlots = settings.nav
-        .sortedBy { it.order }
-        .filter { slot -> slot.visible && enabledDestinations.any { it.id == slot.id } }
-        .take(MAX_NAV_SLOTS)
-    val navSlots = if (visibleSlots.any { it.id == "settings" }) {
-        visibleSlots
-    } else {
-        // Settings is the app's way back to every toggle; never let it disappear.
-        val settingsSlot = settings.nav.firstOrNull { it.id == "settings" }
-            ?.copy(visible = true)
-            ?: NavSlot(id = "settings", label = "设置", iconKey = "settings")
-        if (visibleSlots.size >= MAX_NAV_SLOTS) {
-            visibleSlots.dropLast(1) + settingsSlot
-        } else {
-            visibleSlots + settingsSlot
-        }
-    }
+    val navSlots = listOf(
+        NavSlot("timetable", "课表", iconKey = "calendar"),
+        NavSlot("home", "学堂", iconKey = "school"),
+        NavSlot("settings", "我的", iconKey = "person"),
+    )
 
     val selectedDestination = destinations.firstOrNull { it.id == selectedId }
     val selectedAvailable = selectedDestination != null &&
@@ -802,7 +743,7 @@ fun AppShell(
     val active = if (selectedAvailable) {
         selectedDestination!!
     } else {
-        destinations.firstOrNull { it.id == navSlots.first().id } ?: destinations.first()
+        destinations.first { it.id == "home" }
     }
 
     BackHandler(enabled = pluginSettingsId != null) {
@@ -948,26 +889,9 @@ fun AppShell(
             }
 
             if (showOnboarding) {
-                val onboardingMarketVm = rememberedViewModel(
-                    PluginMarketViewModel::class.java,
-                    "onboarding_market",
-                ) {
-                    PluginMarketViewModel(context.applicationContext, graph.moduleStore)
-                }
-                LaunchedEffect(onboardingMarketVm) {
-                    onboardingMarketVm.onModulesChanged = {
-                        graph.nativePlugins.refresh()
-                        WidgetUpdater.refreshAll(context)
-                    }
-                    onboardingMarketVm.refreshInstalled()
-                }
-                OnboardingScreen(
-                    campusAccountStore = graph.campusAccountStore,
-                    marketViewModel = onboardingMarketVm,
-                    onCampusAccountChanged = {
-                        graph.nativePlugins.emitHostEvent(CampusAccountStore.EVENT_ACCOUNT_UPDATED)
-                    },
-                    onFinish = {
+                WelcomeSteps(
+                    onFinish = { destination ->
+                        if (destination != null) openDestination(destination)
                         onboardingReplayOpen = false
                         if (!settings.onboardingCompleted) {
                             graph.settingsStore.update { it.copy(onboardingCompleted = true) }
@@ -1415,7 +1339,7 @@ private fun FloatingNav(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val itemWidth = 64.dp
+    val itemWidth = 78.dp
     val itemGap = 4.dp
     val selectedIndex = slots.indexOfFirst { it.id == activeId }
     val targetOffset = if (selectedIndex >= 0) {
@@ -1440,7 +1364,7 @@ private fun FloatingNav(
     ) {
         LiquidGlassSurface(
             cornerRadius = 30.dp,
-            alpha = opacity.coerceIn(0.58f, 0.94f),
+            alpha = (opacity * 0.84f).coerceIn(0.56f, 0.83f),
             shadowElevation = 12.dp,
         ) {
             Box(modifier = Modifier.padding(6.dp)) {
@@ -1518,8 +1442,8 @@ private fun FloatingNav(
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = slot.label.ifBlank { destination.label },
-                                fontSize = 9.sp,
-                                lineHeight = 10.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
                                 textAlign = TextAlign.Center,
                                 color = contentColor,
                                 maxLines = 1,

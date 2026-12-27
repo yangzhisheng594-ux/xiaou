@@ -37,6 +37,7 @@ dependencies {
     api(project(":core:plugin-api"))
     api(project(":core:plugin-sdk"))
 
+    implementation("androidx.security:security-crypto:1.1.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)

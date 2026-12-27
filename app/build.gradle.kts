@@ -11,6 +11,7 @@ if (keystorePropertiesFile.isFile) {
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -18,11 +19,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.openschedule"
-        minSdk = 26
+        applicationId = "com.youyou.xiaou"
+        minSdk = 29
         targetSdk = 37
-        versionCode = 35
-        versionName = "1.2.8"
+        versionCode = 36
+        versionName = "0.1.0-alpha01"
     }
 
     signingConfigs {
@@ -58,6 +59,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets["main"].assets.srcDir(rootProject.file("plugins"))
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -83,6 +86,9 @@ dependencies {
     implementation(project(":plugin:hotwater"))
     implementation(project(":plugin:scores"))
 
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
+    implementation("androidx.security:security-crypto:1.1.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

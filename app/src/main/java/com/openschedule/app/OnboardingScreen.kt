@@ -335,7 +335,7 @@ private fun WelcomeFeaturesStep() {
         }
 
         Text(
-            text = "开源大学",
+            text = "小U",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )

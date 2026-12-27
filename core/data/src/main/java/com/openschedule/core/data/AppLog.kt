@@ -14,7 +14,7 @@ import java.util.Locale
  */
 object AppLog {
 
-    private const val ROOT_TAG = "OpeningSchool"
+    private const val ROOT_TAG = "XiaoU"
     private const val FILE_NAME = "app.log"
     private const val ARCHIVE_NAME = "app.log.1"
     private const val MAX_BUFFER_LINES = 600
@@ -63,7 +63,7 @@ object AppLog {
     fun export(context: Context): File {
         val app = context.applicationContext
         val report = buildString {
-            appendLine("开源大学 · 运行日志")
+            appendLine("小U · 运行日志")
             appendLine("导出时间  ${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))}")
             appendLine("版本      ${versionName(app)} (${versionCode(app)})")
             appendLine("包名      ${app.packageName}")
@@ -78,7 +78,7 @@ object AppLog {
             if (logs.isNotBlank() && !logs.endsWith("\n")) appendLine()
         }
         val dir = File(app.cacheDir, "logs").apply { mkdirs() }
-        val file = File(dir, "OpeningSchool-${LocalDateTime.now().format(fileTimestamp)}.txt")
+        val file = File(dir, "XiaoU-${LocalDateTime.now().format(fileTimestamp)}.txt")
         file.writeText(report)
         return file
     }
