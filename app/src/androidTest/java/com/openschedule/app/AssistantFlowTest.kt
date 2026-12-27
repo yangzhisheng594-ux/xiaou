@@ -20,7 +20,7 @@ class AssistantFlowTest {
         val id = System.nanoTime()
         val note = "喜欢先看结论$id"
         val edited = "喜欢简明说明$id"
-        tap("小U")
+        ui.onNode(hasText("小U") and hasClickAction()).performClick()
         edit().performTextReplacement("记住$note")
         ui.onNodeWithContentDescription("发送").performClick()
         ui.onAllNodesWithText("记住了", substring = true).onLast().assertExists()
@@ -34,6 +34,28 @@ class AssistantFlowTest {
         ui.onNode(hasContentDescription("删除偏好") and hasAnySibling(hasText(edited))).performClick()
         tap("删除")
         ui.onNodeWithText(edited).assertDoesNotExist()
+    }
+
+    @Test fun styleChangesOfflineGuideAndCanBeReset() {
+        tap("我的")
+        fun openStyle() = ui.onNodeWithText("回复风格").performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        openStyle()
+        tap("直白 · 直接指出风险")
+        tap("关闭")
+        ui.onNode(hasText("小U") and hasClickAction()).performClick()
+        edit().performTextReplacement("怎么办理宿舍报修？")
+        ui.onNodeWithContentDescription("发送").performClick()
+        ui.onAllNodesWithText("宿舍报修，先看限制", substring = true).onLast().assertExists()
+        ui.onNodeWithContentDescription("问这一屏").performClick()
+        ui.onNodeWithText("选择截图").assertIsDisplayed()
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        ui.waitForIdle()
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        ui.waitForIdle()
+        openStyle()
+        ui.onNode(hasText("默认") and hasAnyAncestor(isDialog())).performClick()
+        tap("关闭")
     }
 
     @Test fun privatePresentationAcceptsTouch() {

@@ -55,10 +55,18 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        if (personas.personas.value.isEmpty()) {
-            personas.add("学长学姐", "亲切，先给步骤", "像熟悉校园的学长学姐，先说怎么办，再补一句容易踩的坑。")
-            personas.add("极简助手", "只说要点", "结论在前，用三条以内的短句回答。无需寒暄。")
-            personas.add("学习搭子", "耐心解释", "辅导功课时用一个简单例子，再给一道自测题。校园事务用分步清单。")
+        val defaults = listOf(
+            listOf("学长学姐", "学长", "亲切，先给步骤", "像熟悉校园的学长，先说怎么办，再补一句容易踩的坑。"),
+            listOf("极简助手", "简洁", "只说要点", "结论在前，用三条以内的短句回答。无需寒暄。"),
+            listOf("学习搭子", "直白", "直接指出风险", "先给明确判断，直说限制和容易犯的错误，再给下一步。保持尊重。"),
+        )
+        defaults.forEach { (old, name, description, prompt) ->
+            val all = personas.personas.value
+            val prior = all.find { it.name == old && it.revision == 1 }
+            if (all.none { it.name == name }) {
+                if (prior == null) personas.add(name, description, prompt)
+                else personas.update(prior.copy(name = name, description = description, prompt = prompt))
+            }
         }
         prune()
         viewModelScope.launch { while (isActive) { delay(60 * 60 * 1000L); prune() } }
@@ -157,7 +165,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         }
         if (question.contains("空教室")) return "打开「学堂 → 空教室」，选择楼栋、楼层、日期和节次。实时空位以查询结果为准，遇到 403 请切换校园网。\n来源：华农空教室插件 · $today"
         if (question.contains("公告")) return graph.announcementStore.announcements.value.take(3).joinToString("\n") { "${it.date} · ${it.title}（来源：通知中心）" }.ifEmpty { "暂无已缓存公告，请在通知中心刷新。" }
-        return guides.firstOrNull { question.contains(it.title) || it.title == "宿舍报修" && question.contains("报修") }?.let { "${it.body}\n查询日期：$today" }
+        return guides.firstOrNull { question.contains(it.title) || it.title == "宿舍报修" && question.contains("报修") }?.reply(personas.active()?.name, today)
     }
 
     fun send(graph: AppGraph) {

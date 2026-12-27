@@ -127,6 +127,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                 "skills" -> SkillSettings(s) { launch("home") }
                 "access" -> AccessSettings()
                 "device" -> DeviceSettings()
+                "role" -> AssistantRoleSettings()
                 "workspace" -> Workspace(graph)
             }
         }
@@ -137,6 +138,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
 private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configure: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) s.photo = it }
     val list = rememberLazyListState()
+    var askScreen by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var speaker by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -154,6 +156,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("问小U", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            IconButton({ askScreen = true }, enabled = !s.busy) { Icon(Icons.Rounded.Screenshot, "问这一屏") }
             TextButton(onClick = configure, enabled = !s.busy) { Text("模型设置") }
             IconButton({ clearing = true }, enabled = s.lines.isNotEmpty() && !s.busy) { Icon(Icons.Rounded.DeleteOutline, "清空对话") }
         }
@@ -191,6 +194,13 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xff2365cb))) { Icon(Icons.Rounded.ArrowUpward, "发送") }
         }
     }
+    if (askScreen) AlertDialog(onDismissRequest = { askScreen = false }, title = { Text("问这一屏") },
+        text = { Text("可在学堂本机识别可见入口。其他页面请手动选取已去除隐私的截图，点击发送才会把图片交给当前模型。") },
+        confirmButton = { TextButton({
+            askScreen = false
+            runCatching { picker.launch("image/*") }.onFailure { s.failure = "找不到图片选择器" }
+        }) { Text("选择截图") } },
+        dismissButton = { TextButton({ askScreen = false; s.requestAccess("读屏") }) { Text("读学堂入口") } })
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清空本机对话？") },
         text = { Text("已保存的偏好会保留。此操作无法撤销。") }, confirmButton = { TextButton({ s.clear(); clearing = false }) { Text("清空") } },
         dismissButton = { TextButton({ clearing = false }) { Text("取消") } })

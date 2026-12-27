@@ -32,6 +32,15 @@ internal data class Guide(
     val title: String, val audience: String, val materials: String, val steps: String, val caution: String,
     val url: String = PORTAL_URL, val checked: String? = null,
 ) {
+    fun reply(style: String?, date: LocalDate): String {
+        val answer = when (style) {
+            "简洁" -> "$title｜$steps\n备好：$materials\n注意：$caution"
+            "学长" -> "办$title，可以先这样走：\n$steps\n记得带上：$materials\n提醒你一句：$caution"
+            "直白" -> "$title，先看限制：$caution\n材料：$materials\n按这几步办：$steps"
+            else -> return "$body\n查询日期：$date"
+        }
+        return "$answer\n$source\n查询日期：$date"
+    }
     val source get() = "来源：华农办事入口 $url · ${checked?.let { "核对于 $it" } ?: "流程待校方核对"}"
     val body get() = "$title · $audience\n材料：$materials\n步骤：$steps\n注意：$caution\n$source"
 }

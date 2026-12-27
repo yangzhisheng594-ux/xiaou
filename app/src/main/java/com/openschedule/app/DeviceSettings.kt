@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.wangzan101.mika.core.device.shell.ShizukuPlatformState
+import com.wangzan101.mika.assistant.AssistantRole
 import rikka.shizuku.Shizuku
 
 private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
@@ -74,4 +75,19 @@ internal fun DeviceSettings() {
         }.getOrDefault("连接已失效，请重启服务。") else "状态已刷新。"
     }) { Text("检查连接") }
     if (note.isNotEmpty()) Text(note)
+}
+
+@Composable
+internal fun AssistantRoleSettings() {
+    val context = LocalContext.current
+    var selected by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        selected = AssistantRole.held(context)
+        onPauseOrDispose { }
+    }
+    Text(if (selected) "小U是当前默认助理" else "由你选择默认助理", style = MaterialTheme.typography.titleMedium)
+    Text("在系统设置的数字助理应用中选择小U。设备支持时，使用助理快捷键即可打开对话。部分机型还需单独设置电源键。不会自动截屏或上传当前页面。")
+    Button({ runCatching { context.startActivity(AssistantRole.settingsIntent(context)) }.onFailure { failed = true } }) { Text("打开系统助理设置") }
+    if (failed) Text("请在系统设置中搜索「默认应用」。")
 }
