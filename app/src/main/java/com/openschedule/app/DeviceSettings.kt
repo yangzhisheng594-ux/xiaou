@@ -1,0 +1,77 @@
+package com.openschedule.app
+
+// Adapted from Mika cap/phone/setup/ShizukuController.kt (Apache-2.0).
+// The official client owns pairing. XiaoU never collects pairing codes or accepts shell commands.
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.wangzan101.mika.core.device.shell.ShizukuPlatformState
+import rikka.shizuku.Shizuku
+
+private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+private const val REQUEST = 341
+
+private fun connection(context: Context): ShizukuPlatformState {
+    val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+    val installed = running || context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) != null
+    val permissionGranted = running && runCatching {
+        !Shizuku.isPreV11() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
+    return ShizukuPlatformState(installed, running, permissionGranted)
+}
+
+@Composable
+internal fun DeviceSettings() {
+    val context = LocalContext.current
+    var state by remember { mutableStateOf(connection(context)) }
+    var note by remember { mutableStateOf("") }
+    LifecycleResumeEffect(Unit) {
+        state = connection(context)
+        onPauseOrDispose { }
+    }
+    DisposableEffect(Unit) {
+        val received = Shizuku.OnBinderReceivedListener { state = connection(context) }
+        val dead = Shizuku.OnBinderDeadListener { state = connection(context); note = "服务已断开。" }
+        val permission = Shizuku.OnRequestPermissionResultListener { code, _ ->
+            if (code == REQUEST) state = connection(context)
+        }
+        Shizuku.addBinderReceivedListenerSticky(received)
+        Shizuku.addBinderDeadListener(dead)
+        Shizuku.addRequestPermissionResultListener(permission)
+        onDispose {
+            Shizuku.removeBinderReceivedListener(received)
+            Shizuku.removeBinderDeadListener(dead)
+            Shizuku.removeRequestPermissionResultListener(permission)
+        }
+    }
+    Text(when {
+        !state.installed -> "未找到 Shizuku 客户端"
+        !state.running -> "已安装，服务尚未运行"
+        !state.permissionGranted -> "服务运行中，小U尚未授权"
+        else -> "已连接并授权"
+    }, style = MaterialTheme.typography.titleMedium)
+    Text("Android 11 及以上可在官方 Shizuku 客户端完成无线调试配对。配对码只在客户端填写。授权可授予较高系统权限，目前仅用于检查服务身份，校园功能无需此权限。")
+    OutlinedButton({
+        val intent = context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/zh-hans/guide/setup/"))
+        runCatching { context.startActivity(intent) }.onFailure { note = "无法打开客户端或官网，请检查系统浏览器。" }
+    }) { Text(if (state.installed) "打开 Shizuku" else "查看官方配对指南") }
+    if (state.running && !state.ready) Button({
+        runCatching {
+            if (!Shizuku.isPreV11() && !Shizuku.shouldShowRequestPermissionRationale()) Shizuku.requestPermission(REQUEST)
+            else note = "请在新版 Shizuku 客户端手动管理授权。"
+        }.onFailure { note = "无法请求授权，请检查客户端。" }
+    }) { Text("请求 Shizuku 授权") }
+    TextButton({
+        state = connection(context)
+        note = if (state.ready) runCatching {
+            when (Shizuku.getUid()) { 2000 -> "已验证 ADB 服务身份"; 0 -> "已验证 Root 服务身份"; else -> "未识别的服务身份" }
+        }.getOrDefault("连接已失效，请重启服务。") else "状态已刷新。"
+    }) { Text("检查连接") }
+    if (note.isNotEmpty()) Text(note)
+}

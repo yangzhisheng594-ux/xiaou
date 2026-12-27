@@ -24,6 +24,9 @@ import java.util.UUID
 internal class AssistantState(app: Application) : AndroidViewModel(app) {
     private val encrypted = securePreferences(app, "xiaou_agent_v1")
     private val prefs = app.getSharedPreferences("xiaou_floating", Context.MODE_PRIVATE)
+    val outside = OutsideBall(app as OpenScheduleApp, prefs, viewModelScope)
+    override fun onCleared() { outside.hide(); super.onCleared() }
+    val skills = CampusSkills(encrypted)
     val personas = PersonaStore(File(app.filesDir, "persona").apply { mkdirs() })
     val memory = MemoryStore(object : MemoryPersistence {
         override fun load(): List<MemoryItem> = Json.decodeFromString(encrypted.getString("memory", "[]")!!)
@@ -59,6 +62,30 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         }
         prune()
         viewModelScope.launch { while (isActive) { delay(60 * 60 * 1000L); prune() } }
+    }
+
+    var pendingAction by mutableStateOf<CampusAction?>(null)
+    fun requestAccess(command: String) {
+        if (CampusAccess.connected == null) { panel = "access"; return }
+        if (command == "读屏" || command == "问这一屏") executeAction(null)
+        else {
+            pendingAction = campusAction(command)
+            if (pendingAction == null) failure = "仅支持点学堂入口或向学堂搜索框输入不含敏感信息的短文字。"
+        }
+    }
+
+    fun executeAction(action: CampusAction?) {
+        panel = ""
+        draft = ""
+        busy = true
+        viewModelScope.launch {
+            try {
+                delay(400)
+                val result = runCatching { CampusAccess.connected?.perform(action) }.getOrNull() ?: "服务不可用，请检查无障碍设置。"
+                if (action == null) { save(lines + ChatLine("local", result)); panel = "chat" }
+                else android.widget.Toast.makeText(getApplication(), result, android.widget.Toast.LENGTH_LONG).show()
+            } finally { busy = false }
+        }
     }
 
     fun ask(text: String = draft) {

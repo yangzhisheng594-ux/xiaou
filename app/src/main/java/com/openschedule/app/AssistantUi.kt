@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,7 +46,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AssistantOverlay(s: AssistantState, graph: AppGraph) {
+internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (String) -> Unit) {
     val context = LocalContext.current
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val words = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -96,8 +97,22 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph) {
     }
     val chat = s.panel == "chat"
     ModalBottomSheet(onDismissRequest = { s.panel = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        properties = ModalBottomSheetProperties(securePolicy = if (chat) SecureFlagPolicy.Inherit else SecureFlagPolicy.SecureOn)) {
-        if (chat) Chat(s, { s.send(graph) }, speak) { fromChat = true; s.panel = "model" }
+        properties = ModalBottomSheetProperties(securePolicy = if (s.panel in setOf("model", "memory", "skills")) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)) {
+        if (chat) AccessConfirmation(s)
+        if (chat) Chat(s, {
+            val command = s.draft.trim()
+            val tool = learnable.values.firstOrNull { command == "打开" + it.title }
+            val plan = s.skills.saved.firstOrNull { command == "回放" + it.goal }
+            when {
+                s.photo != null -> s.send(graph)
+                tool != null -> { s.draft = ""; s.panel = ""; launch(tool.key) }
+                plan != null && s.skills.recording == null -> { s.draft = ""; s.panel = ""; s.skills.play(plan) }
+                command == "教小U" -> { s.panel = "skills"; s.draft = "" }
+                command.startsWith("回放") -> s.failure = "请结束当前示范，并在「教小U」核对流程名称。"
+                command == "读屏" || command == "问这一屏" || command.startsWith("点击") || command.startsWith("输入") -> s.requestAccess(command)
+                else -> s.send(graph)
+            }
+        }, speak) { fromChat = true; s.panel = "model" }
         else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,6 +124,10 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph) {
                 "memory" -> MemorySettings(s)
                 "persona" -> PersonaSettings(s)
                 "ball" -> BallSettings(s)
+                "skills" -> SkillSettings(s) { launch("home") }
+                "access" -> AccessSettings()
+                "device" -> DeviceSettings()
+                "workspace" -> Workspace(graph)
             }
         }
     }
@@ -152,7 +171,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                     if (!mine) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (line.role == "local") "小U · 本机" else "小U · 联网", style = MaterialTheme.typography.labelMedium)
-                        IconButton({ readAloud(line.text) }, Modifier.size(36.dp)) { Icon(Icons.Rounded.VolumeUp, "朗读回答", Modifier.size(18.dp)) }
+                        IconButton({ readAloud(line.text) }, Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "朗读回答", Modifier.size(18.dp)) }
                     }
                     Surface(shape = RoundedCornerShape(16.dp), color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
                         SelectionContainer { Text(line.text, Modifier.padding(12.dp)) }

@@ -1,5 +1,8 @@
 package com.openschedule.app
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,6 +11,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,7 +43,7 @@ internal val sections = linkedMapOf(
     "教务与课程" to listOf(
         CampusTool("timetable", "我的课表", Icons.Rounded.CalendarMonth, "导入 课程"),
         CampusTool("scores", "成绩", Icons.Rounded.BarChart, "绩点 GPA 成绩查询"),
-        CampusTool("hzau.exams", "考试安排", Icons.Rounded.Assignment, "考场 蹭课"),
+        CampusTool("hzau.exams", "考试安排", Icons.AutoMirrored.Rounded.Assignment, "考场 蹭课"),
         CampusTool("hzau.calendar", "校历", Icons.Rounded.DateRange),
         CampusTool("enroll", "选课入口", Icons.Rounded.Class, "教务系统"),
         CampusTool("evaluate", "评教", Icons.Rounded.RateReview),
@@ -56,13 +62,13 @@ internal val sections = linkedMapOf(
         CampusTool("hzau.venues", "场馆预约", Icons.Rounded.SportsTennis),
         CampusTool("hzau.utilities", "水电缴费", Icons.Rounded.Bolt, "校园网 电费"),
         CampusTool("hzau.affairs", "请假报修", Icons.Rounded.Handyman, "后勤 社团"),
-        CampusTool("hzau.health", "健康运动", Icons.Rounded.DirectionsRun, "体测 校园跑"),
+        CampusTool("hzau.health", "健康运动", Icons.AutoMirrored.Rounded.DirectionsRun, "体测 校园跑"),
         CampusTool("hotwater", "热水", Icons.Rounded.WaterDrop),
         CampusTool("phone", "校园黄页", Icons.Rounded.Call, "电话"),
         CampusTool("plugins", "插件管理", Icons.Rounded.Extension),
     ),
     "友友服务" to listOf("校园兼职", "买资料", "二手书", "跑腿", "驾校").mapIndexed { i, name ->
-        CampusTool("service$i", name, listOf(Icons.Rounded.Work, Icons.Rounded.Store, Icons.Rounded.MenuBook,
+        CampusTool("service$i", name, listOf(Icons.Rounded.Work, Icons.Rounded.Store, Icons.AutoMirrored.Rounded.MenuBook,
             Icons.Rounded.LocalShipping, Icons.Rounded.DirectionsCar)[i], "维护中")
     },
 )
@@ -93,7 +99,7 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, click: (CampusToo
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             row.forEach { item ->
                 val color = tone(tools.indexOf(item))
-                Box(Modifier.weight(1f).height(if (columns == 4) 84.dp else 76.dp)
+                Box(Modifier.weight(1f).testTag("campus_${item.key}").height(if (columns == 4) 84.dp else 76.dp)
                     .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
                     .clickable { click(item) }.padding(10.dp)) {
                     Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
@@ -125,12 +131,12 @@ internal fun CampusHome(
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val select: (CampusTool) -> Unit = { item -> launch(item.key) }
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().verticalScroll(if (page.isEmpty()) scroll else rememberScrollState())
+    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.verticalScroll(if (page.isEmpty()) scroll else rememberScrollState())
         .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 138.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (page) {
             "查找" -> {
                 CampusTitle("搜索学堂", back)
-                OutlinedTextField(keyword, { keyword = it }, Modifier.fillMaxWidth(), singleLine = true,
+                OutlinedTextField(keyword, { keyword = it }, Modifier.fillMaxWidth().testTag("campus_search_field"), singleLine = true,
                     placeholder = { Text("搜索课表、空教室、成绩…") }, shape = CircleShape)
                 FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth()) { Text("问小U") }
                 val results = tools.filter { (it.title + it.hint).contains(keyword.trim(), true) }
@@ -177,7 +183,7 @@ internal fun CampusHome(
             }
             else -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface({ page = "查找" }, Modifier.weight(1f), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Surface({ page = "查找" }, Modifier.weight(1f).testTag("campus_search"), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Row(Modifier.padding(15.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.Rounded.Search, null); Text("搜索校园服务，或问小U", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

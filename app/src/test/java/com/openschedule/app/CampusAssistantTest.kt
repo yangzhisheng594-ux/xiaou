@@ -23,6 +23,14 @@ class CampusAssistantTest {
         assertTrue(table.lessons(0).isEmpty() && table.lessons(4).isEmpty())
     }
 
+    @Test fun campusActionScopeIsExplicit() {
+        assertEquals("campus_hzau.freeroom", campusAction("点击空教室")?.tag)
+        assertEquals("campus_search_field", campusAction("输入高数")?.tag)
+        listOf("点击付款", "点击登录", "输入密码是12345678", "点击发送", "点击插件管理", "输入").forEach {
+            assertNull(campusAction(it))
+        }
+    }
+
     @Test fun expiryAndSensitiveText() {
         val now = 2 * HISTORY_TTL
         val lines = listOf(now - HISTORY_TTL, now - 1, now, now + 1).map { ChatLine("user", "x", it) }

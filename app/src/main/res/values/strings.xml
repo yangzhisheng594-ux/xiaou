@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">小U</string>
     <string name="widget_weekly_grid_desc">本周完整课表网格</string>
+    <string name="access_name">小U学堂辅助</string>
+    <string name="access_description">应你要求识别小U学堂的功能入口。确认后可点开指定入口、填写学堂搜索框。不会操作其他应用。</string>
 </resources>

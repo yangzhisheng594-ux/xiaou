@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -28,7 +30,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.wangzan101.mika.core.learn.memory.MemoryItem
 
-internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设置", "memory" to "记忆管理", "persona" to "回复风格", "ball" to "悬浮球")
+internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设置", "memory" to "记忆管理", "persona" to "回复风格", "ball" to "悬浮球",
+    "skills" to "教小U", "access" to "无障碍辅助",
+    "workspace" to "校园小窗", "device" to "无线调试")
 
 @Composable
 internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
@@ -46,6 +50,10 @@ internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
                         "model" -> if (s.config.url() == null) "未配置" else s.config.model
                         "memory" -> "${notes.size} 条"
                         "persona" -> s.personas.get(active)?.name ?: "默认"
+                        "skills" -> "${s.skills.saved.size} 个流程"
+                        "workspace" -> "虚拟屏 · 实验"
+                        "device" -> "Shizuku 连接检查"
+                        "access" -> "仅限学堂"
                         "ball" -> if (s.visible) "显示" else "已隐藏"
                         "portal" -> "内置浏览器"
                         else -> ""
@@ -118,7 +126,7 @@ internal fun MemorySettings(s: AssistantState) {
     }
     if (notes.isEmpty()) Text("还没有保存的偏好。")
     notes.asReversed().forEach { note ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.semantics { isTraversalGroup = true }, verticalAlignment = Alignment.CenterVertically) {
             Text(note.content, Modifier.weight(1f))
             IconButton({ editing = note.id; input = note.content }) { Icon(Icons.Rounded.Edit, "编辑偏好") }
             IconButton({ deleting = note }) { Icon(Icons.Rounded.DeleteOutline, "删除偏好") }
@@ -159,5 +167,6 @@ internal fun BallSettings(s: AssistantState) {
         }
     }
     Text("拖动换位置，轻点打字，长按调用系统语音服务。语音服务可能联网。隐藏后可从「我的」打开对话。")
+    OutsideBallSetting(s.outside)
     OutlinedButton({ s.x = .96f; s.y = .93f; s.size = 54; s.visible = true; s.saveBall() }) { Text("恢复默认位置和大小") }
 }

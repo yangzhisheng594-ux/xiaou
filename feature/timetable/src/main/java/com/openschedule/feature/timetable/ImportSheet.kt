@@ -172,7 +172,7 @@ fun ImportSheet(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text("前往「设置」登录华农账号")
+                                Text("前往「我的」登录华农账号")
                             }
                         }
                     }

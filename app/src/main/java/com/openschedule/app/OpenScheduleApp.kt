@@ -21,11 +21,13 @@ import java.io.File
 
 class OpenScheduleApp : Application() {
 
+    val foreground = com.wangzan101.mika.capsule.AppForeground()
     lateinit var graph: AppGraph
         private set
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(foreground)
         AppLog.install(this)
         graph = AppGraph(this)
     }
