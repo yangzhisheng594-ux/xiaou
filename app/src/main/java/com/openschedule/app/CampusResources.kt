@@ -27,7 +27,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import java.time.LocalDate
-import org.json.JSONArray
 
 internal data class Guide(
     val title: String, val audience: String, val materials: String, val steps: String, val caution: String,
@@ -85,19 +84,10 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
     }
 }
 
-private data class MaterialLink(val subject: String, val name: String, val url: String, val code: String, val date: String, val bytes: Long)
-
 @Composable
 internal fun Materials(back: () -> Unit) {
     val context = LocalContext.current
-    val catalog = remember {
-        runCatching {
-            val rows = JSONArray(context.assets.open("materials.json").bufferedReader().use { it.readText() })
-            (0 until rows.length()).map { i -> rows.getJSONObject(i).run {
-                MaterialLink(getString("subject"), getString("name"), getString("url"), optString("code"), optString("date"), optLong("bytes"))
-            } }.filter { it.url.startsWith("https://pan.baidu.com/") && it.subject.isNotBlank() }
-        }.getOrDefault(emptyList())
-    }
+    var catalog by remember { mutableStateOf(emptyList<MaterialLink>()) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableIntStateOf(0) }
     var grid by rememberSaveable { mutableStateOf(true) }
@@ -115,12 +105,13 @@ internal fun Materials(back: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(selected.ifEmpty { "资料库" }, close) { IconButton({ grid = !grid }) { Icon(if (grid) Icons.Rounded.List else Icons.Rounded.GridView, "切换视图") } }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("搜课件、历年卷、笔记") })
+        MaterialImport(selected.isEmpty(), catalog.isNotEmpty()) { catalog = it }
         if (selected.isEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label -> FilterChip(sort == i, { sort = i }, { Text(label) }) }
             }
             Text("${groups.size} 个文件夹")
-            if (catalog.isEmpty()) Text("资料库维护中，暂无经核对的网盘链接。")
+            if (catalog.isEmpty()) Text("暂时没有资料。可导入已有的网盘清单。")
             ordered.chunked(if (grid) 2 else 1).forEachIndexed { i, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEachIndexed { j, group ->
@@ -139,7 +130,7 @@ internal fun Materials(back: () -> Unit) {
             if (files.isEmpty()) Text("没有匹配的资料")
             files.forEach { file -> ListItem(headlineContent = { Text(file.name) }, supportingContent = { Text(file.date) }, trailingContent = {
                 TextButton({
-                    val clip = file.url + if (file.code.isBlank()) "" else "  提取码 ${file.code}"
+                    val clip = file.clipboard
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(file.name, clip))
                     Toast.makeText(context, "网盘信息已复制", Toast.LENGTH_SHORT).show()
                 }) { Text("复制链接") }

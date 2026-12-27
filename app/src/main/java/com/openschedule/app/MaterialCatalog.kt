@@ -1,0 +1,113 @@
+package com.openschedule.app
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.openschedule.core.data.securePreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.InputStream
+import java.net.URI
+import java.time.LocalDate
+
+@Serializable
+internal data class MaterialLink(
+    val subject: String, val name: String, val url: String, val code: String = "", val date: String = "", val bytes: Long = 0,
+) {
+    val clipboard: String get() = url + if (code.isEmpty()) "" else "  提取码 $code"
+}
+
+private const val LIMIT = 1024 * 1024
+
+internal fun parseMaterials(data: String): List<MaterialLink> {
+    val rows = Json.decodeFromString<List<MaterialLink>>(data.removePrefix("\uFEFF"))
+    require(rows.size <= 2000)
+    return rows.onEach { row ->
+        require(row.subject.isNotBlank() && row.subject.length <= 60 && row.name.isNotBlank() && row.name.length <= 180)
+        require((row.name + row.subject).none { it.isISOControl() })
+        require(row.url.length <= 2048 && row.bytes in 0..1_000_000_000_000_000L)
+        val link = URI(row.url)
+        require(link.scheme == "https" && link.rawAuthority == "pan.baidu.com" && link.path.length > 1)
+        require(row.code.isEmpty() || row.code.matches(Regex("[0-9A-Za-z]{4}")))
+        if (row.date.isNotBlank()) LocalDate.parse(row.date)
+    }.distinctBy { it.subject to it.url }
+}
+
+private fun InputStream.readCatalog(): List<MaterialLink> = use {
+    val buffer = ByteArray(LIMIT + 1)
+    var count = 0
+    while (count < buffer.size) {
+        val n = read(buffer, count, buffer.size - count)
+        if (n < 0) break
+        require(n > 0)
+        count += n
+    }
+    require(count <= LIMIT)
+    parseMaterials(buffer.decodeToString(0, count, throwOnInvalidSequence = true))
+}
+
+internal class MaterialCatalog(private val context: Context) {
+    private val prefs by lazy { securePreferences(context, "xiaou_materials_v1") }
+    private fun builtin() = context.assets.open("materials.json").readCatalog()
+    fun load() = prefs.getString("links", null)?.let(::parseMaterials) ?: builtin()
+    fun preview(uri: Uri) = requireNotNull(context.contentResolver.openInputStream(uri)).readCatalog().also { require(it.isNotEmpty()) }
+    fun replace(rows: List<MaterialLink>): List<MaterialLink> {
+        val updated = rows.ifEmpty { builtin() }
+        check(prefs.edit().putString("links", if (rows.isEmpty()) null else Json.encodeToString(rows)).commit())
+        return updated
+    }
+}
+
+@Composable
+internal fun MaterialImport(visible: Boolean, hasFiles: Boolean, changed: (List<MaterialLink>) -> Unit) {
+    val context = LocalContext.current
+    val store = remember { MaterialCatalog(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var preview by remember { mutableStateOf<List<MaterialLink>?>(null) }
+    var busy by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(store) {
+        withContext(Dispatchers.IO) { runCatching { store.load() } }
+            .onSuccess(changed).onFailure { error = "无法读取资料目录，可重新导入。" }
+        busy = false
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            error = ""
+            withContext(Dispatchers.IO) { runCatching { store.preview(uri) } }
+                .onSuccess { preview = it }.onFailure { error = "未导入。请检查文件格式、日期、网盘链接和提取码。原清单保留。" }
+            busy = false
+        }
+    }
+    if (!visible) return
+    if (busy) { LinearProgressIndicator(); return }
+    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+    androidx.compose.foundation.layout.Row {
+        OutlinedButton({ pick.launch(arrayOf("application/json", "text/plain")) }) { Text("导入清单") }
+        if (hasFiles) TextButton({ preview = emptyList() }) { Text("清除导入") }
+    }
+    Text("选择 UTF-8 JSON 数组（最多 1 MB、2000 条），每条需含 subject、name 和百度网盘 url。可选 code、date、bytes。仅在本机保存。", style = MaterialTheme.typography.bodySmall)
+    preview?.let { rows ->
+        val clear = rows.isEmpty()
+        AlertDialog(onDismissRequest = { preview = null }, title = { Text(if (clear) "清除导入的清单？" else "替换本机资料清单？") },
+            text = { Text(if (clear) "清除后恢复内置目录，不会删除网盘文件。" else
+                "${rows.distinctBy { it.subject }.size} 个科目，${rows.size} 条资料。首条为「${rows.first().name}」。链接格式已检查，分享有效期请在网盘确认。") },
+            confirmButton = { TextButton({
+                preview = null
+                busy = true
+                scope.launch {
+                    withContext(Dispatchers.IO) { runCatching { store.replace(rows) } }
+                        .onSuccess { changed(it); error = "" }.onFailure { error = "保存清单失败，请检查存储空间。" }
+                    busy = false
+                }
+            }) { Text(if (clear) "确认清除" else "确认导入") } }, dismissButton = { TextButton({ preview = null }) { Text("取消") } })
+    }
+}
