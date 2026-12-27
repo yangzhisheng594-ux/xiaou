@@ -39,6 +39,25 @@ class AssistantFlowTest {
         ui.onNodeWithText(edited).assertDoesNotExist()
     }
 
+    @Test fun systemScreenshotIsKeptLocalUntilSendAndRejectsOutsideCache() {
+        val state = AssistantState(ui.activity.application)
+        val directory = java.io.File(ui.activity.cacheDir, "xiaou-assist").apply { mkdirs() }
+        val file = java.io.File(directory, "synthetic-review.jpg").apply { writeBytes(ByteArray(128) { 0 }) }
+        try {
+            state.attachScreenScreenshot(file.canonicalPath)
+            check(state.photo?.path == file.canonicalPath)
+            check(state.panel == "chat" && state.draft.contains("当前屏幕"))
+            val outside = java.io.File(ui.activity.cacheDir, "outside-review.jpg").apply { writeBytes(ByteArray(128) { 0 }) }
+            try {
+                state.attachScreenScreenshot(outside.canonicalPath)
+                check(state.photo == null && state.failure.contains("无效"))
+            } finally { outside.delete() }
+        } finally {
+            file.delete()
+            directory.delete()
+        }
+    }
+
     @Test fun sensitivePreferenceIsRejectedBeforeSaving() {
         val note = "测试偏好" + "0".repeat(16)
         ui.onNode(hasText("小U") and hasClickAction()).performClick()
@@ -102,6 +121,34 @@ class AssistantFlowTest {
         check(store.time(task) == 0L)
     }
 
+    @Test fun weeklyAlarmSurvivesRestoreThenStopsOnCancel() {
+        val task = "周期验证${System.nanoTime()}"
+        val prefs = ui.activity.getSharedPreferences("campus", 0)
+        val previous = prefs.getString("tasks", null)
+        val store = TaskReminders(ui.activity)
+        val first = System.currentTimeMillis() + 3_600_000L
+        val week = 7L * 24 * 3_600_000
+        try {
+            prefs.edit().putString("tasks", task).apply()
+            store.set(task, first, Repeat.WEEKLY, java.time.ZoneOffset.UTC)
+            val restored = TaskReminders(ui.activity)
+            restored.receive(null, first - 1)
+            check(restored.time(task) == first && restored.frequency(task) == Repeat.WEEKLY)
+            val id = checkNotNull(prefs.getString("taskId:$task", null))
+            restored.receive(id, first + 1000)
+            check(restored.time(task) == first + week)
+            restored.set(task, first + 5000, Repeat.DAILY, java.time.ZoneOffset.UTC)
+            restored.receive(id, first)
+            check(restored.time(task) == first + 5000)
+            restored.cancel(task)
+            restored.receive(id, first + week)
+            check(restored.time(task) == 0L && restored.frequency(task) == Repeat.ONCE)
+        } finally {
+            store.cancel(task)
+            prefs.edit().putString("tasks", previous).apply()
+        }
+    }
+
     @Test fun privatePresentationAcceptsTouch() {
         tap("我的")
         ui.onNodeWithText("校园小窗").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -124,6 +171,8 @@ class AssistantFlowTest {
         ui.onNodeWithContentDescription("添加").performClick()
         ui.onNodeWithContentDescription("设置提醒").performClick()
         ui.onNodeWithText("确认提醒").assertIsDisplayed()
+        tap("每周")
+        ui.onAllNodesWithText("每周", substring = true).assertCountEquals(2)
         tap("取消")
         ui.onNode(isToggleable()).performClick()
         ui.onNodeWithText(task).assertDoesNotExist()
