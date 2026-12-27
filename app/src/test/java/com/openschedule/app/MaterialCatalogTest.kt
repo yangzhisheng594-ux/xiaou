@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MaterialCatalogTest {
+    @Test fun onlySubjectAndFileNameAreSearchable() {
+        val file = MaterialLink("高等数学", "Math 期末", "https://pan.baidu.com/s/example", "X123")
+        check(file.matches("数学") && file.matches("math"))
+        check(!file.matches("example") && !file.matches("X123"))
+    }
+
     private val row = """{"subject":"英语","name":"听力","url":"https://pan.baidu.com/s/sample","code":"A2b3","date":"2026-12-12"}"""
 
     @Test fun dedupesAndCopiesLinkAndCode() {

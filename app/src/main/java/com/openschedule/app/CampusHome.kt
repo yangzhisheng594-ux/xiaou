@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.ui.LiquidGlassSurface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 internal const val STUDY_URL = "https://jyjx.hzau.edu.cn/personal-center"
@@ -120,7 +123,8 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boo
 internal fun CampusHome(
     announcements: List<Announcement>, readIds: Set<String>,
     show: (Announcement) -> Unit, launch: (String) -> Unit, ask: (String) -> Unit,
-    refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, unreadScores: Boolean, consumed: () -> Unit,
+    refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, unreadScores: Boolean,
+    open: (String) -> Unit, consumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
@@ -128,8 +132,9 @@ internal fun CampusHome(
     var page by rememberSaveable { mutableStateOf("") }
     var keyword by rememberSaveable { mutableStateOf("") }
     var todo by rememberSaveable { mutableStateOf(false) }
+    var guide by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(showTasks) {
-        if (showTasks) { page = "消息"; todo = true; keyword = ""; consumed() }
+        if (showTasks) { guide = -1; page = "消息"; todo = true; keyword = ""; consumed() }
     }
     var tasks by remember { mutableStateOf(prefs.getString("tasks", "").orEmpty().lines().filter { it.isNotBlank() }) }
     fun saveTasks(next: List<String>) { tasks = next; prefs.edit().putString("tasks", tasks.joinToString("\n")).apply() }
@@ -138,16 +143,29 @@ internal fun CampusHome(
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val select: (CampusTool) -> Unit = { item -> launch(item.key) }
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.verticalScroll(if (page.isEmpty()) scroll else rememberScrollState())
+    val pageScroll = rememberScrollState()
+    LaunchedEffect(page) { pageScroll.scrollTo(0) }
+    if (guide >= 0) {
+        GuideList({ guide = -1 }, open, ask, guide)
+        return
+    }
+    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.verticalScroll(if (page.isEmpty()) scroll else pageScroll)
         .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 138.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (page) {
             "查找" -> {
                 CampusTitle("搜索学堂", back)
-                OutlinedTextField(keyword, { keyword = it }, Modifier.fillMaxWidth().testTag("campus_search_field"), singleLine = true,
-                    placeholder = { Text("搜索课表、空教室、成绩…") }, shape = CircleShape)
+                OutlinedTextField(keyword, { keyword = it.take(120) }, Modifier.fillMaxWidth().testTag("campus_search_field"), singleLine = true,
+                    placeholder = { Text("搜服务、指南、公告和资料") }, shape = CircleShape)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pinned.forEach { id ->
+                        val item = tools.first { it.key == id }
+                        AssistChip({ select(item) }, { Text(item.title) })
+                    }
+                }
                 FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth()) { Text("问小U") }
-                val results = tools.filter { (it.title + it.hint).contains(keyword.trim(), true) }
-                if (results.isEmpty()) Text("没有匹配的入口，可以换个词或问小U。")
+                val query = keyword.trim()
+                val results = tools.filter { (it.title + it.hint).contains(query, true) }
+                if (query.isNotEmpty()) ResourceResults(query, results.isEmpty(), announcements, show) { guide = it }
                 ToolTiles(results, 3, unreadScores, select)
             }
             "消息" -> {
@@ -215,4 +233,41 @@ internal fun CampusHome(
             }
         }
     }
+}
+
+@Composable
+private fun ResourceResults(query: String, noTools: Boolean, announcements: List<Announcement>,
+                            show: (Announcement) -> Unit, guide: (Int) -> Unit) {
+    val context = LocalContext.current.applicationContext
+    var materials by remember { mutableStateOf<List<MaterialLink>?>(null) }
+    var error by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) { runCatching { MaterialCatalog(context).load() } }
+            .onSuccess { materials = it }.onFailure { error = true }
+    }
+    val articles = guides.withIndex().filter { (_, it) -> it.title.contains(query, true) || it.audience.contains(query, true) }
+    val notices = announcements.filter { it.title.contains(query, true) }
+    val links = remember(materials, query) { materials.orEmpty().filter { it.matches(query) } }
+    if (error) Text("无法读取本机资料，请到资料库重新导入清单。")
+    if (noTools && articles.isEmpty() && notices.isEmpty() && links.isEmpty() && materials != null) {
+        Text("没有匹配的内容，可以换个词或问小U。")
+    }
+    if (articles.isNotEmpty()) {
+        Text("办事指南", fontWeight = FontWeight.Bold)
+        articles.forEach { (index, item) ->
+            ListItem(headlineContent = { Text(item.title) }, supportingContent = { Text(item.audience) },
+                modifier = Modifier.clickable { guide(index) })
+        }
+    }
+    if (notices.isNotEmpty()) {
+        Text("公告", fontWeight = FontWeight.Bold)
+        notices.take(5).forEach { item -> ListItem(headlineContent = { Text(item.title) },
+            supportingContent = { Text(item.date) }, modifier = Modifier.clickable { show(item) }) }
+    }
+    if (links.isNotEmpty()) {
+        Text("本机资料 · ${links.size} 条", fontWeight = FontWeight.Bold)
+        links.take(5).forEach { MaterialRow(it) }
+        if (links.size > 5) Text("仅列出前 5 条，输入更完整的名称可缩小范围。")
+    }
+    if (!noTools) Text("校园服务", fontWeight = FontWeight.Bold)
 }

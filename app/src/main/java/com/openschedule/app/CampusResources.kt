@@ -70,14 +70,16 @@ internal val guides = listOf(
 )
 
 @Composable
-internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -> Unit) {
-    var index by rememberSaveable { mutableIntStateOf(-1) }
-    val close = { if (index >= 0) index = -1 else back() }
+internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -> Unit, initial: Int = -1) {
+    var index by rememberSaveable(initial) { mutableIntStateOf(initial) }
+    val close = { if (index >= 0 && initial == -1) index = -1 else back() }
     BackHandler(onBack = close)
     var feedback by remember { mutableStateOf(false) }
     val guide = guides.getOrNull(index)
     if (feedback && guide != null) com.openschedule.feature.settings.FeedbackDialog("小U指南纠错 · ${guide.title}") { feedback = false }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val listScroll = rememberScrollState()
+    val scroll = if (guide == null) listScroll else rememberScrollState()
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(guide?.title ?: "办事指南", close)
         if (guide == null) {
             Text("办理前请以学校当期通知为准。下列清单用于准备材料，尚未完成校方核对。", color = tone(3))
@@ -96,8 +98,22 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
 }
 
 @Composable
-internal fun Materials(back: () -> Unit) {
+internal fun MaterialRow(file: MaterialLink) {
     val context = LocalContext.current
+    ListItem(headlineContent = { Text(file.name) },
+        supportingContent = { Text(listOf(file.subject, file.date).filter { it.isNotEmpty() }.joinToString(" · ")) },
+        trailingContent = { TextButton({
+            val clip = ClipData.newPlainText(file.name, file.clipboard)
+            clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+            Toast.makeText(context, if (file.code.isBlank()) "链接已复制" else "链接和提取码已复制", Toast.LENGTH_SHORT).show()
+        }) { Text("复制链接") } })
+}
+
+@Composable
+internal fun Materials(back: () -> Unit) {
     var catalog by remember { mutableStateOf(emptyList<MaterialLink>()) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableIntStateOf(0) }
@@ -105,7 +121,7 @@ internal fun Materials(back: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf("") }
     val close = { if (selected.isEmpty()) back() else selected = "" }
     BackHandler(onBack = close)
-    val results = catalog.filter { (it.subject + it.name).contains(query.trim(), true) }
+    val results = remember(catalog, query) { catalog.filter { it.matches(query.trim()) } }
     val groups = results.groupBy { it.subject }.entries.toList()
     val ordered = when (sort) {
         1 -> groups.sortedBy { it.key }
@@ -139,13 +155,7 @@ internal fun Materials(back: () -> Unit) {
         } else {
             val files = results.filter { it.subject == selected }
             if (files.isEmpty()) Text("没有匹配的资料")
-            files.forEach { file -> ListItem(headlineContent = { Text(file.name) }, supportingContent = { Text(file.date) }, trailingContent = {
-                TextButton({
-                    val clip = file.clipboard
-                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(file.name, clip))
-                    Toast.makeText(context, "网盘信息已复制", Toast.LENGTH_SHORT).show()
-                }) { Text("复制链接") }
-            }) }
+            files.forEach { MaterialRow(it) }
         }
     }
 }

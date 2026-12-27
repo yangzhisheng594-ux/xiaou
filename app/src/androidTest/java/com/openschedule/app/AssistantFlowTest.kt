@@ -129,6 +129,16 @@ class AssistantFlowTest {
         ui.onNodeWithText(task).assertDoesNotExist()
     }
 
+    @Test fun guideSearchOpensDetailAndKeepsQueryOnBack() {
+        ui.onNodeWithTag("campus_search").performClick()
+        ui.onNodeWithTag("campus_search_field").performTextReplacement("在读证明")
+        tap("需要证明在校身份")
+        ui.onNodeWithText("准备材料").assertExists()
+        ui.onNodeWithText("常见卡点").assertExists()
+        ui.onNodeWithContentDescription("返回").performClick()
+        ui.onNodeWithTag("campus_search_field").assertTextContains("在读证明")
+    }
+
     @Test fun guestsCanFindLoginFromGrades() {
         ui.onAllNodesWithTag("campus_scores").onFirst().performClick()
         ui.onNodeWithText("教务成绩").assertExists()

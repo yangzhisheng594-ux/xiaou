@@ -22,6 +22,7 @@ internal data class MaterialLink(
     val subject: String, val name: String, val url: String, val code: String = "", val date: String = "", val bytes: Long = 0,
 ) {
     val clipboard: String get() = url + if (code.isEmpty()) "" else "  提取码 $code"
+    fun matches(query: String) = subject.contains(query, true) || name.contains(query, true)
 }
 
 private const val LIMIT = 1024 * 1024

@@ -404,7 +404,7 @@ fun AppShell(
                 CampusHome(announcements, announcementReadIds, { announcementToShow = it }, { assistant.skills.observe(it); launchTool(it) },
                     { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
-                    } }, refreshing, campusStatus, showTasks, scores.unread) { showTasks = false }
+                    } }, refreshing, campusStatus, showTasks, scores.unread, { browserUrl = it }) { showTasks = false }
             },
         ),
         PluginDestination(
