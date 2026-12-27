@@ -152,16 +152,17 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
             rememberPreference(note)?.let { throw ChatProblem(it) }
             return "记住了。可在「我的 → 记忆管理」查看、修改或删除。"
         }
-        if (question.contains("课表") || Regex("(今天|明天|今日).{0,8}课").containsMatchIn(question)) {
+        val query = lessonQuery(question, today)
+        if (query != null) {
             val table = graph.timetableStore.active
-            val date = if (question.contains("明天")) today.plusDays(1) else today
+            val date = query.date
             val start = WeekMath.parseDate(table.semesterStart)
             if (table.courses.isEmpty() || start == null) return "请先到「课表 → 导入与编辑」导入课程并设置开学日期。校外请先连接 aTrust。"
-            val week = WeekMath.weekOf(date, start) + if (question.contains("下周")) 1 else 0
+            val week = WeekMath.weekOf(date, start)
             if (week !in 1..table.totalWeeks) return "所查日期不在本学期内。请核对课表的开学日期。"
-            val day = if (question.contains("周") || question.contains("星期")) null else date.dayOfWeek.value
+            val day = if (query.wholeWeek) null else date.dayOfWeek.value
             val detail = table.lessons(week, day).joinToString("\n") { "${it.course.name} · ${it.describe(table)}" }
-            return "第 $week 周 · ${if (day == null) "全周" else WeekMath.dayLabel(day)}\n${detail.ifEmpty { "没有排课" }}\n来源：本机${table.name} · $today"
+            return "第 $week 周 · ${if (day == null) "全周" else "$date " + WeekMath.dayLabel(day)}\n${detail.ifEmpty { "没有排课" }}\n来源：本机${table.name} · $today"
         }
         if (question.contains("空教室")) return "打开「学堂 → 空教室」，选择楼栋、楼层、日期和节次。实时空位以查询结果为准，遇到 403 请切换校园网。\n来源：华农空教室插件 · $today"
         if (question.contains("公告")) return graph.announcementStore.announcements.value.take(3).joinToString("\n") { "${it.date} · ${it.title}（来源：通知中心）" }.ifEmpty { "暂无已缓存公告，请在通知中心刷新。" }

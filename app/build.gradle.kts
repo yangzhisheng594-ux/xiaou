@@ -14,6 +14,21 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+abstract class CollectLicenses : Sync() {
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+    init { into(outputDirectory) }
+}
+
+androidComponents.onVariants { variant ->
+    val collect = tasks.register<CollectLicenses>("collect${variant.name.replaceFirstChar(Char::uppercaseChar)}Licenses") {
+        from(rootProject.projectDir) {
+            include("LICENSE", "NOTICE", "core/plugin-api/LICENSE", "third_party/mika/*", "third_party/shizuku/LICENSE")
+            into("licenses")
+        }
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(collect, CollectLicenses::outputDirectory)
+}
+
 android {
     namespace = "com.openschedule"
     compileSdk = 37

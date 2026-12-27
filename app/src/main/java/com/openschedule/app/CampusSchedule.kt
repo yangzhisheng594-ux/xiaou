@@ -26,6 +26,28 @@ import androidx.compose.foundation.lazy.items
 import com.openschedule.core.model.*
 import java.time.LocalDate
 
+internal data class LessonQuery(val date: LocalDate, val wholeWeek: Boolean = false)
+
+internal fun lessonQuery(question: String, today: LocalDate): LessonQuery? {
+    if ("课" !in question || "课件" in question || "选课" in question || "蹭课" in question) return null
+    val q = question.replace("星期", "周").replace("礼拜", "周").replace("个周", "周")
+    val relative = when {
+        "后天" in q -> 2L
+        "明天" in q || "明日" in q -> 1L
+        "昨天" in q -> -1L
+        "今天" in q || "今日" in q -> 0L
+        else -> null
+    }
+    if (relative != null) return LessonQuery(today.plusDays(relative))
+    val match = Regex("(下下|下|上|本|这)?周([一二三四五六日天])?").find(q)
+        ?: return if ("课表" in q) LessonQuery(today) else null
+    val offset = when (match.groupValues[1]) { "下下" -> 2L; "下" -> 1L; "上" -> -1L; else -> 0L }
+    val reference = today.plusWeeks(offset)
+    val day = match.groupValues[2].replace("天", "日")
+    if (day.isEmpty()) return LessonQuery(reference, wholeWeek = true)
+    return LessonQuery(reference.with(java.time.DayOfWeek.of("一二三四五六日".indexOf(day) + 1)))
+}
+
 internal data class Lesson(val course: Course, val slot: CourseSlot) {
     fun describe(table: Timetable): String {
         val first = table.period(slot.startPeriod)?.start.orEmpty()

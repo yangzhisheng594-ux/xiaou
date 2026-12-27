@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CampusAssistantTest {
+    @Test fun timetableQuestionsDistinguishWeekAndWeekday() {
+        val sunday = java.time.LocalDate.of(2026, 12, 27)
+        assertEquals(LessonQuery(sunday.plusDays(3)), lessonQuery("下周三有什么课", sunday))
+        assertEquals(LessonQuery(sunday.plusDays(1)), lessonQuery("明天的课表", sunday))
+        assertEquals(LessonQuery(sunday.plusWeeks(1), true), lessonQuery("下星期课表", sunday))
+        assertEquals(LessonQuery(sunday), lessonQuery("星期天上课吗", sunday))
+        assertEquals(LessonQuery(sunday.plusDays(5)), lessonQuery("下个星期五有课吗", sunday))
+        assertNull(lessonQuery("下周如何选课", sunday))
+        assertNull(lessonQuery("今天上传课件", sunday))
+    }
+
     @Test fun pinsRecoverWithoutDuplicates() {
         assertEquals(listOf("guide", "scores", "card", "hzau.freeroom"), pins("unknown,guide,guide,scores"))
         assertEquals(4, pins(null).distinct().size)

@@ -74,7 +74,9 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
     var index by rememberSaveable { mutableIntStateOf(-1) }
     val close = { if (index >= 0) index = -1 else back() }
     BackHandler(onBack = close)
+    var feedback by remember { mutableStateOf(false) }
     val guide = guides.getOrNull(index)
+    if (feedback && guide != null) com.openschedule.feature.settings.FeedbackDialog("小U指南纠错 · ${guide.title}") { feedback = false }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(guide?.title ?: "办事指南", close)
         if (guide == null) {
@@ -88,7 +90,7 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
             }
             Button({ open(guide.url) }, Modifier.fillMaxWidth()) { Text("前往学校入口") }
             Row { TextButton({ ask("怎么办理${guide.title}？") }) { Text("问小U") }
-                TextButton({ open("https://github.com/yangzhisheng594-ux/xiaou/issues/new?title=" + android.net.Uri.encode("指南纠错 · ${guide.title}")) }) { Text("反馈错误") } }
+                TextButton({ feedback = true }) { Text("反馈错误") } }
         }
     }
 }

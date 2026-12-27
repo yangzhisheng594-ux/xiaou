@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.Crossfade
@@ -149,6 +148,8 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val versionName = remember(context) { appVersionName(context) }
+    var feedback by remember { mutableStateOf(false) }
+    if (feedback) FeedbackDialog("小U $versionName 使用反馈") { feedback = false }
     var showWallpaper by remember { mutableStateOf(false) }
     var showAnnouncements by remember { mutableStateOf(false) }
     var exportingLog by remember { mutableStateOf(false) }
@@ -285,15 +286,8 @@ fun SettingsScreen(
                 AboutRow(
                     icon = Icons.Filled.Feedback,
                     title = "反馈",
-                    value = "GitHub Issues",
-                    onClick = {
-                        val opened = runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FEEDBACK_URL)))
-                        }.isSuccess
-                        if (!opened) {
-                            scope.launch { snackbar.showSnackbar("没有可用的浏览器") }
-                        }
-                    },
+                    value = "选择分享方式",
+                    onClick = { feedback = true },
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 AboutRow(
@@ -672,9 +666,35 @@ private fun appVersionName(context: Context): String = runCatching {
 
 private const val AUTHOR = "友友 · 小U"
 
-private const val FEEDBACK_URL = "https://github.com/yangzhisheng594-ux/xiaou/issues"
-
-
+@Composable
+fun FeedbackDialog(subject: String, close: () -> Unit) {
+    val context = LocalContext.current
+    var message by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(subject) },
+        text = {
+            Column {
+                Text("请描述问题和建议，去掉学号、密码等个人信息。下一步可选择分享给谁。")
+                OutlinedTextField(message, { message = it.take(1500) }, minLines = 3, maxLines = 7,
+                    label = { Text("问题描述") })
+                if (error) Text("未找到可用的分享应用。", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = message.isNotBlank(), onClick = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                    putExtra(Intent.EXTRA_TEXT, "$subject\n${message.trim()}")
+                }
+                error = runCatching { context.startActivity(Intent.createChooser(send, "分享反馈")) }.isFailure
+            }) { Text("选择分享方式") }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("关闭") } },
+    )
+}
 
 @Composable
 private fun ThemeChoice(
