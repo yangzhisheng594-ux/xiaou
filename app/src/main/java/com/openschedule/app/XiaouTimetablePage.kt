@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -183,38 +184,54 @@ internal fun XiaouTimetablePage(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // 顶栏：< 大日期 >  ＋ 导入 / 日历 / 加课
+            // 顶栏：日期 + 周次切换 与 导入 / 查某天 / 加课（单行不挤、不换行）
             Row(
-                Modifier.fillMaxWidth().padding(start = 2.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } }, enabled = visibleWeek > 1) {
-                    Icon(Icons.Rounded.ChevronLeft, "上一周", tint = if (visibleWeek > 1) Color(0xFF5F6368) else Color(0xFFD0D3D8))
-                }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f)) {
                     Text(
                         "%04d/%02d/%02d".format(selectedDate.year, selectedDate.monthValue, selectedDate.dayOfMonth),
-                        fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15171A),
+                        fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15171A),
+                        maxLines = 1, softWrap = false,
                     )
-                    Text(
-                        (if (isCurrentWeek) "" else "(非本周) ") + "第${visibleWeek}周 ${periodHint}节",
-                        fontSize = 12.sp, color = Color(0xFF8A9099),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
+                            enabled = visibleWeek > 1, modifier = Modifier.size(24.dp),
+                        ) {
+                            Icon(Icons.Rounded.ChevronLeft, "上一周", Modifier.size(16.dp),
+                                tint = if (visibleWeek > 1) Color(0xFF5F6368) else Color(0xFFD0D3D8))
+                        }
+                        Text(
+                            (if (isCurrentWeek) "" else "非本周 · ") + "第${visibleWeek}周 · ${periodHint}节",
+                            fontSize = 12.sp, color = Color(0xFF8A9099), maxLines = 1, softWrap = false,
+                        )
+                        IconButton(
+                            onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(maxWeek - 1)) } },
+                            enabled = visibleWeek < maxWeek, modifier = Modifier.size(24.dp),
+                        ) {
+                            Icon(Icons.Rounded.ChevronRight, "下一周", Modifier.size(16.dp),
+                                tint = if (visibleWeek < maxWeek) Color(0xFF5F6368) else Color(0xFFD0D3D8))
+                        }
+                    }
                 }
-                IconButton(onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(maxWeek - 1)) } }, enabled = visibleWeek < maxWeek) {
-                    Icon(Icons.Rounded.ChevronRight, "下一周", tint = if (visibleWeek < maxWeek) Color(0xFF5F6368) else Color(0xFFD0D3D8))
+                IconButton(onClick = onOpenImport, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.FileUpload, "导入课表", Modifier.size(22.dp), tint = Color(0xFF5F6368))
                 }
-                IconButton(onClick = onOpenImport) { Icon(Icons.Rounded.FileUpload, "导入课表", tint = Color(0xFF5F6368)) }
                 IconButton(onClick = {
                     DatePickerDialog(context, { _, y, m, d ->
                         val picked = LocalDate.of(y, m + 1, d)
                         selectedDayIso = picked.dayOfWeek.value
                         scope.launch { pagerState.animateScrollToPage(weekOfDate(picked) - 1) }
                     }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).show()
-                }) { Icon(Icons.Rounded.CalendarMonth, "查询某一天", tint = Color(0xFF5F6368)) }
-                IconButton(onClick = { editingId = null; editorOpen = true }) { Icon(Icons.Rounded.Add, "手动添加课程", tint = Color(0xFF15171A)) }
+                }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.CalendarMonth, "查询某一天", Modifier.size(22.dp), tint = Color(0xFF5F6368))
+                }
+                IconButton(onClick = { editingId = null; editorOpen = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.Add, "手动添加课程", Modifier.size(24.dp), tint = Color(0xFF15171A))
+                }
             }
-
             // 星期条 + 可左右滑的周网格
             HorizontalPager(
                 state = pagerState,
@@ -307,11 +324,11 @@ internal fun XiaouTimetablePage(
 @Composable
 private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, today: LocalDate, onSelectDay: (Int) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(62.dp).background(Color(0xFFEDF0EF)),
+        Modifier.fillMaxWidth().height(58.dp).background(Color(0xFFEDF0EF)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 左上角（「周一」旁边）显示当前第几周
-        Box(Modifier.width(40.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(44.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Text("第${week}周", color = Color(0xFF1D7AF2), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 13.sp, textAlign = TextAlign.Center)
         }
         for (day in 1..7) {
@@ -324,13 +341,13 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    WeekMath.dayLabel(day), fontSize = 14.sp,
+                    WeekMath.dayLabel(day), fontSize = 13.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = if (selected) Color(0xFF1D7AF2) else Color(0xFF3C4043),
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "${date.monthValue}/${date.dayOfMonth}", fontSize = 12.sp,
+                    "${date.monthValue}/${date.dayOfMonth}", fontSize = 11.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) Color(0xFF1D7AF2) else if (date == today) Color(0xFF1D7AF2) else Color(0xFF8A9099),
                 )
@@ -342,20 +359,28 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
 @Composable
 private fun EmptyTimetable(onOpenImport: () -> Unit, onAdd: () -> Unit, onLogin: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(56.dp), tint = Color(0xFFB6C0CE))
+        Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(44.dp), tint = Color(0xFFB6C0CE))
+        Spacer(Modifier.height(10.dp))
+        Text("还没有课程", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F2329))
+        Spacer(Modifier.height(4.dp))
+        Text("登录华农账号从教务导入，或手动添加一门课。", fontSize = 12.sp, color = Color(0xFF8A9099), textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))
-        Text("还没有课程", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1F2329))
-        Spacer(Modifier.height(6.dp))
-        Text("登录华农账号从教务导入，或手动添加一门课。", fontSize = 13.sp, color = Color(0xFF8A9099), textAlign = TextAlign.Center)
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onOpenImport, shape = CircleShape) { Text("导入课表") }
-            OutlinedButton(onClick = onAdd, shape = CircleShape) { Text("手动添加") }
-            TextButton(onClick = onLogin) { Text("去登录") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = onOpenImport, shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                modifier = Modifier.height(40.dp),
+            ) { Text("导入课表", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(
+                onClick = onAdd, shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                modifier = Modifier.height(40.dp),
+            ) { Text("手动添加", fontSize = 14.sp) }
+            TextButton(onClick = onLogin, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("去登录", fontSize = 14.sp) }
         }
     }
 }
@@ -364,7 +389,7 @@ private fun EmptyTimetable(onOpenImport: () -> Unit, onAdd: () -> Unit, onLogin:
 private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> Unit) {
     val periods = table.periods
     val rowHeight = 58.dp
-    val timeColWidth = 40.dp
+    val timeColWidth = 44.dp
     val lineColor = Color(0xFFEFF0F2)
     Box(
         Modifier.fillMaxWidth().height(rowHeight * periods.size).drawBehind {
@@ -384,9 +409,9 @@ private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> U
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text("${p.index}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF3C4043))
-                        Text(p.start, fontSize = 8.sp, color = Color(0xFF9AA0A6))
-                        Text(p.end, fontSize = 8.sp, color = Color(0xFF9AA0A6))
+                        Text("${p.index}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF3C4043), lineHeight = 15.sp)
+                        Text(p.start, fontSize = 10.sp, color = Color(0xFF9AA0A6), lineHeight = 11.sp)
+                        Text(p.end, fontSize = 10.sp, color = Color(0xFF9AA0A6), lineHeight = 11.sp)
                     }
                 }
             }

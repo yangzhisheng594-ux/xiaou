@@ -38,8 +38,8 @@ internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设
 internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
     val notes by s.memory.items.collectAsState()
     val active by s.personas.activeId.collectAsState()
-    Text("小U 助手", Modifier.padding(top = 16.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
+    Text("小U 助手", Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Column {
             (panelNames + mapOf("portal" to "校园门户", "plugins" to "插件管理")).forEach { (id, label) ->
                 Row(Modifier.fillMaxWidth().clickable { if (id in panelNames) s.panel = id else open(id) }
@@ -58,7 +58,7 @@ internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
                         "ball" -> if (s.visible) "显示" else "已隐藏"
                         "portal" -> "内置浏览器"
                         else -> ""
-                    }, Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }, Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     Icon(Icons.Rounded.ChevronRight, null)
                 }
             }
@@ -85,10 +85,10 @@ internal fun ModelSettings(s: AssistantState, close: () -> Unit) {
             }, { Text(option.label) })
         }
     }
-    OutlinedTextField(base, { base = it; secret = ""; error = "" }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS 服务地址（含版本）") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("模型名") })
+    OutlinedTextField(base, { base = it; secret = ""; error = "" }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS 服务地址（含版本）") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = RoundedCornerShape(12.dp))
+    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("模型名") }, shape = RoundedCornerShape(12.dp))
     OutlinedTextField(secret, { secret = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (reuse) "留空沿用当前密钥" else "API Key") },
-        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(12.dp))
     if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
     Button({
         val next = ModelConfig(provider, base.trim(), name.trim(), if (secret.isEmpty() && reuse) current.key else secret.trim())
@@ -116,7 +116,7 @@ internal fun MemorySettings(s: AssistantState) {
         Text("向当前模型发送最近 10 条偏好", Modifier.weight(1f))
         Switch(s.sharePrefs, { s.sharePrefs = it; s.saveBall() }, enabled = s.config.url() != null)
     }
-    OutlinedTextField(input, { input = it.take(200); error = null }, Modifier.fillMaxWidth(), label = { Text(if (editing == null) "新增偏好" else "编辑偏好") }, maxLines = 4)
+    OutlinedTextField(input, { input = it.take(200); error = null }, Modifier.fillMaxWidth(), label = { Text(if (editing == null) "新增偏好" else "编辑偏好") }, maxLines = 4, shape = RoundedCornerShape(12.dp))
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Row {
         Button({

@@ -677,7 +677,7 @@ fun FeedbackDialog(subject: String, close: () -> Unit) {
         text = {
             Column {
                 Text("请描述问题和建议，去掉学号、密码等个人信息。下一步可选择分享给谁。")
-                OutlinedTextField(message, { message = it.take(1500) }, minLines = 3, maxLines = 7,
+                OutlinedTextField(message, { message = it.take(1500) }, shape = RoundedCornerShape(12.dp), minLines = 3, maxLines = 7,
                     label = { Text("问题描述") })
                 if (error) Text("未找到可用的分享应用。", color = MaterialTheme.colorScheme.error)
             }
@@ -873,7 +873,7 @@ private fun CampusAccountSection(
                 }
 
                 if (loginTab == 0) {
-                    OutlinedTextField(
+                    OutlinedTextField(shape = RoundedCornerShape(12.dp), 
                         value = studentId,
                         onValueChange = { studentId = it },
                         label = { Text("学号") },
@@ -881,7 +881,7 @@ private fun CampusAccountSection(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    OutlinedTextField(shape = RoundedCornerShape(12.dp), 
                         value = password,
                         onValueChange = { password = it },
                         label = { Text("统一身份认证密码") },
@@ -931,7 +931,7 @@ private fun CampusAccountSection(
                         }
                     }
                 } else {
-                    OutlinedTextField(
+                    OutlinedTextField(shape = RoundedCornerShape(12.dp), 
                         value = casPhone,
                         onValueChange = { casPhone = it.filter(Char::isDigit).take(11) },
                         label = { Text("统一认证绑定手机号") },
@@ -944,7 +944,7 @@ private fun CampusAccountSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
+                        OutlinedTextField(shape = RoundedCornerShape(12.dp), 
                             value = casSmsCode,
                             onValueChange = { casSmsCode = it.filter(Char::isDigit).take(8) },
                             label = { Text("短信验证码") },
@@ -1006,7 +1006,7 @@ private fun CampusAccountSection(
             }
 
             if (mfaSessionId != null) {
-                OutlinedTextField(
+                OutlinedTextField(shape = RoundedCornerShape(12.dp), 
                     value = smsCode,
                     onValueChange = { smsCode = it },
                     label = { Text("短信验证码（$mfaPhone）") },

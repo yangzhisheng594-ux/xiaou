@@ -43,7 +43,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     var draft by mutableStateOf("")
     var photo by mutableStateOf<Uri?>(null)
     var x by mutableFloatStateOf(prefs.getFloat("x", 0.96f))
-    var y by mutableFloatStateOf(prefs.getFloat("y", 0.93f))
+    var y by mutableFloatStateOf(prefs.getFloat("y", 0.72f))
     var size by mutableIntStateOf(prefs.getInt("size", 54))
     var visible by mutableStateOf(prefs.getBoolean("visible", true))
     var sharePrefs by mutableStateOf(prefs.getBoolean("sharePrefs", false))

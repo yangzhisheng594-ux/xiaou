@@ -565,7 +565,8 @@ open class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owne
         scope.launch(Dispatchers.IO) { runCatching { com.wangzan101.mika.cap.web.WebProxy.apply(this@MikaApp) } }
         // 设备档案要起 getprop 读系统属性:在后台先读好,按话筒(识别兼容路径)等主线程用到时不用等
         scope.launch(Dispatchers.IO) { com.wangzan101.mika.device.DeviceProfiles.current }
-        t.step("capsule") { capsule.start() }
+        // xiaou: 悬浮球/胶囊由小U接管，不自动起 Mika 自己的胶囊浮层
+        // t.step("capsule") { capsule.start() }
         // 内置助手的真实现,并开始看着助手(Mika 进程起来后,还活着的助手会自己交接 Binder)
         t.step("shell manager") { phone.shellManager.start() }
         // 连接一可用就补上默认打开的几项能力

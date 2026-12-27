@@ -95,6 +95,8 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(Color(0xFF6FA0FF), Color(0xFF2F6BFF))))
                     .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                    .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
+                        onLongClick = { if (!s.busy) speak() }, onClick = { s.ask() })
                     .pointerInput(area, d) {
                         detectDragGestures(onDragEnd = s::saveBall, onDragCancel = s::saveBall) { change, delta ->
                             change.consume()
@@ -103,11 +105,13 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                             s.y = CapsuleDocking.fraction(CapsuleDocking.fitY(next, area, d), area, d)
                         }
                     },
+                contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
-                    onLongClick = { if (!s.busy) speak() }, onClick = { s.ask() }), contentAlignment = Alignment.Center) {
-                    Text("小U", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.size / 3).sp)
-                }
+                Text(
+                    "小U", color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = (s.size * 0.30f).sp, maxLines = 1, softWrap = false,
+                    letterSpacing = 0.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
         }
     }

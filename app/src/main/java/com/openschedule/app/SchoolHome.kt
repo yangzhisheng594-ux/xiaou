@@ -100,9 +100,10 @@ private data class Bento(
 private fun BentoCard(item: Bento, modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.45f
     val base = if (dark) Color(0xFF1E2128) else Color.White
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     val ink = if (dark) Color(0xFFF2F3F5) else Ink
     val muted = if (dark) Color(0xFF9BA1AC) else Muted
+    val plain = item.tag.isBlank() && item.big.isBlank() && item.subtitle.isBlank()
     Box(
         modifier
             .clip(shape)
@@ -110,22 +111,26 @@ private fun BentoCard(item: Bento, modifier: Modifier = Modifier) {
             .border(1.dp, if (dark) Color.White.copy(0.06f) else Color.White.copy(0.6f), shape)
             .clickable(onClick = item.action),
     ) {
-        Icon(
+        // 小水印图标固定在右上角，不再垫在文字底下；文字区右侧留出图标位，任何字号都不压字。
+        if (!item.badge) Icon(
             item.icon, null,
-            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp).size(item.watermark),
+            Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(26.dp),
             tint = item.color.copy(alpha = 0.42f),
         )
-        Column(Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 10.dp)) {
-            if (item.tag.isNotBlank()) Text(item.tag, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = labelOf(item.color, dark), maxLines = 1)
-            if (item.big.isNotBlank()) Text(item.big, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1)
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = if (plain) Arrangement.Center else Arrangement.Top,
+        ) {
+            if (item.tag.isNotBlank()) Text(item.tag, Modifier.padding(end = 24.dp), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = labelOf(item.color, dark), maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp)
+            if (item.big.isNotBlank()) Text(item.big, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, lineHeight = 24.sp)
             Text(
                 item.title, fontSize = 15.sp,
                 fontWeight = if (item.tag.isBlank() || item.big.isNotBlank()) FontWeight.SemiBold else FontWeight.Medium,
-                color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp,
+                color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp,
             )
             if (item.subtitle.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                Text(item.subtitle, fontSize = 12.sp, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
+                Text(item.subtitle, fontSize = 11.sp, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp)
             }
         }
         if (item.badge) Badge(Modifier.align(Alignment.TopEnd).padding(10.dp))
@@ -142,8 +147,8 @@ private fun BentoRow(items: List<Bento>, weights: List<Float>, height: Dp) {
 @Composable
 private fun SectionTitle(text: String) {
     Text(
-        text, Modifier.padding(start = 2.dp, top = 18.dp, bottom = 12.dp),
-        fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
+        text, Modifier.padding(start = 2.dp, top = 20.dp, bottom = 10.dp),
+        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground,
     )
 }
 
@@ -187,9 +192,9 @@ internal fun SchoolHome(
         // 问候语 + 右上角搜索 / 通知
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(top = 54.dp)) {
-                Text(greetingNow(), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text(greetingNow(), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 Spacer(Modifier.height(6.dp))
-                Text("${today.monthValue}月${today.dayOfMonth}日 ${WeekMath.dayLabel(today.dayOfWeek.value)}", fontSize = 15.sp, color = Muted)
+                Text("${today.monthValue}月${today.dayOfMonth}日 ${WeekMath.dayLabel(today.dayOfWeek.value)}", fontSize = 13.sp, color = Muted)
             }
             Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlassRoundButton(Icons.Rounded.Search, "搜索学堂", onClick = onSearch)
@@ -200,7 +205,7 @@ internal fun SchoolHome(
 
         // 我的日程 hero（深色卡）
         Box(
-            Modifier.fillMaxWidth().height(158.dp).clip(RoundedCornerShape(28.dp))
+            Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(20.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF15171E), Color(0xFF2C3242), Color(0xFF191C25))))
                 .clickable(onClick = onOpenTimetable),
         ) {
@@ -216,7 +221,7 @@ internal fun SchoolHome(
                     Icon(Icons.Rounded.ChevronRight, null, tint = Color(0x99FFFFFF), modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(scheduleLine, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(scheduleLine, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.weight(1f))
                 if (!tipHidden) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -249,31 +254,31 @@ internal fun SchoolHome(
         SectionTitle("教务与课程")
         BentoRow(
             listOf(
-                Bento("本学期课表与考试", Icons.Rounded.CalendarMonth, Color(0xFF2B76FF), tag = "日程", action = onOpenTimetable),
-                Bento("课程作业与资料", Icons.Rounded.Cloud, Color(0xFF5B5FEF), tag = "雨课堂", action = { launch("rain") }),
+                Bento("课表与考试", Icons.Rounded.CalendarMonth, Color(0xFF2B76FF), tag = "日程", action = onOpenTimetable),
+                Bento("作业与资料", Icons.Rounded.Cloud, Color(0xFF5B5FEF), tag = "雨课堂", action = { launch("rain") }),
             ),
             listOf(1f, 1f), 92.dp,
         )
         BentoRow(
             listOf(
                 Bento("课程查询", Icons.Rounded.ManageSearch, Color(0xFF06B6D4), action = { launch("enroll") }),
-                Bento("考场与考试时间", Icons.AutoMirrored.Rounded.Assignment, Color(0xFF10B981), tag = "考试安排", action = { launch("hzau.exams") }),
+                Bento("考场时间", Icons.AutoMirrored.Rounded.Assignment, Color(0xFF10B981), tag = "考试安排", action = { launch("hzau.exams") }),
                 Bento("成绩", Icons.Rounded.BarChart, Color(0xFFF59E0B), badge = unreadScores, action = { launch("scores") }),
             ),
-            listOf(1f, 2f, 1f), 86.dp,
+            listOf(1f, 1.15f, 1f), 86.dp,
         )
         Row(Modifier.fillMaxWidth().height(176.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BentoCard(Bento("评教", Icons.Rounded.RateReview, Color(0xFF9333EA), watermark = 44.dp, action = { launch("evaluate") }), Modifier.weight(1f).fillMaxWidth())
-                BentoCard(Bento("办事指南", Icons.Rounded.Explore, Color(0xFF64748B), watermark = 44.dp, action = { launch("guide") }), Modifier.weight(1f).fillMaxWidth())
+                BentoCard(Bento("办事", Icons.Rounded.Explore, Color(0xFF64748B), watermark = 44.dp, action = { launch("guide") }), Modifier.weight(1f).fillMaxWidth())
             }
             BentoCard(
-                Bento("学期进度", Icons.Rounded.CalendarMonth, Color(0xFF0EA5E9), tag = "校历", big = "第 ${week} 周", subtitle = termLabel(anchor).takeIf { it != "未设置开学日期" } ?: "设置开学日期后自动算周次", watermark = 68.dp, action = { launch("hzau.calendar") }),
+                Bento("学期进度", Icons.Rounded.CalendarMonth, Color(0xFF0EA5E9), tag = "校历", big = "第${week}周", subtitle = termLabel(anchor).takeIf { it != "未设置开学日期" } ?: "设置开学日期后自动算周次", watermark = 68.dp, action = { launch("hzau.calendar") }),
                 Modifier.weight(2f).fillMaxHeight(),
             )
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BentoCard(Bento("选课入口", Icons.Rounded.Class, Color(0xFF4F46E5), watermark = 44.dp, action = { launch("enroll") }), Modifier.weight(1f).fillMaxWidth())
-                BentoCard(Bento("校园门户", Icons.Rounded.Language, Color(0xFF2563EB), watermark = 44.dp, action = { launch("portal") }), Modifier.weight(1f).fillMaxWidth())
+                BentoCard(Bento("选课", Icons.Rounded.Class, Color(0xFF4F46E5), watermark = 44.dp, action = { launch("enroll") }), Modifier.weight(1f).fillMaxWidth())
+                BentoCard(Bento("门户", Icons.Rounded.Language, Color(0xFF2563EB), watermark = 44.dp, action = { launch("portal") }), Modifier.weight(1f).fillMaxWidth())
             }
         }
 
@@ -289,7 +294,7 @@ internal fun SchoolHome(
         BentoRow(
             listOf(
                 Bento("借阅与座位", Icons.Rounded.LocalLibrary, Color(0xFF059669), tag = "图书馆", watermark = 60.dp, action = { launch("hzau.library") }),
-                Bento("课件与历年卷", Icons.Rounded.Folder, Color(0xFF8B5CF6), tag = "学辅资料", watermark = 48.dp, action = { launch("materials") }),
+                Bento("课件历年卷", Icons.Rounded.Folder, Color(0xFF8B5CF6), tag = "学辅资料", watermark = 48.dp, action = { launch("materials") }),
             ),
             listOf(2f, 1f), 100.dp,
         )
@@ -304,14 +309,14 @@ internal fun SchoolHome(
                 onClick = { if (featured != null) show(featured) else onMessages() },
             )
             BentoCard(
-                Bento("余额与今日消费", Icons.Rounded.CreditCard, Color(0xFF16A34A), tag = "校园卡", subtitle = "一卡通 · 充值 · 付款码", watermark = 64.dp, action = { launch("card") }),
+                Bento("校园卡余额", Icons.Rounded.CreditCard, Color(0xFF16A34A), tag = "校园卡", subtitle = "一卡通 · 充值 · 付款码", watermark = 64.dp, action = { launch("card") }),
                 Modifier.weight(1f).height(172.dp),
             )
         }
         BentoRow(
             listOf(
                 Bento("学期进度", Icons.Rounded.CalendarMonth, Color(0xFFD946EF), tag = "校历", big = "第${week}周", subtitle = termLabel(anchor), watermark = 48.dp, action = { launch("hzau.calendar") }),
-                Bento("出示校园付款码", Icons.Rounded.QrCode2, Color(0xFF0D9488), tag = "付款码", watermark = 48.dp, action = { launch("card") }),
+                Bento("付款码", Icons.Rounded.QrCode2, Color(0xFF0D9488), tag = "校园卡", watermark = 48.dp, action = { launch("card") }),
             ),
             listOf(1f, 1f), 96.dp,
         )
@@ -325,8 +330,8 @@ internal fun SchoolHome(
         )
         BentoRow(
             listOf(
-                Bento("保卫处、校医院与后勤", Icons.Rounded.Call, Color(0xFFD97706), tag = "校园黄页", watermark = 48.dp, action = { launch("phone") }),
-                Bento("班次、站点与余量", Icons.Rounded.DirectionsBus, Color(0xFF2563EB), tag = "校车查询", watermark = 48.dp, action = { launch("hzau.mobility") }),
+                Bento("校园黄页", Icons.Rounded.Call, Color(0xFFD97706), tag = "电话", subtitle = "保卫处 · 校医院 · 后勤", watermark = 48.dp, action = { launch("phone") }),
+                Bento("校车查询", Icons.Rounded.DirectionsBus, Color(0xFF2563EB), tag = "校车", subtitle = "班次 · 站点 · 余量", watermark = 48.dp, action = { launch("hzau.mobility") }),
             ),
             listOf(1f, 1f), 88.dp,
         )
@@ -337,10 +342,15 @@ internal fun SchoolHome(
             listOf(
                 Bento("校园门户", Icons.Rounded.Language, Color(0xFF2B76FF), watermark = 42.dp, action = { launch("portal") }),
                 Bento("办事指南", Icons.Rounded.Explore, Color(0xFF64748B), watermark = 42.dp, action = { launch("guide") }),
+            ),
+            listOf(1f, 1f), 76.dp,
+        )
+        BentoRow(
+            listOf(
                 Bento("水电缴费", Icons.Rounded.Bolt, Color(0xFF0891B2), watermark = 42.dp, action = { launch("hzau.utilities") }),
                 Bento("插件管理", Icons.Rounded.Extension, Color(0xFF5D4EA8), watermark = 42.dp, action = { launch("plugins") }),
             ),
-            listOf(1f, 1f, 1f, 1f), 84.dp,
+            listOf(1f, 1f), 76.dp,
         )
         BentoRow(
             listOf(
@@ -354,11 +364,11 @@ internal fun SchoolHome(
         SectionTitle("课余")
         BentoRow(
             listOf(
-                Bento("兼职 · 二手书 · 跑腿 · 驾校", Icons.Rounded.Store, Color(0xFFFB923C), tag = "友友校园", watermark = 52.dp, action = { launch("service0") }),
+                Bento("友友校园", Icons.Rounded.Store, Color(0xFFFB923C), tag = "校园服务", watermark = 52.dp, action = { launch("service0") }),
                 Bento("二手书", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFDB2777), watermark = 42.dp, action = { launch("service2") }),
                 Bento("跑腿", Icons.Rounded.LocalShipping, Color(0xFFEC4899), watermark = 42.dp, action = { launch("service3") }),
             ),
-            listOf(1.4f, 0.8f, 0.8f), 92.dp,
+            listOf(1.3f, 1f, 1f), 92.dp,
         )
         BentoRow(
             listOf(
@@ -377,7 +387,7 @@ private fun NoticeCard(announcements: List<Announcement>, modifier: Modifier = M
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.45f
     val base = if (dark) Color(0xFF1E2128) else Color.White
     val tint = Color(0xFFEF4444)
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     val ink = if (dark) Color(0xFFF2F3F5) else Ink
     val muted = if (dark) Color(0xFF9BA1AC) else Muted
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
@@ -388,7 +398,7 @@ private fun NoticeCard(announcements: List<Announcement>, modifier: Modifier = M
             .border(1.dp, if (dark) Color.White.copy(0.06f) else Color.White.copy(0.6f), shape)
             .clickable(onClick = onClick),
     ) {
-        Icon(Icons.Rounded.Notifications, null, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp).size(64.dp), tint = tint.copy(alpha = 0.38f))
+        Icon(Icons.Rounded.Notifications, null, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp).size(28.dp), tint = tint.copy(alpha = 0.42f))
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(3.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFE5484D)))

@@ -1260,7 +1260,7 @@ private fun FloatingNav(
     ) {
         LiquidGlassSurface(
             cornerRadius = 30.dp,
-            alpha = (opacity * 0.84f).coerceIn(0.56f, 0.83f),
+            alpha = (opacity * 0.96f).coerceIn(0.90f, 0.97f),
             shadowElevation = 12.dp,
         ) {
             Box(modifier = Modifier.padding(6.dp)) {
@@ -1269,10 +1269,10 @@ private fun FloatingNav(
                         modifier = Modifier
                             .offset(x = highlightOffset)
                             .width(itemWidth)
-                            .height(56.dp)
+                            .height(54.dp)
                             .background(
                                 MaterialTheme.colorScheme.primaryContainer,
-                                RoundedCornerShape(24.dp),
+                                RoundedCornerShape(22.dp),
                             ),
                     )
                 }
