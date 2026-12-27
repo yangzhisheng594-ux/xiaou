@@ -136,7 +136,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
 
 @Composable
 private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configure: () -> Unit) {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) s.photo = it }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) s.replacePhoto(it) }
     val list = rememberLazyListState()
     var askScreen by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
@@ -184,7 +184,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
         }
         if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (s.failure.isNotEmpty()) Text(s.failure, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error)
-        if (s.photo != null) TextButton({ s.photo = null }, enabled = !s.busy) { Text("已选 1 张图片，将发送给模型 · 移除") }
+        if (s.photo != null) TextButton({ s.clearPhoto() }, enabled = !s.busy) { Text("已选 1 张图片，将发送给模型 · 移除") }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ runCatching { picker.launch("image/*") }.onFailure { s.failure = "找不到图片选择器" } }, enabled = !s.busy) { Icon(Icons.Rounded.Image, "选择图片") }
             OutlinedTextField(s.draft, { s.draft = it.take(6000); s.failure = "" }, Modifier.weight(1f), enabled = !s.busy,

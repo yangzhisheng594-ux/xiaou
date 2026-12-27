@@ -22,8 +22,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        requestedTab.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
-        requestedScreenshot.value = intent?.getStringExtra(EXTRA_ASSIST_SCREENSHOT)
+        // 只在首次创建时消费启动 Intent；旋转、深色切换或进程恢复不应重复打开待办/助理，或复用已失效截图。
+        if (savedInstanceState == null) {
+            requestedTab.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
+            requestedScreenshot.value = intent?.getStringExtra(EXTRA_ASSIST_SCREENSHOT)
+        }
 
         val graph = (application as OpenScheduleApp).graph
 
@@ -56,10 +59,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(EXTRA_ASSIST_SCREENSHOT)?.let { requestedScreenshot.value = it }
-        intent.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { it.isNotBlank() }?.let {
-            requestedTab.value = it
-        }
+        // 新 Intent 完全取代上一次请求：只带待办入口的新通知不应复用上一张截图路径。
+        requestedTab.value = intent.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { it.isNotBlank() }
+        requestedScreenshot.value = intent.getStringExtra(EXTRA_ASSIST_SCREENSHOT)
     }
 
     companion object {

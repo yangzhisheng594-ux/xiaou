@@ -98,24 +98,50 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
 
     fun ask(text: String = draft) {
         if (!busy) {
-            if (text != draft) photo = null
+            if (text != draft) clearPhoto()
             draft = text
             failure = ""
         }
         panel = "chat"
     }
 
+    private val screenshotDir: File
+        get() = File(getApplication<Application>().cacheDir, "xiaou-assist").canonicalFile
+
+    /** 只清理小U自己缓存的临时截图；相册选来的 content:// 图片不属于应用，不删。 */
+    private fun discardPhoto(uri: Uri?) {
+        if (uri == null || uri.scheme != "file") return
+        runCatching {
+            val file = File(requireNotNull(uri.path)).canonicalFile
+            if (file.parentFile == screenshotDir) file.delete()
+        }
+    }
+
+    fun replacePhoto(uri: Uri?) {
+        val old = photo
+        if (old == uri) return
+        photo = uri
+        discardPhoto(old)
+    }
+
+    fun clearPhoto() = replacePhoto(null)
+
     fun attachScreenScreenshot(path: String) {
         runCatching {
-            val directory = File(getApplication<Application>().cacheDir, "xiaou-assist").canonicalFile
+            val directory = screenshotDir
             val file = File(path).canonicalFile
             require(file.parentFile == directory && file.isFile && file.length() in 1..3_000_000)
-            photo = Uri.fromFile(file)
+            replacePhoto(Uri.fromFile(file))
             draft = "请概括当前屏幕，说明需要注意的内容。"
             failure = ""
             panel = "chat"
         }.onFailure {
-            photo = null
+            // 过期或不合规的临时截图顺手删掉，避免一直留在缓存目录。
+            runCatching {
+                val file = File(path).canonicalFile
+                if (file.parentFile == screenshotDir) file.delete()
+            }
+            clearPhoto()
             failure = "屏幕截图已过期或无效。请重新唤起系统助理，或手动选择截图。"
             panel = "chat"
         }
@@ -147,7 +173,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         encrypted.edit().putString("history", Json.encodeToString(next)).apply()
         lines = next
     }
-    fun clear() { if (!busy) { save(emptyList()); newContext(); failure = "" } }
+    fun clear() { if (!busy) { save(emptyList()); newContext(); clearPhoto(); failure = "" } }
 
     fun rememberPreference(text: String, editing: String? = null): String? {
         val clean = text.trim()
@@ -199,6 +225,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         val user = ChatLine("user", q)
         failure = ""; busy = true
         viewModelScope.launch {
+            var sent = false
             try {
                 val direct = if (attachment == null) local(q, graph) else null
                 if (direct != null) {
@@ -221,11 +248,16 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                     }
                     save(lines + user + ChatLine("assistant", answer))
                 }
+                sent = true
                 draft = ""; photo = null
             } catch (e: CancellationException) { throw e }
             catch (e: ChatProblem) { failure = e.reason }
             catch (_: Exception) { failure = "无法处理本次请求，请检查图片和本机存储后重试。" }
-            finally { busy = false }
+            finally {
+                // 已发出（无论成功或本地回答）后临时截图不再需要；失败时保留，方便用户直接重试。
+                if (sent) discardPhoto(attachment)
+                busy = false
+            }
         }
     }
 }

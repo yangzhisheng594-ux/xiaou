@@ -30,6 +30,7 @@ internal class XiaoUScreenSession(context: android.content.Context) : VoiceInter
     override fun onCreateContentView(): View = FrameLayout(context).also { root = it }
 
     override fun onHandleScreenshot(screenshot: Bitmap?) {
+        if (this.screenshot !== screenshot) this.screenshot?.takeIf { !it.isRecycled }?.recycle()
         this.screenshot = screenshot
         val view = root ?: return
         view.removeAllViews()
@@ -95,9 +96,11 @@ internal class XiaoUScreenSession(context: android.content.Context) : VoiceInter
 
     private fun openInXiaoU() {
         val original = screenshot ?: return
+        var pending: File? = null
         try {
             val directory = File(context.cacheDir, "xiaou-assist").apply { mkdirs() }
             require(directory.isDirectory)
+            // 兜底清理：上次打开后因进程被杀等原因没来得及删除的过期临时截图。
             directory.listFiles().orEmpty().filter { it.lastModified() < System.currentTimeMillis() - 60 * 60_000L }
                 .forEach { it.delete() }
             val largest = max(original.width, original.height)
@@ -109,14 +112,18 @@ internal class XiaoUScreenSession(context: android.content.Context) : VoiceInter
                 val bytes = ByteArrayOutputStream()
                 check(scaled.compress(Bitmap.CompressFormat.JPEG, 78, bytes) && bytes.size() in 1..3_000_000)
                 val file = File(directory, "${UUID.randomUUID()}.jpg")
+                pending = file
                 file.writeBytes(bytes.toByteArray())
                 context.startActivity(Intent(context, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     .putExtra(MainActivity.EXTRA_OPEN_TAB, "assistant")
                     .putExtra(MainActivity.EXTRA_ASSIST_SCREENSHOT, file.canonicalPath))
+                pending = null
                 hide()
             } finally { if (scaled !== original) scaled.recycle() }
         } catch (_: Exception) {
+            // 写文件后启动失败时立刻删掉，别把没人引用的截图留在缓存里。
+            pending?.delete()
             onHandleScreenshot(screenshot)
         }
     }

@@ -42,10 +42,14 @@ internal fun lessonQuery(question: String, today: LocalDate): LessonQuery? {
     val match = Regex("(下下|下|上|本|这)?周([一二三四五六日天])?").find(q)
         ?: return if ("课表" in q) LessonQuery(today) else null
     val offset = when (match.groupValues[1]) { "下下" -> 2L; "下" -> 1L; "上" -> -1L; else -> 0L }
+    val prefix = match.groupValues[1]
     val reference = today.plusWeeks(offset)
     val day = match.groupValues[2].replace("天", "日")
     if (day.isEmpty()) return LessonQuery(reference, wholeWeek = true)
-    return LessonQuery(reference.with(java.time.DayOfWeek.of("一二三四五六日".indexOf(day) + 1)))
+    val target = reference.with(java.time.DayOfWeek.of("一二三四五六日".indexOf(day) + 1))
+    // 没有“上/本/这/下”限定且该星期已过（如周六问“周一有课吗”）时，问的是下一次，顺延一周。
+    // 显式说了“本周/这周”或“上周/下周”时保持字面周次，不改语义。
+    return LessonQuery(if (prefix.isEmpty() && target.isBefore(today)) target.plusWeeks(1) else target)
 }
 
 internal data class Lesson(val course: Course, val slot: CourseSlot) {
@@ -70,7 +74,9 @@ internal fun CampusSchedule(table: Timetable, manage: () -> Unit, login: () -> U
     LaunchedEffect(Unit) { while (true) { today = LocalDate.now(); kotlinx.coroutines.delay(60_000) } }
     val current = WeekMath.parseDate(table.semesterStart)?.let { WeekMath.weekOf(today, it) }
     var mode by rememberSaveable(table.id) { mutableIntStateOf(0) }
-    var week by rememberSaveable(table.id, current, table.totalWeeks) { mutableIntStateOf((current ?: 1).coerceIn(1, table.totalWeeks.coerceAtLeast(1))) }
+    // 只按课表 id 保存翻到的周次：跨午夜时 current 变化不能把用户翻到的第 N 周重置回本周。
+    var week by rememberSaveable(table.id) { mutableIntStateOf((current ?: 1).coerceIn(1, table.totalWeeks.coerceAtLeast(1))) }
+    LaunchedEffect(table.totalWeeks) { week = week.coerceIn(1, table.totalWeeks.coerceAtLeast(1)) }
     val entries = when (mode) {
         0 -> if (current == null) emptyList() else table.lessons(current, today.dayOfWeek.value)
         1 -> table.lessons(week)
