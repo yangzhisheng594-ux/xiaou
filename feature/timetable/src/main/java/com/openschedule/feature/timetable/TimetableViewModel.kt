@@ -312,7 +312,12 @@ class TimetableViewModel(
                     AppLog.i("Import", "统一账号直连导入 $year-$term: ${fetched.courses.size} 门课")
                     _pendingImport.value = ImportPreview(
                         timetable = fetched,
-                        warnings = emptyList(),
+                        warnings = when {
+                            CampusAccountStore.isEstimatedSemesterStart(year, term) ->
+                                listOf("开学日期按往年校历规律估算为 ${fetched.semesterStart}，如与学校公布不同，请在课表里点开学日期修改。")
+                            fetched.semesterStart.isBlank() -> listOf("未识别开学日期，请在课表设置里补充，否则无法按周显示今天的课。")
+                            else -> emptyList()
+                        },
                         source = "华农统一账号 ($year-$term)",
                     )
                 },
@@ -411,7 +416,12 @@ class TimetableViewModel(
         if (createNew) {
             timetableStore.add(preview.timetable.name, preview.timetable.copy(id = ""))
         } else {
-            timetableStore.save(preview.timetable.copy(id = timetableStore.active.id))
+            val active = timetableStore.active
+            val incoming = preview.timetable.copy(id = active.id)
+            // 新导入没有带开学日期时保留当前课表里已有的日期，避免重新导入把用户填过的开学日抹掉。
+            timetableStore.save(
+                if (incoming.semesterStart.isBlank()) incoming.copy(semesterStart = active.semesterStart) else incoming,
+            )
         }
         AppLog.i(
             "Import",

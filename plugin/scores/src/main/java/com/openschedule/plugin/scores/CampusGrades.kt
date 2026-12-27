@@ -41,7 +41,8 @@ internal fun CampusGrades(store: CampusAccountStore, login: () -> Unit) {
         }, enabled = !loading) { Text(if (loading) "查询中…" else "查询成绩") }
     }
     if (snapshot.failed && !loading) {
-        Text("查询失败，未更新本机记录。请连接校园网或 aTrust，检查登录状态后重试。", color = MaterialTheme.colorScheme.error)
+        val reason = snapshot.lastError.ifBlank { "请连接校园网或 aTrust，检查登录状态后重试。" }
+        Text("查询失败，未更新本机记录。$reason", color = MaterialTheme.colorScheme.error)
         TextButton(login) { Text("检查登录状态") }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
