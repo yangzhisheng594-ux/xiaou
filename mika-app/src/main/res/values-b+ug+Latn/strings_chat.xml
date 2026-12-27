@@ -10,7 +10,7 @@
     <string name="chat_empty_prompt">Mukagha nëme qildurmaqchisiz?</string>
     <string name="chat_example_github_star">https://github.com/wangzan101/mika tor bëtini ëchip, bu türge star bësing</string>
     <string name="chat_example_follow">小红书 ni ëchip, «王赞不赞» namliq bloggërni izdep, egishishni chëking, andin guruppa söhbitige qoshulung</string>
-    <string name="chat_example_group_summary">Ündidar guruppa söhbitini xulasilep bëring, «Mika内测体验群» da bügün nëmiler dëyildi</string>
+    <string name="chat_example_group_summary">Ündidar guruppa söhbitini xulasilep bëring, «小U内测体验群» da bügün nëmiler dëyildi</string>
     <string name="chat_example_alarms">Ete etigen 9:40, 9:50, 10:00 ge qongghuraqliq sa\'et toghrilap bëring</string>
     <string name="chat_example_replace_title">Nöwettiki deslepki nusxini almashturamsiz?</string>
     <string name="chat_example_replace_body">Köp ishlitilidighan wezipe siz kirgüzüp bolghan mezmunning ornini alidu.</string>

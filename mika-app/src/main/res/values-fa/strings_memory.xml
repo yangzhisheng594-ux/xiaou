@@ -37,7 +37,7 @@
     <string name="date_pattern_md">MMM d</string>
     <string name="memory_said_via">شما در %1$s از طریق %2$s گفتید: «%3$s»</string>
     <string name="memory_said">شما در %1$s گفتید: «%2$s»</string>
-    <string name="memory_inferred">برداشت Mika در %1$s به درخواست شما: «%2$s»</string>
+    <string name="memory_inferred">برداشت 小U در %1$s به درخواست شما: «%2$s»</string>
     <string name="verify_returned">بازگردانده‌شده توسط بررسی</string>
     <string name="skills_hide_full">پنهان کردن متن کامل</string>
     <string name="skills_view_full">مشاهدهٔ متن کامل</string>
@@ -54,5 +54,5 @@
     <string name="skills_imported">وارد شد</string>
     <string name="skill_builtin_name">یک مهارت داخلی از قبل این نام را دارد. نام را تغییر دهید و دوباره تلاش کنید.</string>
     <string name="skill_draft_pending">پیش‌نویسی با این نام از قبل در انتظار بررسی است. ابتدا به آن رسیدگی کنید.</string>
-    <string name="skills_teach_sub">یک بار روی گوشی انجامش دهید تا Mika آن را به‌عنوان مهارت یاد بگیرد</string>
+    <string name="skills_teach_sub">یک بار روی گوشی انجامش دهید تا 小U آن را به‌عنوان مهارت یاد بگیرد</string>
 </resources>

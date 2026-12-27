@@ -298,8 +298,8 @@
     <string name="chat_auto_read_off">خاموش</string>
     <string name="chat_stop_reading">توقف خواندن</string>
     <string name="plus_clipboard">تخته‌شمار</string>
-    <string name="plus_sub_teach">یک بار نشان بده تا Mika یاد بگیرد</string>
-    <string name="plus_skills_empty">هنوز مهارت شخصی نداری. مهارت‌هایی که Mika از کارهای انجام‌شده یاد می‌گیرد اینجا نمایش داده می‌شوند.</string>
+    <string name="plus_sub_teach">یک بار نشان بده تا 小U یاد بگیرد</string>
+    <string name="plus_skills_empty">هنوز مهارت شخصی نداری. مهارت‌هایی که 小U از کارهای انجام‌شده یاد می‌گیرد اینجا نمایش داده می‌شوند.</string>
     <string name="plus_clipboard_empty">متنی برای چسباندن از تخته‌شمار نیست</string>
     <string name="plus_skill_directive">از مهارت «%1$s» استفاده کن: </string>
     <string name="drawer_calls">تماس هوش مصنوعی</string>
@@ -314,8 +314,8 @@
     <string name="chat_idea_screenshot">آخرین اسکرین‌شاتم را پیدا کن</string>
     <string name="chat_idea_meeting">فردا ساعت ۳ بعدازظهر یک جلسه اضافه کن</string>
     <!-- 空对话推广卡上的一句话说明;完整提示词点了才填进输入框 -->
-    <string name="chat_example_share_title">Mika را با یک دوست به اشتراک بگذار</string>
-    <string name="chat_example_share">لینک پروژه Mika https://github.com/wangzan101/mika را با یک دوست به اشتراک بگذار و بگو که می‌تواند گوشی را برایش کار کند.</string>
+    <string name="chat_example_share_title">小U را با یک دوست به اشتراک بگذار</string>
+    <string name="chat_example_share">لینک پروژه 小U https://github.com/wangzan101/mika را با یک دوست به اشتراک بگذار و بگو که می‌تواند گوشی را برایش کار کند.</string>
     <string name="chat_video">ویدیو</string>
     <string name="chat_video_play">پخش</string>
     <string name="chat_editing_message">در حال ویرایش پیام</string>
@@ -332,7 +332,7 @@
     <string name="recommendations_edit_list">ویرایش</string>
     <string name="drawer_nav_drag_hint">برای مرتب‌سازی نگه دارید</string>
     <string name="drawer_update">به‌روزرسانی</string>
-    <string name="plus_no_attach">این گوشی نمی‌تواند عکس و فایل بفرستد: محیط اجرایی که Mika برای فایل‌ها به کار می‌برد فقط گوشی‌های ARM ۶۴ بیتی را پشتیبانی می‌کند.</string>
+    <string name="plus_no_attach">این گوشی نمی‌تواند عکس و فایل بفرستد: محیط اجرایی که 小U برای فایل‌ها به کار می‌برد فقط گوشی‌های ARM ۶۴ بیتی را پشتیبانی می‌کند.</string>
     <string name="chat_source_mcp">از رایانه</string>
     <string name="chat_source_via">از طریق %1$s</string>
     <string name="chat_source_channel">از کانال پیام‌رسان</string>

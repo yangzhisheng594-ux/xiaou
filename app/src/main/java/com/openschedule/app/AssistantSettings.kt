@@ -38,15 +38,16 @@ internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设
 internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
     val notes by s.memory.items.collectAsState()
     val active by s.personas.activeId.collectAsState()
+    val context = LocalContext.current
     Text("小U 助手", Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Column {
             (panelNames + mapOf("portal" to "校园门户", "plugins" to "插件管理")).forEach { (id, label) ->
-                Row(Modifier.fillMaxWidth().clickable { if (id in panelNames) s.panel = id else open(id) }
+                Row(Modifier.fillMaxWidth().clickable { if (id == "chat") openXiaouAgent(context) else if (id in panelNames) s.panel = id else open(id) }
                     .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f))
                     Text(when (id) {
-                        "chat" -> "查看对话"
+                        "chat" -> "小U 完整版"
                         "model" -> if (s.config.url() == null) "未配置" else s.config.model
                         "memory" -> "${notes.size} 条"
                         "persona" -> s.personas.get(active)?.name ?: "默认"
