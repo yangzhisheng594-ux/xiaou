@@ -12,6 +12,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.wangzan101.mika.core.device.shell.ShizukuPlatformState
 import com.wangzan101.mika.assistant.AssistantRole
+import com.wangzan101.mika.cap.phone.shell.checkShizukuIdentity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
 private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
@@ -29,6 +32,8 @@ private fun connection(context: Context): ShizukuPlatformState {
 @Composable
 internal fun DeviceSettings() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
     var state by remember { mutableStateOf(connection(context)) }
     var note by remember { mutableStateOf("") }
     LifecycleResumeEffect(Unit) {
@@ -68,12 +73,25 @@ internal fun DeviceSettings() {
             else note = "请在新版 Shizuku 客户端手动管理授权。"
         }.onFailure { note = "无法请求授权，请检查客户端。" }
     }) { Text("请求 Shizuku 授权") }
-    TextButton({
-        state = connection(context)
-        note = if (state.ready) runCatching {
-            when (Shizuku.getUid()) { 2000 -> "已验证 ADB 服务身份"; 0 -> "已验证 Root 服务身份"; else -> "未识别的服务身份" }
-        }.getOrDefault("连接已失效，请重启服务。") else "状态已刷新。"
-    }) { Text("检查连接") }
+    if (state.ready) {
+        Text("仅执行一次 id -u，核对服务身份后断开。不接受自定义命令。")
+        OutlinedButton({
+            checking = true
+            note = "正在检查…"
+            scope.launch {
+                try {
+                    note = when (checkShizukuIdentity(context.applicationContext)) {
+                        2000 -> "只读命令验证通过 · ADB"
+                        0 -> "只读命令验证通过 · Root"
+                        else -> "未验证服务身份，请检查客户端版本和连接。"
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { note = "检查未通过，请核对 Shizuku 授权和版本。" }
+                finally { checking = false; state = connection(context) }
+            }
+        }, enabled = !checking) { Text("执行只读自检") }
+    }
+    TextButton({ state = connection(context); note = "状态已刷新。" }, enabled = !checking) { Text("检查连接") }
     if (note.isNotEmpty()) Text(note)
 }
 

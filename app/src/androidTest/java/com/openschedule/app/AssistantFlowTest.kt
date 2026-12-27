@@ -58,6 +58,35 @@ class AssistantFlowTest {
         tap("关闭")
     }
 
+    @Test fun identityProbeOnlyReturnsOwnUidInLocalProcess() {
+        val binder = com.wangzan101.mika.cap.phone.shell.ShizukuIdentity(ui.activity)
+        fun probe(token: String): Int {
+            val data = android.os.Parcel.obtain()
+            val result = android.os.Parcel.obtain()
+            try {
+                data.writeInterfaceToken(token)
+                check(binder.transact(android.os.IBinder.FIRST_CALL_TRANSACTION, data, result, 0))
+                result.readException()
+                return result.readInt()
+            } finally { data.recycle(); result.recycle() }
+        }
+        check(probe("com.youyou.xiaou.ShizukuIdentity") == android.os.Process.myUid())
+        check(runCatching { probe("invalid") }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun localScheduleCanBeReplacedAndCancelled() {
+        val task = "提醒测试${System.nanoTime()}"
+        val store = TaskReminders(ui.activity)
+        val due = System.currentTimeMillis() + 3_600_000L
+        try {
+            store.set(task, due)
+            check(store.time(task) == due)
+            store.set(task, due + 60_000)
+            check(TaskReminders(ui.activity).time(task) == due + 60_000)
+        } finally { store.cancel(task) }
+        check(store.time(task) == 0L)
+    }
+
     @Test fun privatePresentationAcceptsTouch() {
         tap("我的")
         ui.onNodeWithText("校园小窗").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
