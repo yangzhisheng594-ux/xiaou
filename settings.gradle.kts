@@ -1,4 +1,4 @@
-﻿pluginManagement {
+pluginManagement {
     repositories {
         google {
             content {
@@ -23,6 +23,8 @@ dependencyResolutionManagement {
 rootProject.name = "OpeningSchool"
 
 include(":app")
+include(":mika-core")
+include(":mika-app")
 include(":core:model")
 include(":core:data")
 include(":core:ui")

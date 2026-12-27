@@ -47,7 +47,7 @@ internal class OutsideBall(private val app: OpenScheduleApp, private val prefs: 
     @SuppressLint("ClickableViewAccessibility")
     private fun show() {
         if (view != null || !Settings.canDrawOverlays(app)) return
-        val metrics = app.resources.displayMetrics
+        val metrics = app.applicationContext.resources.displayMetrics
         val width = metrics.widthPixels
         val height = metrics.heightPixels
         val size = (prefs.getInt("size", 54) * metrics.density).toInt()

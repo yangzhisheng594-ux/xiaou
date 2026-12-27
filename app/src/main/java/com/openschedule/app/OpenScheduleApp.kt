@@ -1,6 +1,5 @@
 package com.openschedule.app
 
-import android.app.Application
 import android.content.Context
 import com.openschedule.BuildConfig
 import com.openschedule.adapter.zhengfang.ZhengfangImporter
@@ -19,15 +18,13 @@ import com.openschedule.core.model.TimetableImporter
 import com.openschedule.feature.home.WeatherStore
 import java.io.File
 
-class OpenScheduleApp : Application() {
+class OpenScheduleApp : com.wangzan101.mika.MikaApp() {
 
-    val foreground = com.wangzan101.mika.capsule.AppForeground()
     lateinit var graph: AppGraph
         private set
 
     override fun onCreate() {
         super.onCreate()
-        registerActivityLifecycleCallbacks(foreground)
         AppLog.install(this)
         graph = AppGraph(this)
     }
