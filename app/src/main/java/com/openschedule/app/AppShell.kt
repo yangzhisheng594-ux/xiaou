@@ -216,7 +216,7 @@ fun AppShell(
         }
     }
 
-    var selectedId by rememberSaveable { mutableStateOf("home") }
+    var selectedId by rememberSaveable { mutableStateOf("timetable") }
     var pluginSettingsId by rememberSaveable { mutableStateOf<String?>(null) }
     var wallpaperOpen by rememberSaveable { mutableStateOf(false) }
     var openModuleId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -403,7 +403,7 @@ fun AppShell(
             iconKey = "home",
             defaultOrder = 0,
             content = {
-                CampusHome(announcements, announcementReadIds, { announcementToShow = it }, { assistant.skills.observe(it); launchTool(it) },
+                CampusHome(timetable, announcements, announcementReadIds, { announcementToShow = it }, { assistant.skills.observe(it); launchTool(it) },
                     { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
                     } }, refreshing, campusStatus, showTasks, scores.unread, { browserUrl = it }) { showTasks = false }
@@ -420,10 +420,14 @@ fun AppShell(
         PluginDestination(
             id = "timetable", label = "课表", iconKey = "calendar", defaultOrder = 1,
             content = {
-                CampusSchedule(timetable,
-                    { startImport = false; openDestination("manage") },
-                    { openDestination("settings") },
-                    { startImport = true; openDestination("manage") },
+                XiaouTimetablePage(
+                    table = timetable,
+                    settings = settings,
+                    store = graph.timetableStore,
+                    onOpenImport = { startImport = true; openDestination("manage") },
+
+                    onLogin = { openDestination("settings") },
+
                 )
             },
         ),

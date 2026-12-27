@@ -121,6 +121,7 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boo
 
 @Composable
 internal fun CampusHome(
+    timetable: com.openschedule.core.model.Timetable,
     announcements: List<Announcement>, readIds: Set<String>,
     show: (Announcement) -> Unit, launch: (String) -> Unit, ask: (String) -> Unit,
     refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, unreadScores: Boolean,
@@ -205,31 +206,15 @@ internal fun CampusHome(
                 }
             }
             else -> {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface({ page = "查找" }, Modifier.weight(1f).testTag("campus_search"), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Row(Modifier.padding(15.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.Search, null); Text("搜索校园服务，或问小U", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    IconButton({ page = "消息" }) { BadgedBox(badge = { if (announcements.any { it.id !in readIds } || tasks.isNotEmpty()) Badge() }) {
-                        Icon(Icons.Rounded.NotificationsNone, "通知中心")
-                    } }
-                }
-                Spacer(Modifier.height(3.dp))
-                LiquidGlassSurface(Modifier.fillMaxWidth().clickable { if (featured != null) show(featured) else page = "消息" }, cornerRadius = 24.dp) {
-                    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(tone(0).copy(0.16f), tone(1).copy(0.06f))))) {
-                        Icon(Icons.Rounded.Campaign, null, Modifier.align(Alignment.BottomEnd).size(90.dp), tint = tone(0).copy(0.12f))
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text("学堂公告    ${featured?.date.orEmpty()}", color = tone(0), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(featured?.title ?: "暂无公告", fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                CampusTitle("常用功能") { TextButton({ page = "编辑" }) { Text("编辑") } }
-                ToolTiles(pinned.map { key -> tools.first { it.key == key } }, 4, unreadScores, select)
-                sections.forEach { (name, group) ->
-                    Spacer(Modifier.height(6.dp)); CampusTitle(name); ToolTiles(group, 3, unreadScores, select)
-                }
+                SchoolHome(
+                    announcements = announcements, readIds = readIds, timetable = timetable,
+                    unreadScores = unreadScores, tasks = tasks,
+                    onSearch = { page = "查找" },
+                    onMessages = { todo = false; page = "消息" },
+                    onOpenTodo = { todo = true; page = "消息" },
+                    onOpenTimetable = { launch("timetable") },
+                    launch = launch, show = show, onAsk = ask,
+                )
             }
         }
     }
