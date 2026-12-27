@@ -1,109 +1,87 @@
-# 开源大学（OpeningSchool）
+# 小U · 华中农业大学校园助手
 
-## 📘 开发文档：[docs/开发文档.md](docs/开发文档.md)
+面向华农学生的 Android 应用，打开后从「课表」「学堂」「我的」进入校园服务。项目由社区维护，非校方官方产品。
 
-**要改代码、写插件或打包发布，先看这一份。** 内含工程结构、三种插件形态、原生 SDK、市场协议与发布流程。
+**试用版 0.1.0-alpha01** · Android 10 及以上 · `com.youyou.xiaou` · versionCode 36。开发分支为 `feat/xiaou-android`，该版本对应标签 `v0.1.0-alpha01`。仅构建了调试包，尚未完成真机和校内网络验收。
 
-> 专题文档：[插件架构](docs/PLUGIN_ARCHITECTURE.md) · [网页导入模块](docs/PLUGIN_DEVELOPMENT.md) · [原生插件 SDK](docs/NATIVE_PLUGIN_SDK.md) · [适配器 API](docs/ADAPTER_API.md) · [插件市场](docs/PLUGIN_MARKET.md) · [备份与版本](docs/BACKUP.md)
+## 第一次试用
 
-> 当前正式版：`1.1.4`（versionCode 26） · [下载与更新](https://gitee.com/PanSomeone/OpeningSchool/releases)
+1. 选择「先逛学堂」，无需账号即可搜索入口、编辑四个常用项、查看指南，在右上角铃铛里添加待办。
+2. 点蓝色小U，试问「怎么办理宿舍报修？」。再输入「记住我喜欢分步说明」「查看记忆」，可以编辑或删除这条偏好。试着从「我的 → 回复风格」切换四种口吻。
+3. 「课表 → 导入课表」可进入学校官网导入流程。校外先连接校方 aTrust。导入后核对开学日期、周次和节次，再问「下周一有什么课」。
+4. 一般问答和图片分析需要在「我的 → 模型设置」填写可信服务的 HTTPS 地址、模型名和自己的密钥。支持 OpenAI 兼容协议、Claude 和 Gemini。「购买额度」仍为占位链接。
 
-功能说明
+## 当前边界
 
-## 运行环境
-- **平台**：Android（minSdk 26）
-- **构建要求**：JDK 17+、Android SDK（compileSdk 37）
+| 功能 | 当前行为 | 待验证或补齐 |
+| --- | --- | --- |
+| 课表和成绩 | 今日、周、学期视图，教务导入与成绩同步入口 | 用授权账号核对真实课表、成绩和成绩更新提示。测试网络访问校方网站曾返回 HTTP 403 |
+| 学堂 | 随包分发 9 个华农插件，公告按来源缓存，支持搜索、通知和本机待办提醒 | 校园卡、黄页及友友服务显示维护中。提醒受系统省电策略影响，通知送达待测 |
+| 指南和资料 | 15 条指南初稿，显示来源与核对状态。可预览并导入个人网盘目录 | 指南待校方核对，内置资料清单为空，不能当作官方流程或已有资源 |
+| 助手 | 本地课表与指南问答、语音、图片、可选悬浮球、系统助理入口 | 联网模型、语音服务与不同手机系统的唤起行为待实测。进程被清理后悬浮球会消失 |
+| 教小U | 可录制、检查、保存、回放和删除学堂入口步骤。无障碍只处理本应用学堂入口和搜索框，执行前确认 | 无障碍授权后点击与输入仍需真机验证。不能代办第三方应用中的操作 |
+| 校园小窗 | 独立虚拟屏展示本机课表、指南和通知，可触控。Shizuku 需手动配对和授权，仅按需运行固定的只读身份检查 | 未完成通用后台操作、锁屏执行、通话代理、小应用、MCP 和周期任务 |
 
-## 核心功能
+账号、模型配置、对话、记忆和导入的网盘清单加密保存在本机。对话按 30 天清理，偏好需单独删除。开启偏好共享后才会把最近 10 条偏好附给配置的模型。选择图片并发送会把图片交给该服务。系统助理入口不会自动上传屏幕。请勿将真实账号、网盘清单、对话、个人截图或签名材料提交到仓库。
 
-### 主页
-- 两列组件画布，默认 4 行（8 格），最多可扩展至 12 行（24 格）
-- 组件支持 1×1、2×1、1×2、2×2 四种尺寸，可添加、移除、长按右上角拖动、留空
-- 字体随组件尺寸缩放；拖动按网格吸附，起点保持原位、落点与预览一致，支持不同尺寸组件交换
-- 内置组件：天气、今日课程、日期、文件夹；插件提供热水和 GPA 快捷组件
-- 天气支持保存多个地区；地区搜索内置省/市/区县中心坐标（可输入拼音，如 `hongan`），Open-Meteo 地理数据作为兜底；今日课程把上下课时间放在左侧
-- 文件夹组件可收纳多个功能并自定义名称
+## 构建与验证
 
-### 课表
-- 支持多张独立课表，可切换、新建、重命名、删除
-- 节次列同时显示上下课时间
-- 一门课可添加多个「星期 + 起止节次」时间段，支持设置周次、颜色、备注和跨节合并
-- 周次切换（‹ 第 N 周 ›），点击可跳转；课表页左右滑动也可切换周次，双击周次回到本周；点击周次条右侧的日期可直接设置开学第一天，设置后第一周第一天就是该日期
-- 学期开始日期、总周数、一周起始日、周末显示均可调；日期范围会显示在周次条上并随周切换
-- 作息可调：节次数量、起止时间、午休分割线；修改某节时长可自动顺延后续节次
-- 课表页右上角菜单可直接进入课表设置，不必绕到插件页
-- “设置”导航固定保留、不可隐藏；旧配置里被隐藏的设置会在启动时自动恢复
-- 插件页右上角也保留设置入口
-- 课程字号可在「课表设置 → 外观」中调整；两节连上的课程会利用整块高度显示课程名、教师和教室，教室用斜体区分
-- 课程颜色提供 20 种高区分度预设，每门课还可自定义色相或输入十六进制颜色
-- 设置开学日期后，每一天的表头会显示实际日期（如第一周周一 8/31）
+使用仓库自带的 Gradle Wrapper。已测试 JDK 25、JVM 目标 17、Android SDK Platform `platforms;android-37.0` 与 Build Tools `36.0.0`。安装 platform-tools，配置 `ANDROID_HOME` 或让 `adb` 位于 PATH 中。Gradle 也可通过本地 `local.properties` 的 `sdk.dir` 找到 SDK。
 
-### 课表导入
-- 应用内打开学校教务网页，用户自行登录并进入课表页，点击「导入」抓取
-- 解析支持：正方 kbList JSON、#kbtable HTML、华农 `#kbgrid_table` 课程卡片、通用表格（横排/纵排、rowspan、单双周）
-- 华农课表按「日-节」单元格读取教师、地点、周次，跳过待筛选课程；同一门课的不同星期可保留各自的周次
-- 成绩导入支持华农 jqGrid（`aria-describedby` 列）与普通成绩表，自动组合学年/学期并跳过等级制成绩
-- 华农成绩入口：`https://jyjx.hzau.edu.cn/personal-center`（智慧狮山统一认证）；登录后进入成绩查询页，再点应用内「导入」
-- 导入前可预览，支持替换当前课表或新建
-- 不接管账号密码，不保存网页登录信息；抓取仅在用户点击「导入」时发生
+```sh
+# Windows 仅出调试包，macOS / Linux 使用 bash gradlew :app:assembleDebug
+./gradlew.bat :app:assembleDebug
 
-### 插件系统
-- 独立「插件市场」负责添加插件；已安装列表显示在导航栏及插件管理页，支持移除和设置
-- 在线插件以应用内 JS 模块（`.osplugin`）分发：下载、SHA-256 校验、本地启用/移除，**不安装 APK**
-- 网页导入模块会自动出现在课表导入的「从学校官网导入」列表，解析用户登录后抓取的页面
-- 支持搜索、分类、单项下载、全选批量下载；最多 3 个任务并行
-- 旧的「外部 APK 适配器」机制保留用于兼容，但市场目录不再发布新的 APK 插件
-- 开发、审核与发布见 [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)；目录格式见 [docs/PLUGIN_MARKET.md](docs/PLUGIN_MARKET.md)
+# Python 3.10+，仅用标准库，默认不接触设备
+python scripts/verify_android.py
 
-### 成绩插件（GPA）
-- 逐门成绩按学期分组展示，每门课可单独勾选是否计入 GPA
-- 计算后显示总体 GPA、加权平均分、计入学分/门数，以及每学期统计
-- 支持从教务成绩页登录后抓取成绩，导入前可预览（追加或替换）
-- 另含体测标准分、加分、等级与毕业总评计算
+# 可选。先启动专用的测试模拟器，用实际编号替换示例。测试会写入模拟器中的应用数据
+python scripts/verify_android.py --emulator emulator-5554
+```
 
-### 热水插件
-- 手机号 + 验证码登录，设备列表、开关水、设备绑定
-- 主页提供热水快捷开关组件
-- 启动时若设备已在运行，按钮会自动切换为“关闭热水”，不会卡在启动状态
+输出在 `app/build/outputs/apk/debug/app-debug.apk`。脚本会编译主包和测试包，运行单元测试与 Android Lint，验证 APK 签名、应用 ID、100 MB 上限、插件及许可证内容，最后打印 SHA-256。调试签名因构建环境而异，不同密钥生成的 APK 无法互相覆盖升级。请先备份本地数据。
 
-### 设置
-- 主题、导航栏、透明度等基础配置
-- 关于页（作者、版本号、检查更新、赞助）
-- 检查更新会显示是否有新版本；有更新时直接在应用内下载 APK，校验 SHA-256 后调起系统安装
-- 启动时自动检查更新，有更新时底部「设置」显示红点；可在更新页「忽略更新（48 小时）」暂时隐藏，同一版本 48 小时内不再提醒
-- 反馈直达 GitHub Issues；可导出包含版本、机型与最近日志的文本文件
-- 赞助页内置微信、支付宝收款二维码
-- 公告：主页右上角铃铛显示未读公告；设置 →「公告」可查看历史并一键全部已读
-- 开源许可建议与备份/回滚说明见 [docs/LICENSING.md](docs/LICENSING.md)、[docs/BACKUP.md](docs/BACKUP.md)
+本版本本地运行了 140 项单元测试，其中 138 项通过、2 项因上游未附带 `demo-app.osplugin` 和 `demo-native.osplugin` 跳过。另有 9 项模拟器测试通过。Lint 报告为 0 错误、257 警告、1 提示。测试覆盖偏好的增改删与敏感内容拒绝、风格、教学回放、课表导入入口、提醒预览和改期取消、小窗触控释放、本进程身份校验。它们不验证真实登录、通知到达或高权限服务授权。
 
-### 壁纸
-- 支持全局壁纸和按页面覆盖（主页、课表、热水、成绩、插件、设置）
-- 页面壁纸优先于全局壁纸
-- 选择图片后进入预览页，可拖动、双指或滑杆缩放调整裁切范围，确认后保存裁切结果
+## 导入资料清单
 
-### 悬浮导航
-- 半透明外观，透明度可调
-- 固定宽度图标 + 名称，高亮条平滑滑动
-- 支持排序、隐藏、改名、28 个可选图标，最多 5 项
+进入「学堂 → 资料库 → 导入清单」，选择 UTF-8 JSON 数组。预览后确认才会替换原清单。文件不超过 1 MiB，最多 2000 行记录，同科目的相同链接只保留首条。
 
-## 数据存储
-- 多课表：`filesDir/timetables.json`（原子替换写入）
-- 设置、主页布局、壁纸映射、悬浮导航：SharedPreferences
-- GPA 课程与计入开关：SharedPreferences（openschedule_scores）
-- 壁纸图片：`filesDir/wallpaper_*.img`
-- 运行日志：`filesDir/logs/app.log`
-- 公告缓存与已读记录：`filesDir/announcements.json`、SharedPreferences；公告源 [announcements.json](announcements.json)
-- 更新清单：[update.json](update.json)
+| 字段 | 说明 |
+| --- | --- |
+| `subject`、`name` | 必填字符串，科目最多 60 字，名称最多 180 字 |
+| `url` | 必填字符串，限 `https://pan.baidu.com/` 下有路径的分享链接 |
+| `code` | 可选字符串，4 位英文字母或数字 |
+| `date`、`bytes` | 可选，分别为 `YYYY-MM-DD` 字符串和非负整数字节数 |
 
-## 更新与反馈
-- 应用内更新：设置 →「检查更新」→ 显示是否有新版本 → 应用内下载 → SHA-256 校验 → 系统安装
-- 默认更新源（Gitee）：<https://gitee.com/PanSomeone/OpeningSchool/raw/main/update.json>
-- 备用更新源（GitHub）：<https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/update.json>
-- Gitee 只发布安装包与更新清单，源代码仍在 GitHub；APK 下载失败时会自动改用清单中的 GitHub 备用地址
-- 问题反馈：<https://github.com/PanSomeone/OpeningSchool/issues>
-- 反馈群：`1126108304`（设置 → 反馈与日志可一键复制）
-- 适配器目录：[market/catalog.json](market/catalog.json)；说明见 [docs/PLUGIN_MARKET.md](docs/PLUGIN_MARKET.md)
-- 版本与回滚记录：[docs/BACKUP.md](docs/BACKUP.md)
+清除导入只恢复内置目录，不删除网盘文件。请仅使用有权分享的资料。
+
+## 多人和多模型协作
+
+从同一基线新建任务分支，每个分支只改一件事。以下示例从本次交付标签开始，后续迭代可改用最新的 `origin/feat/xiaou-android`。
+
+```sh
+git --no-pager fetch origin --tags
+git --no-pager switch -c test/catalog-boundary v0.1.0-alpha01
+python scripts/verify_android.py
+```
+
+提交时说明改动范围和测试结果，合并请求的目标选择 `feat/xiaou-android`。请勿覆盖既有标签或强推共享分支。修改应用后发布下一个试用包时同步递增 `app/build.gradle.kts` 中的 `versionCode` 和 `versionName`，验证通过后再创建新标签。
+
+| 可独立分派的工作 | 从哪里开始 | 验收依据 |
+| --- | --- | --- |
+| DeepSeek · 补资料边界测试 | `app/src/test/java/com/openschedule/app/MaterialCatalogTest.kt` | 覆盖超限、非法日期、重复项、非网盘域名，使用合成数据 |
+| DeepSeek · 核对指南与搜索词 | `app/src/main/java/com/openschedule/app/CampusResources.kt`、`CampusHome.kt` | 每条变更有学校公开来源，核对日期只在确实核对后更新 |
+| 独立测试 · 排查课表异常 | `CampusSchedule.kt`、`CampusAssistantTest.kt` | 开学日、跨周、最后一周和假期查询均对照固定日期复现 |
+| Opus · 审核权限和数据流 | `AssistantState.kt`、`AssistantApi.kt`、`CampusAccess.kt`、`CampusBrowser.kt` | 检查切换服务后旧对话隔离、撤权、取消和敏感字段处理，先给复现步骤再修复 |
+
+真机验收请逐项记录设备系统、版本、复现步骤和结果。优先验证冷启动、三栏切换、校园网登录、课程周次和真实查分。再逐项验证通知、语音、悬浮、无障碍、Shizuku 和断开后的行为。问题记录中移除学号、姓名、凭据与会话信息。
+
+## 上游与署名
+
+- 基于 PanSomeone 的 [OpeningSchool](https://github.com/PanSomeone/OpeningSchool) 修改。原上游的[开发文档](docs/开发文档.md)可供参考，小U 的入口及版本以本分支为准。
+- 助手包含 wangzan101 的 [Mika](https://github.com/wangzan101/Mika) 源码及改编组件，适用 Apache-2.0，详见 [来源](third_party/mika/ORIGIN)、[许可](third_party/mika/LICENSE) 和 [声明](third_party/mika/NOTICE)。
+- Shizuku API 与 Provider 来自 [RikkaApps](https://github.com/RikkaApps/Shizuku-API)，适用 [MIT 许可](third_party/shizuku/LICENSE)。打包时会将署名和许可放在 APK 的 `assets/licenses/` 中。
 
 ## 开源许可
 
