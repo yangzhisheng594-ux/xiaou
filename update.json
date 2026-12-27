@@ -3,7 +3,7 @@
   "title": "小U · 0.1.0-alpha02 校内试用预览",
   "notes": "增加成绩加密缓存与可选应用内更新提示、学堂本机跨内容搜索、日/周待办提醒，以及需用户确认两次的默认助理截图。仅在一加13和校内网络验收后对外推广。",
   "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha02",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha02/%E5%B0%8FU-0.1.0-alpha02.apk",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha02/xiaou-0.1.0-alpha02.apk",
   "sha256": "7de6602c55db36323b405dd483d10492302e7c7b1e8637c868648a39f5cc5df4",
   "sizeBytes": 76470044
 }
