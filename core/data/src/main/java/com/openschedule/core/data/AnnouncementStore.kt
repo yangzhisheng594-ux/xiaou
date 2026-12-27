@@ -54,18 +54,24 @@ class AnnouncementStore(context: Context) {
             val now = System.currentTimeMillis()
             val checkSchool = manual || now - prefs.getLong("campusChecked", 0) !in 0L..3_600_000L
             val campus = if (checkSchool) {
-                prefs.edit().putLong("campusChecked", now).apply()
-                val notices = fetch(SCHOOL, ::schoolNotices)
-                _campusStatus.value = if (notices.isEmpty()) "校方公告未更新，已保留缓存。请连接校园网或 aTrust 后重试。"
-                    else "学校官网 · 已更新 ${notices.size} 条"
+                val notices = fetch(SCHOOL, ::schoolNoticeFeed)
+                if (notices == null) {
+                    _campusStatus.value = "校方公告未更新，已保留缓存。请连接校园网或 aTrust 后重试。"
+                } else {
+                    // 只在成功拿到响应后记录检查时间；失败后下一次刷新仍可自动重试。
+                    prefs.edit().putLong("campusChecked", now).apply()
+                    _campusStatus.value = if (notices.isEmpty()) "学校官网暂无公告。"
+                        else "学校官网 · 已更新 ${notices.size} 条"
+                }
                 prefs.edit().putString("campusStatus", _campusStatus.value).apply()
                 notices
             } else {
                 _campusStatus.value = prefs.getString("campusStatus", "").orEmpty()
-                emptyList()
+                null
             }
-            val local = fetch(FEED_URLS.first(), ::parseFeed).filter { it.id.startsWith("xiaou-") && it.sourceUrl.isEmpty() }
-            if (campus.isEmpty() && local.isEmpty()) return@withContext false
+            val local = fetchAny(FEED_URLS, ::parseFeed)
+                ?.filter { it.id.startsWith("xiaou-") && it.sourceUrl.isEmpty() }
+            if (campus == null && local == null) return@withContext false
             val next = mergeFeeds(_announcements.value, campus, local)
             _announcements.value = next
             runCatching { cacheFile.writeText(json.encodeToString(AnnouncementFeed.serializer(), AnnouncementFeed(next))) }
@@ -74,14 +80,15 @@ class AnnouncementStore(context: Context) {
         } finally { _refreshing.value = false }
     }
 
-    private fun fetch(address: String, parse: (String) -> List<Announcement>): List<Announcement> {
+    /** 网络失败、非 200、超长、解析失败或页面结构无法识别时返回 null；成功拿到空列表时返回空列表，用于区分“源已清空”和“这次没拉到”。 */
+    private fun fetch(address: String, parse: (String) -> List<Announcement>?): List<Announcement>? {
         return try {
             val connection = URL(address).openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 5000
                 connection.readTimeout = 6000
-                if (connection.responseCode != 200) return emptyList()
+                if (connection.responseCode != 200) return null
                 val limit = 2_000_000
                 val body = connection.inputStream.bufferedReader().use { input ->
                     val buffer = CharArray(8192)
@@ -89,7 +96,7 @@ class AnnouncementStore(context: Context) {
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
-                            if (length + count > limit) return emptyList()
+                            if (length + count > limit) return null
                             append(buffer, 0, count)
                         }
                     }
@@ -97,7 +104,14 @@ class AnnouncementStore(context: Context) {
                 parse(body)
             } finally { connection.disconnect() }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { emptyList() }
+        catch (_: Exception) { null }
+    }
+
+    private fun fetchAny(addresses: List<String>, parse: (String) -> List<Announcement>?): List<Announcement>? {
+        for (address in addresses) {
+            fetch(address, parse)?.let { return it }
+        }
+        return null
     }
 
     fun markRead(id: String) {
@@ -125,9 +139,7 @@ class AnnouncementStore(context: Context) {
 
     private fun cached(): List<Announcement>? {
         if (!cacheFile.isFile) return null
-        return runCatching { parseFeed(cacheFile.readText()) }
-            .getOrNull()
-            ?.takeIf { it.isNotEmpty() }
+        return runCatching { parseFeed(cacheFile.readText()) }.getOrNull()
     }
 
     private fun parseFeed(raw: String): List<Announcement> =
@@ -140,8 +152,10 @@ class AnnouncementStore(context: Context) {
         const val PREFS_NAME = "openschedule_announcements"
         const val KEY_READ_IDS = "read_ids"
         const val CACHE_FILE = "announcements.json"
+        // 首选当前试用分支；分支被清理时回退到已发布的不可变标签，避免订阅源静默失效。
         val FEED_URLS = listOf(
             "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/announcements.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/v0.1.0-alpha02/announcements.json",
         )
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
     }

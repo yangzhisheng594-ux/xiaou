@@ -24,6 +24,8 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.KeyFactory
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64 as JdkBase64
 import javax.crypto.Cipher
@@ -530,7 +532,9 @@ class CampusAccountStore(context: Context) {
 
     suspend fun checkScoreUpdates() = scoreLock.withLock {
         val acc = current
-        if (acc.portalToken.isNotBlank() && scores.value.due(System.currentTimeMillis())) {
+        if (acc.isConfigured && (acc.portalToken.isNotBlank() || acc.password.isNotBlank()) &&
+            scores.value.due(System.currentTimeMillis())
+        ) {
             readScores(acc, automatic = true)
         }
     }
@@ -545,7 +549,7 @@ class CampusAccountStore(context: Context) {
                 val now = System.currentTimeMillis()
                 updateScores { snapshot -> result.fold(
                     onSuccess = { snapshot.refreshed(it, now) },
-                    onFailure = { snapshot.copy(attemptedAt = now, failed = true) },
+                    onFailure = { snapshot.failedAt(now, it.message.orEmpty()) },
                 ) }
             }
             result
@@ -818,12 +822,7 @@ class CampusAccountStore(context: Context) {
             if (courses.isEmpty()) {
                 error("该学期（$year-$term）未查询到课程，请尝试切换其他学期")
             }
-            val semStart = when {
-                year == 2026 && term == 1 -> "2026-08-31"
-                year == 2025 && term == 2 -> "2026-03-02"
-                year == 2025 && term == 1 -> "2025-09-01"
-                else -> ""
-            }
+            val semStart = semesterStartFor(year, term).orEmpty()
             Timetable(
                 name = "华农 $year-$term 课表",
                 semesterStart = semStart,
@@ -869,6 +868,39 @@ class CampusAccountStore(context: Context) {
         fun resolveImportedTotalWeeks(courses: List<Course>): Int {
             val maxCourseWeek = courses.flatMap { it.weeks }.maxOrNull() ?: 0
             return maxOf(Timetable.DEFAULT_TOTAL_WEEKS, maxCourseWeek).coerceAtMost(30)
+        }
+
+        /** 已有校方依据的开学日期（第一周周一）。新增学期核对后可补到这里，其余学期走估算并提示用户核对。 */
+        private val CONFIRMED_SEMESTER_STARTS = mapOf(
+            (2025 to 1) to "2025-09-01",
+            (2025 to 2) to "2026-03-02",
+            (2026 to 1) to "2026-08-31",
+        )
+
+        /** 返回某学年学期的开学日（第一周周一，ISO），学期参数非法时返回 null。 */
+        fun semesterStartFor(year: Int, term: Int): String? {
+            if (year !in 2000..2100 || term !in 1..2) return null
+            CONFIRMED_SEMESTER_STARTS[year to term]?.let { return it }
+            return estimatedSemesterStart(year, term).toString()
+        }
+
+        /** true 表示该学期没有已确认的开学日期，当前值按往年规律估算，应提示用户核对。 */
+        fun isEstimatedSemesterStart(year: Int, term: Int): Boolean =
+            term in 1..2 && year in 2000..2100 && (year to term) !in CONFIRMED_SEMESTER_STARTS
+
+        /**
+         * 按华农往年校历规律估算第一周周一：
+         * 秋季学期取 9 月 1 日当天或之前最近的周一（2025→09-01，2026→08-31）；
+         * 春季学期取 3 月 1 日当天或之后最近的周一（2026 春→03-02）。
+         */
+        private fun estimatedSemesterStart(year: Int, term: Int): LocalDate {
+            val anchor = if (term == 1) LocalDate.of(year, 9, 1) else LocalDate.of(year + 1, 3, 1)
+            val shift = if (term == 1) {
+                (anchor.dayOfWeek.value - DayOfWeek.MONDAY.value + 7) % 7
+            } else {
+                (8 - anchor.dayOfWeek.value) % 7
+            }
+            return if (term == 1) anchor.minusDays(shift.toLong()) else anchor.plusDays(shift.toLong())
         }
 
         /**

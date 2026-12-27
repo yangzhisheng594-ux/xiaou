@@ -18,14 +18,30 @@ class SchoolNoticesTest {
         assertFalse(verifiedNoticeUrl("https://user@hzau.edu.cn/f"))
         assertFalse(verifiedNoticeUrl("http://hzau.edu.cn/f"))
         assertTrue(schoolNotices("403 Forbidden").isEmpty())
+        // 无法识别的页面（403/反爬页/改版）按本次拉取失败处理，不能当成“学校官网没有公告”去清缓存。
+        assertNull(schoolNoticeFeed("403 Forbidden"))
+        assertNull(schoolNoticeFeed("<html><body><h1>请开启 JavaScript</h1></body></html>"))
+        assertEquals(emptyList<Announcement>(), schoolNoticeFeed("<html><body><h3>通知公告</h3><ul></ul></body></html>"))
+        assertEquals(1, schoolNoticeFeed(html)?.size)
     }
 
     @Test fun failedSourceKeepsItsOwnCache() {
         val local = Announcement("xiaou-1", "内置公告")
         val school = Announcement("hzau:1", "学校公告", sourceUrl = SCHOOL + "info/1.htm")
         val cache = listOf(school, local)
-        assertEquals(cache, mergeFeeds(cache, emptyList(), listOf(local)))
-        assertEquals(cache, mergeFeeds(cache, listOf(school), emptyList()))
-        assertEquals(cache, mergeFeeds(cache, emptyList(), emptyList()))
+        // null = 本次拉取失败，保留该来源旧缓存。
+        assertEquals(cache, mergeFeeds(cache, null, listOf(local)))
+        assertEquals(cache, mergeFeeds(cache, listOf(school), null))
+        assertEquals(cache, mergeFeeds(cache, null, null))
+    }
+
+    @Test fun successfulEmptySourceClearsOnlyItsOwnCache() {
+        val local = Announcement("xiaou-1", "内置公告")
+        val school = Announcement("hzau:1", "学校公告", sourceUrl = SCHOOL + "info/1.htm")
+        val cache = listOf(school, local)
+        // 空列表 = 来源明确返回空，只清掉该来源自己的旧缓存。
+        assertEquals(listOf(local), mergeFeeds(cache, emptyList(), null))
+        assertEquals(listOf(school), mergeFeeds(cache, null, emptyList()))
+        assertEquals(emptyList<Announcement>(), mergeFeeds(cache, emptyList(), emptyList()))
     }
 }

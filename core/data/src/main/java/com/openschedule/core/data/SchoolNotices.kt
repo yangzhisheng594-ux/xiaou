@@ -35,6 +35,20 @@ internal fun schoolNotices(html: String): List<Announcement> {
     }.distinctBy { it.id }.sortedByDescending { it.date }.take(30).toList()
 }
 
-internal fun mergeFeeds(cached: List<Announcement>, campus: List<Announcement>, local: List<Announcement>) =
-    (campus.ifEmpty { cached.filter { it.sourceUrl.isNotBlank() } } +
-        local.ifEmpty { cached.filter { it.sourceUrl.isBlank() } }).distinctBy { it.id }.sortedByDescending { it.date }
+/**
+ * 校方公告页解析入口：页面里连公告区标题或公告容器都识别不到时返回 null，按“本次拉取失败”处理，保留旧缓存；
+ * 能识别出公告区但确实没有条目时返回空列表，表示学校官网当前确实没有公告。
+ */
+internal fun schoolNoticeFeed(html: String): List<Announcement>? {
+    val document = Jsoup.parse(html, SCHOOL)
+    val recognizable = sectionTitle.containsMatchIn(html) ||
+        document.select("[class*=notice], [id*=notice], [class*=tzgg], [id*=tzgg]").isNotEmpty()
+    return if (recognizable) schoolNotices(html) else null
+}
+
+/**
+ * 合并缓存与本次拉取结果：null 表示该来源本次拉取失败，沿用它的旧缓存；空列表表示来源明确返回空，清掉该来源的缓存。
+ */
+internal fun mergeFeeds(cached: List<Announcement>, campus: List<Announcement>?, local: List<Announcement>?) =
+    ((campus ?: cached.filter { it.sourceUrl.isNotBlank() }) +
+        (local ?: cached.filter { it.sourceUrl.isBlank() })).distinctBy { it.id }.sortedByDescending { it.date }
