@@ -222,7 +222,7 @@ fun AppShell(
 
     LaunchedEffect(requestedDestination) {
         val target = requestedDestination?.trim().orEmpty()
-        if (target.isNotBlank() && target != "assistant") {
+        if (target.isNotBlank() && target !in setOf("assistant", "todos")) {
             selectedId = target
             pluginSettingsId = null
             wallpaperOpen = false
@@ -353,7 +353,14 @@ fun AppShell(
     val assistant = rememberedViewModel(AssistantState::class.java, "xiaou") {
         AssistantState(context.applicationContext as android.app.Application)
     }
+    var showTasks by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestedDestination, showOnboarding) {
+        if (requestedDestination == "todos" && !showOnboarding) {
+            openDestination("home")
+            assistant.panel = ""
+            showTasks = true
+            onDestinationConsumed()
+        }
         if (requestedDestination == "assistant" && !showOnboarding) {
             assistant.ask()
             onDestinationConsumed()
@@ -387,7 +394,7 @@ fun AppShell(
                 CampusHome(announcements, announcementReadIds, { announcementToShow = it }, { assistant.skills.observe(it); launchTool(it) },
                     { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
-                    } }, refreshing, campusStatus)
+                    } }, refreshing, campusStatus, showTasks) { showTasks = false }
             },
         ),
         PluginDestination(

@@ -116,7 +116,7 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, click: (CampusToo
 internal fun CampusHome(
     announcements: List<Announcement>, readIds: Set<String>,
     show: (Announcement) -> Unit, launch: (String) -> Unit, ask: (String) -> Unit,
-    refresh: () -> Unit, refreshing: Boolean, campusStatus: String,
+    refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, consumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
@@ -124,6 +124,9 @@ internal fun CampusHome(
     var page by rememberSaveable { mutableStateOf("") }
     var keyword by rememberSaveable { mutableStateOf("") }
     var todo by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showTasks) {
+        if (showTasks) { page = "消息"; todo = true; keyword = ""; consumed() }
+    }
     var tasks by remember { mutableStateOf(prefs.getString("tasks", "").orEmpty().lines().filter { it.isNotBlank() }) }
     fun saveTasks(next: List<String>) { tasks = next; prefs.edit().putString("tasks", tasks.joinToString("\n")).apply() }
     val back = { page = ""; keyword = "" }
@@ -150,16 +153,14 @@ internal fun CampusHome(
                     FilterChip(todo, { todo = true }, { Text("待办 · ${tasks.size}") })
                 }
                 if (todo) {
-                    OutlinedTextField(keyword, { keyword = it.take(120) }, Modifier.fillMaxWidth(), singleLine = true,
+                    OutlinedTextField(keyword, { keyword = it.lineSequence().first().take(120) }, Modifier.fillMaxWidth(), singleLine = true,
                         placeholder = { Text("添加待办") }, trailingIcon = {
                             IconButton({ saveTasks((tasks + keyword.trim()).distinct()); keyword = "" }, enabled = keyword.isNotBlank()) {
                                 Icon(Icons.Rounded.Add, "添加")
                             }
                         })
                     if (tasks.isEmpty()) Text("还没有待办")
-                    tasks.forEach { task -> ListItem(headlineContent = { Text(task) }, leadingContent = {
-                        Checkbox(false, { saveTasks(tasks - task) })
-                    }) }
+                    tasks.forEach { task -> key(task) { TaskItem(task) { saveTasks(tasks - task) } } }
                 } else {
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(campusStatus.ifBlank { "网络不可用时保留最近一次公告。" }, style = MaterialTheme.typography.bodySmall)

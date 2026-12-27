@@ -50,6 +50,19 @@ class AssistantFlowTest {
         ui.waitUntil(3000) { manager.displays.none { it.name == "小U校园小窗" } }
     }
 
+    @Test fun reminderCanBeReviewedWithoutGrantingPermission() {
+        val task = "核对评教截止日"
+        ui.onNodeWithContentDescription("通知中心").performClick()
+        ui.onNodeWithText("待办 · ", substring = true).performClick()
+        ui.onNode(hasSetTextAction()).performTextReplacement(task)
+        ui.onNodeWithContentDescription("添加").performClick()
+        ui.onNodeWithContentDescription("设置提醒").performClick()
+        ui.onNodeWithText("确认提醒").assertIsDisplayed()
+        tap("取消")
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithText(task).assertDoesNotExist()
+    }
+
     @Test fun timetableImportIsReachable() {
         tap("课表")
         tap("导入课表")
