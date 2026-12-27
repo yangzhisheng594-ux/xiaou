@@ -302,8 +302,11 @@ class UpdateViewModel(
         const val KEY_IGNORED_UNTIL = "ignored_until"
         const val IGNORE_MILLIS = 48L * 60 * 60 * 1000
         const val RELEASES_PAGE = "https://github.com/yangzhisheng594-ux/xiaou/releases"
+        // 首选当前试用分支；分支被清理时回退到已发布的不可变标签，避免更新检查静默失效。
+        // 不把旧 main 分支放进备用源：它仍指向 1.2.x 旧基座，会被误判为更高版本。
         val MANIFEST_URLS = listOf(
             "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/v0.1.0-alpha02/update.json",
         )
     }
 }
