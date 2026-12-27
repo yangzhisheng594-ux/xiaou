@@ -1,7 +1,9 @@
 package com.openschedule.app
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.AnnotatedString
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -17,13 +19,14 @@ class AssistantFlowTest {
     }
 
     @Test fun explicitMemoryIsEditableAndDeletable() {
-        val id = System.nanoTime()
+        // Numeric timestamps can match the card-number filter.
+        val id = System.nanoTime().toString().map { 'a' + (it - '0') }.joinToString("")
         val note = "喜欢先看结论$id"
         val edited = "喜欢简明说明$id"
         ui.onNode(hasText("小U") and hasClickAction()).performClick()
         edit().performTextReplacement("记住$note")
         ui.onNodeWithContentDescription("发送").performClick()
-        ui.onAllNodesWithText("记住了", substring = true).onLast().assertExists()
+        edit().assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         edit().performTextReplacement("查看记忆")
         ui.onNodeWithContentDescription("发送").performClick()
         ui.onNodeWithText(note).assertExists()
@@ -34,6 +37,18 @@ class AssistantFlowTest {
         ui.onNode(hasContentDescription("删除偏好") and hasAnySibling(hasText(edited))).performClick()
         tap("删除")
         ui.onNodeWithText(edited).assertDoesNotExist()
+    }
+
+    @Test fun sensitivePreferenceIsRejectedBeforeSaving() {
+        val note = "测试偏好" + "0".repeat(16)
+        ui.onNode(hasText("小U") and hasClickAction()).performClick()
+        edit().performTextReplacement("记住$note")
+        ui.onNodeWithContentDescription("发送").performClick()
+        ui.onNodeWithText("检测到疑似敏感信息", substring = true).assertExists()
+        edit().performTextReplacement("查看记忆")
+        ui.onNodeWithContentDescription("发送").performClick()
+        ui.onNodeWithText("新增偏好").assertExists()
+        ui.onNodeWithText(note).assertDoesNotExist()
     }
 
     @Test fun styleChangesOfflineGuideAndCanBeReset() {
