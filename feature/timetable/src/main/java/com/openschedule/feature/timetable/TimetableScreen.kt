@@ -90,6 +90,7 @@ fun TimetableScreen(
     viewModel: TimetableViewModel,
     onOpenSettings: () -> Unit = {},
     onOpenAccountSettings: () -> Unit = {},
+    importInitially: Boolean = false,
 ) {
     val timetable by viewModel.timetable.collectAsStateWithLifecycle()
     val timetables by viewModel.timetables.collectAsStateWithLifecycle()
@@ -112,7 +113,7 @@ fun TimetableScreen(
     val snackbar = remember { SnackbarHostState() }
     val haptics = LocalHapticFeedback.current
     var showSwitcher by remember { mutableStateOf(false) }
-    var showImport by remember { mutableStateOf(false) }
+    var showImport by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(importInitially) }
     var webTarget by remember { mutableStateOf<WebTarget?>(null) }
     var editing by remember { mutableStateOf<Course?>(null) }
     var editorOpen by remember { mutableStateOf(false) }

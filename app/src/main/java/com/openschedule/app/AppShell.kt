@@ -192,7 +192,7 @@ fun AppShell(
     val showOnboarding = !settings.onboardingCompleted || onboardingReplayOpen
 
     LaunchedEffect(Unit) {
-        graph.announcementStore.refresh()
+        graph.announcementStore.refresh(manual = false)
         updateViewModel.autoCheck()
     }
 
@@ -347,6 +347,7 @@ fun AppShell(
 
     // The original widget canvas remains in feature/home. XiaoU uses the campus directory.
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
+    val campusStatus by graph.announcementStore.campusStatus.collectAsStateWithLifecycle()
     val refreshing by graph.announcementStore.refreshing.collectAsStateWithLifecycle()
     val timetable by graph.timetableStore.timetable.collectAsStateWithLifecycle()
     val assistant = rememberedViewModel(AssistantState::class.java, "xiaou") {
@@ -369,6 +370,7 @@ fun AppShell(
         }
     }
 
+    var startImport by rememberSaveable { mutableStateOf(false) }
     val destinations = listOf(
         PluginDestination(
             id = "home",
@@ -379,7 +381,7 @@ fun AppShell(
                 CampusHome(announcements, announcementReadIds, { announcementToShow = it }, launchTool,
                     { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
-                    } }, refreshing)
+                    } }, refreshing, campusStatus)
             },
         ),
         PluginDestination(
@@ -392,7 +394,13 @@ fun AppShell(
         ),
         PluginDestination(
             id = "timetable", label = "课表", iconKey = "calendar", defaultOrder = 1,
-            content = { CampusSchedule(timetable, { openDestination("manage") }, { openDestination("settings") }) },
+            content = {
+                CampusSchedule(timetable,
+                    { startImport = false; openDestination("manage") },
+                    { openDestination("settings") },
+                    { startImport = true; openDestination("manage") },
+                )
+            },
         ),
         PluginDestination(
             id = "manage", label = "课表管理", iconKey = "calendar", defaultOrder = 9,
@@ -409,6 +417,7 @@ fun AppShell(
                 }
                 TimetableScreen(
                     viewModel = viewModel,
+                    importInitially = startImport,
                     onOpenSettings = { pluginSettingsId = "timetable" },
                     onOpenAccountSettings = { openDestination("settings") },
                 )
@@ -778,6 +787,7 @@ fun AppShell(
     announcementToShow?.let { announcement ->
         AnnouncementDialog(
             announcement = announcement,
+            openSource = { browserUrl = it },
             onDismiss = {
                 graph.announcementStore.markRead(announcement.id)
                 announcementToShow = null
@@ -904,6 +914,11 @@ private fun NativePluginScreen(
                 }
             },
         )
+        if (plugin?.id?.startsWith("hzau.") == true) {
+            Text("校外请先连接学校 aTrust。遇到 403 请切换到校园网后再试。" ,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (screens.size > 1) {
             LiquidGlassTabBar(
                 titles = screens.map { it.title },

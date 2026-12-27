@@ -303,7 +303,7 @@ class UpdateViewModel(
         const val IGNORE_MILLIS = 48L * 60 * 60 * 1000
         const val RELEASES_PAGE = "https://github.com/yangzhisheng594-ux/xiaou/releases"
         val MANIFEST_URLS = listOf(
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/update.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
         )
     }
 }

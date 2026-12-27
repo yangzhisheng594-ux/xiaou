@@ -43,7 +43,7 @@ internal fun Timetable.lessons(week: Int?, day: Int? = null): List<Lesson> {
 }
 
 @Composable
-internal fun CampusSchedule(table: Timetable, manage: () -> Unit, login: () -> Unit) {
+internal fun CampusSchedule(table: Timetable, manage: () -> Unit, login: () -> Unit, onImport: () -> Unit) {
     var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) { while (true) { today = LocalDate.now(); kotlinx.coroutines.delay(60_000) } }
     val current = WeekMath.parseDate(table.semesterStart)?.let { WeekMath.weekOf(today, it) }
@@ -80,7 +80,7 @@ internal fun CampusSchedule(table: Timetable, manage: () -> Unit, login: () -> U
                     }, style = MaterialTheme.typography.titleMedium)
                     if (table.courses.isEmpty()) {
                         Text("登录华农账号后从教务导入，也可以手动添加课程。校外请先连接 aTrust。")
-                        Row { Button(manage) { Text("导入课表") }; TextButton(login) { Text("去登录") } }
+                        Row { Button(onImport) { Text("导入课表") }; TextButton(login) { Text("去登录") } }
                     } else if (current == null) TextButton(manage) { Text("管理课表") }
                 } }
             }

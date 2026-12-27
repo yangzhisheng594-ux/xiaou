@@ -97,7 +97,7 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, click: (CampusToo
                     .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
                     .clickable { click(item) }.padding(10.dp)) {
                     Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
-                    if (item.hint == "维护中") Text(item.hint, Modifier.align(Alignment.BottomStart), fontSize = 11.sp)
+                    if (item.hint == "维护中" || item.key in listOf("phone", "card")) Text("维护中", Modifier.align(Alignment.BottomStart), fontSize = 11.sp)
                     Icon(item.icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
                 }
             }
@@ -110,7 +110,7 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, click: (CampusToo
 internal fun CampusHome(
     announcements: List<Announcement>, readIds: Set<String>,
     show: (Announcement) -> Unit, launch: (String) -> Unit, ask: (String) -> Unit,
-    refresh: () -> Unit, refreshing: Boolean,
+    refresh: () -> Unit, refreshing: Boolean, campusStatus: String,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
@@ -156,10 +156,10 @@ internal fun CampusHome(
                     }) }
                 } else {
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("网络不可用时保留最近一次公告。", style = MaterialTheme.typography.bodySmall)
+                    Text(campusStatus.ifBlank { "网络不可用时保留最近一次公告。" }, style = MaterialTheme.typography.bodySmall)
                     announcements.forEach { item -> ListItem(
                         headlineContent = { Text(item.title, fontWeight = if (item.id in readIds) FontWeight.Normal else FontWeight.Bold) },
-                        supportingContent = { Text(item.date) }, modifier = Modifier.clickable { show(item) }) }
+                        supportingContent = { Text((if (item.sourceUrl.isEmpty()) "小U" else "华农官网") + " · " + item.date) }, modifier = Modifier.clickable { show(item) }) }
                 }
             }
             "编辑" -> {

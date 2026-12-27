@@ -20,6 +20,7 @@ data class Announcement(
     val content: String = "",
     val date: String = "",
     val pinned: Boolean = false,
+    val sourceUrl: String = "",
 )
 
 @Serializable
@@ -44,48 +45,59 @@ class AnnouncementStore(context: Context) {
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
-    /** Keeps the last good feed when every source fails; returns false on failure. */
-    suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
-        if (_refreshing.value) return@withContext false
-        _refreshing.value = true
+    private val _campusStatus = MutableStateFlow("")
+    val campusStatus = _campusStatus.asStateFlow()
+
+    suspend fun refresh(manual: Boolean = true): Boolean = withContext(Dispatchers.IO) {
+        if (!_refreshing.compareAndSet(false, true)) return@withContext false
         try {
-            for (feedUrl in FEED_URLS) {
-                if (fetchFeed(feedUrl)) return@withContext true
+            val now = System.currentTimeMillis()
+            val checkSchool = manual || now - prefs.getLong("campusChecked", 0) !in 0L..3_600_000L
+            val campus = if (checkSchool) {
+                prefs.edit().putLong("campusChecked", now).apply()
+                val notices = fetch(SCHOOL, ::schoolNotices)
+                _campusStatus.value = if (notices.isEmpty()) "校方公告未更新，已保留缓存。请连接校园网或 aTrust 后重试。"
+                    else "学校官网 · 已更新 ${notices.size} 条"
+                prefs.edit().putString("campusStatus", _campusStatus.value).apply()
+                notices
+            } else {
+                _campusStatus.value = prefs.getString("campusStatus", "").orEmpty()
+                emptyList()
             }
-            false
-        } finally {
-            _refreshing.value = false
-        }
+            val local = fetch(FEED_URLS.first(), ::parseFeed).filter { it.id.startsWith("xiaou-") && it.sourceUrl.isEmpty() }
+            if (campus.isEmpty() && local.isEmpty()) return@withContext false
+            val next = mergeFeeds(_announcements.value, campus, local)
+            _announcements.value = next
+            runCatching { cacheFile.writeText(json.encodeToString(AnnouncementFeed.serializer(), AnnouncementFeed(next))) }
+                .onFailure { AppLog.w("Announcement", "公告缓存写入失败") }
+            true
+        } finally { _refreshing.value = false }
     }
 
-    private fun fetchFeed(baseUrl: String): Boolean {
+    private fun fetch(address: String, parse: (String) -> List<Announcement>): List<Announcement> {
         return try {
-            val url = URL("$baseUrl?t=${System.currentTimeMillis()}")
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
-                useCaches = false
-                requestMethod = "GET"
-                setRequestProperty("Cache-Control", "no-cache")
-            }
+            val connection = URL(address).openConnection() as HttpURLConnection
             try {
-                if (connection.responseCode !in 200..299) return false
-                val raw = connection.inputStream.bufferedReader().use { it.readText() }
-                val list = parseFeed(raw)
-                if (list.isEmpty()) return false
-                cacheFile.writeText(raw)
-                _announcements.value = list
-                AppLog.i("Announcement", "公告已更新 ${list.size} 条")
-                true
-            } finally {
-                connection.disconnect()
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            AppLog.w("Announcement", "公告源失败 $baseUrl: ${error.message}")
-            false
-        }
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 5000
+                connection.readTimeout = 6000
+                if (connection.responseCode != 200) return emptyList()
+                val limit = 2_000_000
+                val body = connection.inputStream.bufferedReader().use { input ->
+                    val buffer = CharArray(8192)
+                    buildString {
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (length + count > limit) return emptyList()
+                            append(buffer, 0, count)
+                        }
+                    }
+                }
+                parse(body)
+            } finally { connection.disconnect() }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { emptyList() }
     }
 
     fun markRead(id: String) {
@@ -129,7 +141,7 @@ class AnnouncementStore(context: Context) {
         const val KEY_READ_IDS = "read_ids"
         const val CACHE_FILE = "announcements.json"
         val FEED_URLS = listOf(
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/announcements.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/announcements.json",
         )
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
     }

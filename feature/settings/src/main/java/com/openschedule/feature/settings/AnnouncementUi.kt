@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AnnouncementDialog(
     announcement: Announcement,
+    openSource: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -82,6 +83,11 @@ fun AnnouncementDialog(
                     text = announcement.content.ifBlank { "暂无内容" },
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+        },
+        dismissButton = {
+            if (openSource != null && com.openschedule.core.data.verifiedNoticeUrl(announcement.sourceUrl)) {
+                TextButton({ onDismiss(); openSource(announcement.sourceUrl) }) { Text("学校原文") }
             }
         },
         confirmButton = {
