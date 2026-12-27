@@ -1,0 +1,10 @@
+{
+    "version": "1.2.8",
+    "title": "开源大学 1.2.8",
+    "notes": "1.2.8 更新要点：\n- 新增「一键热水」「校园速览条」「考试倒计时」三款安卓原生桌面小组件，支持深浅色与 Android 12+ 动态取色\n- 热水界面新增开启状态动态雾气与蒸汽特效\n- 图书馆插件升级至 2.3.0（新增座位预约与研讨间查询），请假与指南插件升级至 2.3.0（新增宿舍报修进度查询）\n- 优化设置页底部导航拖动排序长按时间，减少误触\n- 修复了已知 bug",
+    "pageUrl": "https://gitee.com/PanSomeone/OpeningSchool/releases",
+    "apkUrl": "https://gitee.com/PanSomeone/OpeningSchool/raw/main/releases/OpeningSchool-1.2.8.apk",
+    "fallbackApkUrl": "https://github.com/PanSomeone/OpeningSchool/releases/download/v1.2.8/OpeningSchool-1.2.8.apk",
+    "sha256": "8fb3883ae10af5c9d8ae66e16dd11fb187d3215f3590c9f67f5f4f4a60a930b3",
+    "sizeBytes": 4433553
+}

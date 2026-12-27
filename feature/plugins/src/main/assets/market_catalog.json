@@ -1,0 +1,122 @@
+{
+    "version":  2,
+    "plugins":  [
+                    {
+                        "id":  "hzau.calendar",
+                        "name":  "校历（华农 2026—2027-1）",
+                        "description":  "华中农业大学 2026—2027 学年第一学期月历网格视图：教学周标尺、考试与放假高亮、单日详情及一键与课表合并生成新日程表。",
+                        "category":  "校园信息",
+                        "version":  "1.3.0",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.calendar-1.3.0.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.calendar-1.3.0.osplugin",
+                        "sha256":  "dcbe17d85227282ef5e7f32d9784f302ee1170bd739496c4b8e2e71d4bcc52ff",
+                        "sizeBytes":  37551,
+                        "iconKey":  "date",
+                        "type":  "module"
+                    },
+                    {
+                        "id":  "hzau.health",
+                        "name":  "健康云与校园跑",
+                        "description":  "融合狮山有你南湖跑圈数与门户健康云环湖跑、体测成绩、体育课成绩与体测预约，附主页液态玻璃进度组件。",
+                        "category":  "校园运动",
+                        "version":  "2.3.1",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.health-2.3.1.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.health-2.3.1.osplugin",
+                        "sha256":  "55e401f2e981323530b5ee3841c44158e8230fedae27e4ad28798e9a499a9519",
+                        "sizeBytes":  93451,
+                        "iconKey":  "heart",
+                        "type":  "module"
+                    },
+                    {
+                        "id":  "hzau.utilities",
+                        "name":  "水电网与缴费中心",
+                        "description":  "集合博园/荟园寝室电量绑定查询、校园网费与流量概况、财务办公概况及学费/网费/电费官方支付渠道入口（仅跳转不代扣）。",
+                        "category":  "校园生活",
+                        "version":  "2.2.0",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.utilities-2.2.0.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.utilities-2.2.0.osplugin",
+                        "sha256":  "a336209333a4475d0529fa3500da640c5b0636ec1f20696337ffd401451c3a8b",
+                        "sizeBytes":  94162,
+                        "iconKey":  "bolt",
+                        "type":  "module"
+                    },
+                    {
+                        "id":  "hzau.mobility",
+                        "name":  "校巴与充电桩",
+                        "description":  "免登录直连华农电动车充电桩实时空闲插孔（支持园区筛选与置顶关注）与纯净实时校巴路线图。",
+                        "category":  "出行服务",
+                        "version":  "2.4.0",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.mobility-2.4.0.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.mobility-2.4.0.osplugin",
+                        "sha256":  "53086603a00af66df6446cc4821fcb1ea1a8d801acc2004d1c3b3b6d388b26d7",
+                        "sizeBytes":  123378,
+                        "iconKey":  "explore",
+                        "type":  "module"
+                    },
+                    {
+                        "id":  "hzau.freeroom",
+                        "name":  "空教室与自习导航",
+                        "description":  "免登录查询华农一教至四教各楼层 5 大节次实时空教室状态矩阵，支持今明后日切换与节次过滤。",
+                        "category":  "学习工具",
+                        "version":  "2.2.1",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.freeroom-2.2.1.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.freeroom-2.2.1.osplugin",
+                        "sha256":  "bd04c5a32b7e689f9d5b3236b3dd5ab5cb938378ddeda10d8af7f81aad4bebd5",
+                        "sizeBytes":  91062,
+                        "iconKey":  "grid",
+                        "type":  "module"
+                    },
+                    {
+                        "id":  "hzau.library",
+                        "name":  "图书馆与预约",
+                        "description":  "免登录检索华农图书馆 OPAC 馆藏与在馆状态，并支持统一认证直连座位预约（libseat）与研讨间信息空间（libroom）查询。",
+                        "category":  "学习工具",
+                        "version":  "2.3.1",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.library-2.3.1.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.library-2.3.1.osplugin",
+                        "sha256":  "2f9394f2cb48770f044440f63fa950d6f30f97569aaeb58585a8b9de7b59e78d",
+                        "sizeBytes":  110480,
+                        "iconKey":  "book",
+                        "type":  "module"
+                    },
+                    {
+                        "id":  "hzau.exams",
+                        "name":  "考试与蹭课助手",
+                        "description":  "聚合期末考试时间/考场地点/座位号查询、狮山有你成绩与加权 GPA 速查以及免登录全校蹭课检索。",
+                        "category":  "教务学业",
+                        "version":  "2.3.0",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.exams-2.3.0.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.exams-2.3.0.osplugin",
+                        "sha256":  "eaa90b7b069a5edbea62e819a15d99abf6a8095d910a0f718d8e15fc54f27480",
+                        "sizeBytes":  71876,
+                        "iconKey":  "school",
+                        "type":  "module"
+                    },
+                    {
+                        "id":  "hzau.venues",
+                        "name":  "智慧场馆预约",
+                        "description":  "东体育馆羽毛球、乒乓球、网球与游泳实时场次余量、学生价查询与一键预约。",
+                        "category":  "校园运动",
+                        "version":  "2.3.3",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.venues-2.3.3.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.venues-2.3.3.osplugin",
+                        "sha256":  "3c606c0c021132c6171418192cbc05de8ff2c04e36556c6b49bf268de74d0f97",
+                        "sizeBytes":  117015,
+                        "iconKey":  "star",
+                        "type":  "module"
+                    },
+                    {
+                        "id":  "hzau.affairs",
+                        "name":  "请假、报修与指南",
+                        "description":  "集合新学工请假服务与审批记录、宿舍报修进度查询与报修入口、公寓/西苑速购等数智后勤服务，以及狮山生活指南与百团广场。",
+                        "category":  "校园服务",
+                        "version":  "2.3.0",
+                        "url":  "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/hzau.affairs-2.3.0.osplugin",
+                        "fallbackUrl":  "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/hzau.affairs-2.3.0.osplugin",
+                        "sha256":  "70befb87bda8d9af3fc753b0086bafc74486b55bb1e3e9974ac63d78303decc6",
+                        "sizeBytes":  107296,
+                        "iconKey":  "list",
+                        "type":  "module"
+                    }
+                ]
+}

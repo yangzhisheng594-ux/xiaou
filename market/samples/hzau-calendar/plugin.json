@@ -1,0 +1,12 @@
+{
+  "id": "hzau.calendar",
+  "name": "校历（华农 2026—2027-1）",
+  "description": "华中农业大学 2026—2027 学年第一学期月历网格视图：教学周标尺、考试与放假高亮、单日详情及一键与课表合并生成新日程表。",
+  "version": "1.3.0",
+  "apiVersion": 2,
+  "type": "native",
+  "entry": "classes.dex",
+  "entryClass": "com.openschedule.plugin.hzau.calendar.CalendarPlugin",
+  "iconKey": "date",
+  "author": "OpeningSchool"
+}
