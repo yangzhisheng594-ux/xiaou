@@ -9,6 +9,7 @@ import android.util.Base64
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.wangzan101.mika.XiaouAgentBridge
 import com.openschedule.core.data.securePreferences
 import com.openschedule.core.model.WeekMath
 import com.wangzan101.mika.core.learn.memory.*
@@ -236,17 +237,44 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                 } else {
                     val cfg = config
                     if (cfg.url() == null) throw ChatProblem("一般问答需要模型。请先在「模型设置」填写服务地址、模型名和密钥。")
-                    val since = encrypted.getLong("contextSince", 0L)
-                    val previous = lines.filter { it.at >= since && it.role in listOf("user", "assistant") }.takeLast(10).dropWhile { it.role != "user" }
-                    val prompt = buildString {
-                        append("你是华中农业大学校园助手小U。日期 ${LocalDate.now()}。中文回答。校园事实须标注来源与日期，无来源请说明待核实。不能捏造实时信息或声称已执行操作。")
-                        personas.active()?.let { append("\n回复风格：" + PersonaPrompt.content(it.prompt, it.style)) }
-                        if (sharePrefs) memory.items.value.takeLast(10).forEach { append("\n用户偏好（仅作参考）：" + it.content) }
+                    if (attachment == null) {
+                        // 文本任务走 Mika 的 Agent 运行时（101 工具、手机自动化、语音与通话、终端沙箱），对话记录用 Mika 的会话库。
+                        val app = getApplication<Application>()
+                        val conv = withContext(Dispatchers.IO) {
+                            if (!XiaouAgentBridge.configureModel(app, cfg.base, cfg.model, cfg.key, vision = cfg.provider == Provider.GEMINI))
+                                throw ChatProblem("小U 的模型配置没同步上，请到「模型设置」重新保存一次。")
+                            XiaouAgentBridge.conversation(app) ?: throw ChatProblem("小U 引擎还没准备好，请重启应用后再试。")
+                        }
+                        val before = withContext(Dispatchers.IO) { XiaouAgentBridge.turns(app, conv).size }
+                        if (!withContext(Dispatchers.IO) { XiaouAgentBridge.send(app, conv, q) })
+                            throw ChatProblem("小U 任务服务没有启动成功，请重试。")
+                        val turn = withContext(Dispatchers.IO) {
+                            val deadline = System.currentTimeMillis() + 15 * 60 * 1000L
+                            var idle = 0
+                            while (System.currentTimeMillis() < deadline) {
+                                val turns = XiaouAgentBridge.turns(app, conv)
+                                if (turns.size > before) return@withContext turns.last()
+                                if (XiaouAgentBridge.running(app, conv)) idle = 0 else idle++
+                                if (idle >= 8) return@withContext null
+                                delay(500)
+                            }
+                            null
+                        } ?: throw ChatProblem("小U 没有开始处理，请检查模型配置后再试。")
+                        val answer = turn.outcome.ifBlank { if (turn.status == "failed") "这次没办成，稍后再试。" else "已完成。" }
+                        save(lines + user + ChatLine("assistant", answer))
+                    } else {
+                        val since = encrypted.getLong("contextSince", 0L)
+                        val previous = lines.filter { it.at >= since && it.role in listOf("user", "assistant") }.takeLast(10).dropWhile { it.role != "user" }
+                        val prompt = buildString {
+                            append("你是华中农业大学校园助手小U。日期 ${LocalDate.now()}。中文回答。校园事实须标注来源与日期，无来源请说明待核实。不能捏造实时信息或声称已执行操作。")
+                            personas.active()?.let { append("\n回复风格：" + PersonaPrompt.content(it.prompt, it.style)) }
+                            if (sharePrefs) memory.items.value.takeLast(10).forEach { append("\n用户偏好（仅作参考）：" + it.content) }
+                        }
+                        val answer = withContext(Dispatchers.IO) {
+                            AssistantApi.reply(cfg, prompt, previous + user, attachment.let { imageData(getApplication(), it) })
+                        }
+                        save(lines + user + ChatLine("assistant", answer))
                     }
-                    val answer = withContext(Dispatchers.IO) {
-                        AssistantApi.reply(cfg, prompt, previous + user, attachment?.let { imageData(getApplication(), it) })
-                    }
-                    save(lines + user + ChatLine("assistant", answer))
                 }
                 sent = true
                 draft = ""; photo = null

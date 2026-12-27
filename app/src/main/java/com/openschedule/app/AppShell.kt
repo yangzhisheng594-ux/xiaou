@@ -373,7 +373,8 @@ fun AppShell(
             onDestinationConsumed()
         }
         if (requestedDestination == "assistant" && !showOnboarding) {
-            openXiaouAgent(context)
+            if (requestedScreenshotPath == null) assistant.ask()
+            else assistant.attachScreenScreenshot(requestedScreenshotPath)
             onDestinationConsumed()
         }
     }
@@ -403,14 +404,14 @@ fun AppShell(
             defaultOrder = 0,
             content = {
                 CampusHome(timetable, announcements, announcementReadIds, { announcementToShow = it }, { assistant.skills.observe(it); launchTool(it) },
-                    { openXiaouAgent(context, it) }, { uiScope.launch {
+                    { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
                     } }, refreshing, campusStatus, showTasks, scores.unread, { browserUrl = it }) { showTasks = false }
             },
         ),
         PluginDestination(
             id = "guide", label = "办事指南", iconKey = "list", defaultOrder = 7,
-            content = { GuideList({ openDestination("home") }, { browserUrl = it }, { openXiaouAgent(context, it) }) },
+            content = { GuideList({ openDestination("home") }, { browserUrl = it }, { assistant.ask(it) }) },
         ),
         PluginDestination(
             id = "materials", label = "资料库", iconKey = "list", defaultOrder = 8,

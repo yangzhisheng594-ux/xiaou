@@ -96,7 +96,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     .background(Brush.linearGradient(listOf(Color(0xFF6FA0FF), Color(0xFF2F6BFF))))
                     .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
-                        onLongClick = { if (!s.busy) speak() }, onClick = { openXiaouAgent(context) })
+                        onLongClick = { if (!s.busy) speak() }, onClick = { s.ask() })
                     .pointerInput(area, d) {
                         detectDragGestures(onDragEnd = s::saveBall, onDragCancel = s::saveBall) { change, delta ->
                             change.consume()
