@@ -31,7 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.wangzan101.mika.core.learn.memory.MemoryItem
 
 internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设置", "memory" to "记忆管理", "persona" to "回复风格", "ball" to "悬浮球",
-    "skills" to "教小U", "access" to "无障碍辅助",
+    "skills" to "教小U", "access" to "无障碍辅助", "automation" to "权限与自动化",
     "workspace" to "校园小窗", "device" to "无线调试", "role" to "系统数字助理")
 
 @Composable
@@ -54,6 +54,7 @@ internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
                         "workspace" -> "虚拟屏 · 实验"
                         "device" -> "Shizuku 连接检查"
                         "access" -> "仅限学堂"
+                        "automation" -> "手机自动化 · 沙箱"
                         "role" -> "唤起方式"
                         "ball" -> if (s.visible) "显示" else "已隐藏"
                         "portal" -> "内置浏览器"
