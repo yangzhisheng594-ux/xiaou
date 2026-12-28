@@ -101,16 +101,16 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
         prefs.getInt(key, 0).takeIf { it > 0 }?.let { "$prefix $it" } ?: empty
     }
     val items = listOf(
-        GameItem("hop", "跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, Color(0xFF5E50C8), Color(0xFFECE9FB), record("hop_best", "最高", "还没玩过") + if (prefs.getInt("hop_best", 0) > 0) " 分" else ""),
-        GameItem("slide", "数字华容道", "3×3 / 4×4 滑块拼图", Icons.Rounded.Dashboard, Color(0xFF2F6F7C), Color(0xFFE2F0F2), prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过"),
-        GameItem("sokoban", "推箱子", "经典仓库益智关卡", Icons.Rounded.Widgets, Color(0xFF7A5A30), Color(0xFFF4EBDD), prefs.getInt("sokoban_cleared", 0).takeIf { it > 0 }?.let { "已通关 $it 关" } ?: "还没玩过"),
-        GameItem("minesweeper", "扫雷", "8×8 / 10×10 · 首次必安全", Icons.Rounded.BugReport, Color(0xFF4457B8), Color(0xFFE7E9F9), prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过"),
-        GameItem("tic", "井字棋", "人机 / 双人三连", Icons.Rounded.Apps, Color(0xFF2E7468), Color(0xFFE1F0EC), prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过"),
-        GameItem("gomoku", "五子棋", "15 路 · 人机 / 双人", Icons.Rounded.BlurOn, Color(0xFF6F5D3A), Color(0xFFF2ECDF), prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过"),
-        GameItem("xiangqi", "中国象棋", "人机 / 双人同屏", Icons.Rounded.SportsEsports, Color(0xFFA8482E), Color(0xFFF9E7DF), prefs.getInt("xiangqi_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "红先黑后"),
-        GameItem("go", "围棋", "9 路 · 人机 / 双人同屏", Icons.Rounded.Circle, Color(0xFF394554), Color(0xFFE8ECF1), prefs.getInt("go_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "中国规则"),
-        GameItem("memory", "记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, Color(0xFF2A8764), Color(0xFFE1F2EA), prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过"),
-        GameItem("reaction", "反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, Color(0xFFA86612), Color(0xFFFBF0DD), prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过"),
+        GameItem("hop", "跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, Color(0xFF9C6B0A), Color(0xFFFFF0C7), record("hop_best", "最高", "还没玩过") + if (prefs.getInt("hop_best", 0) > 0) " 分" else ""),
+        GameItem("slide", "数字华容道", "3×3 / 4×4 滑块拼图", Icons.Rounded.Dashboard, Color(0xFFA37418), Color(0xFFFFEFD2), prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过"),
+        GameItem("sokoban", "推箱子", "经典仓库益智关卡", Icons.Rounded.Widgets, Color(0xFF8A5A24), Color(0xFFF5E9D7), prefs.getInt("sokoban_cleared", 0).takeIf { it > 0 }?.let { "已通关 $it 关" } ?: "还没玩过"),
+        GameItem("minesweeper", "扫雷", "8×8 / 10×10 · 首次必安全", Icons.Rounded.BugReport, Color(0xFF9A671B), Color(0xFFFBEDD2), prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过"),
+        GameItem("tic", "井字棋", "人机 / 双人三连", Icons.Rounded.Apps, Color(0xFF7D6524), Color(0xFFF5EDD6), prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过"),
+        GameItem("gomoku", "五子棋", "15 路 · 人机 / 双人", Icons.Rounded.BlurOn, Color(0xFF6D5A3A), Color(0xFFF1E7D2), prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过"),
+        GameItem("xiangqi", "中国象棋", "人机 / 双人同屏", Icons.Rounded.SportsEsports, Color(0xFFA14A2A), Color(0xFFF9E5D8), prefs.getInt("xiangqi_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "红先黑后"),
+        GameItem("go", "围棋", "9 路 · 人机 / 双人同屏", Icons.Rounded.Circle, Color(0xFF4A4640), Color(0xFFEDE8DE), prefs.getInt("go_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "中国规则"),
+        GameItem("memory", "记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, Color(0xFF91691E), Color(0xFFF8EBCF), prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过"),
+        GameItem("reaction", "反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, Color(0xFFB06A10), Color(0xFFFFEED4), prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过"),
     )
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -129,10 +129,12 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
                 .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(26.dp))
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "打开合成华农 2048") { open("2048") },
         ) {
-            Box(
-                Modifier.align(Alignment.TopEnd).size(160.dp).offset(x = 40.dp, y = (-54).dp)
-                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Transparent))),
-            )
+            Box(Modifier.matchParentSize()) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(160.dp).offset(x = 40.dp, y = (-54).dp)
+                        .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Transparent))),
+                )
+            }
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -303,19 +305,19 @@ private fun canMove2048(board: IntArray): Boolean {
 }
 
 private fun tileColor(v: Int): Color = when (v) {
-    0 -> Color(0xFFE8EFE4)
-    2 -> Color(0xFFE9DEC6)
-    4 -> Color(0xFFD6DFB8)
-    8 -> Color(0xFFBAD5A0)
-    16 -> Color(0xFF99C780)
-    32 -> Color(0xFF74B35E)
-    64 -> Color(0xFF4E9849)
-    128 -> Color(0xFF2A8263)
-    256 -> Color(0xFF166D64)
-    512 -> Color(0xFFC99A2B)
-    1024 -> Color(0xFFB8711C)
-    2048 -> Color(0xFF0F4D3A)
-    else -> Color(0xFF0A3B2C)
+    0 -> Color(0xFFF5E9CC)
+    2 -> Color(0xFFE8D4A8)
+    4 -> Color(0xFFDFC28D)
+    8 -> Color(0xFFD5AE70)
+    16 -> Color(0xFFC99853)
+    32 -> Color(0xFFBD8337)
+    64 -> Color(0xFFAE6F22)
+    128 -> Color(0xFF9E5C17)
+    256 -> Color(0xFF8C4C11)
+    512 -> Color(0xFF7A3E0D)
+    1024 -> Color(0xFF67310A)
+    2048 -> Color(0xFF552708)
+    else -> Color(0xFF3E1B05)
 }
 
 private fun hzauTileLabel(v: Int): String = when (v) {
@@ -442,7 +444,7 @@ private fun Game2048(onBack: () -> Unit) {
             }
             StatChip("最高", best.toString(), Modifier.weight(1f))
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFFD5E3D0))
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFFDCC188))
             .pointerInput(over) {
                 var dx = 0f; var dy = 0f
                 detectDragGestures(
@@ -514,13 +516,15 @@ private fun Game2048(onBack: () -> Unit) {
                 overAnim.animateTo(if (over) 1f else 0f, tween(220))
             }
             if (over || overAnim.value > 0f) {
+                val overlayColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                val overlayInk = MaterialTheme.colorScheme.onSurface
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     alpha = overAnim.value
                     scaleX = 0.92f + 0.08f * overAnim.value
                     scaleY = 0.92f + 0.08f * overAnim.value
-                }.background(Color(0xCCFFFFFF)), contentAlignment = Alignment.Center) {
+                }.background(overlayColor), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("没有可合并的风物了", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("没有可合并的风物了", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = overlayInk)
                         Spacer(Modifier.height(8.dp))
                         Button({ resetGame() }) { Text("再来一局") }
                     }
@@ -611,8 +615,8 @@ private fun MemoryGame(onBack: () -> Unit) {
             StatChip("最少", if (best > 0) "${best}步" else "-", Modifier.weight(1f))
         }
         if (won) {
-            Surface(shape = RoundedCornerShape(16.dp), color = if (dark) Color(0xFF2E4424) else Color(0xFFDCEBCF)) {
-                Text("全部配对完成！用了 $moves 步、$seconds 秒。", Modifier.fillMaxWidth().padding(12.dp), color = if (dark) Color(0xFFDCEBCF) else Color(0xFF31471F), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Surface(shape = RoundedCornerShape(16.dp), color = if (dark) Color(0xFF3D3418) else Color(0xFFFFEFC2)) {
+                Text("全部配对完成！用了 $moves 步、$seconds 秒。", Modifier.fillMaxWidth().padding(12.dp), color = if (dark) Color(0xFFFFE9A6) else XiaouInk, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -636,7 +640,7 @@ private fun MemoryGame(onBack: () -> Unit) {
                             modifier = Modifier.weight(1f).aspectRatio(0.86f),
                             shape = RoundedCornerShape(16.dp),
                             color = when {
-                                card.matched -> if (dark) Color(0xFF2E4424) else Color(0xFFDCEBCF)
+                                card.matched -> if (dark) Color(0xFF4A3E1F) else Color(0xFFE8CF96)
                                 shown -> if (dark) Color(0xFF3A3220) else Color(0xFFFFF3CC)
                                 else -> if (dark) Color(0xFF4C3F16) else XiaouYellow
                             },

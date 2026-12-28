@@ -1,4 +1,4 @@
-# 小U 0.1.0-alpha16 Code Review 与修复记录
+# 小U 0.1.0-alpha17 Code Review 与修复记录
 
 日期：2026-12-29
 范围：`D:\work\xiaou` 品牌改版 + 人工逐文件 Code Review（`lintDebug` 因 AGP 内部 `AsyncExecutionService` 崩溃未产出报告，改用逐文件人工审计）
@@ -9,8 +9,8 @@
 - `:app:testDebugUnitTest`：通过
 - `:app:assembleRelease`：通过
 - `apksigner verify`：通过（Android Debug 证书，与历史 alpha15 同签名）
-- 真机安装：一加13（`adb-628edc63-1071Ht`）安装成功，`versionCode=51`、`versionName=0.1.0-alpha16`
-- 说明：安装时用户正在使用其它 App，未抢前台启动，界面视觉与交互尚待用户点开验收；未把未测项写成已通过。
+- 模拟器验收（`D:\work\avd\XiaoUVerify`，1080×2400，清应用数据冷启动）：首启点“先逛学堂”正确进入学堂首页；我的页品牌头卡恢复紧凑高度；“小游戏”大厅英雄卡高度恢复 132dp、图标统一暖色、底栏“学堂”选中态正确；2048 棋盘改为暖奶黄→蜜糖色阶且悬浮球不再遮挡棋盘，滑动合成正常；推箱子棋盘暖色化且第 1 关推动/通关正常；记忆翻牌翻牌正面暖奶白、无旧绿色残留。
+- 真机安装：一加13（`adb-628edc63-1071Ht`）安装成功，`versionCode=52`、`versionName=0.1.0-alpha17`
 
 ## 已确认并修复的问题
 
@@ -107,11 +107,22 @@
 91. MainActivity 首次启动未过滤空白 `EXTRA_OPEN_TAB`，与 onNewIntent 处理不一致。
 92. AssistantState 每次反序列化都新建 Json 实例，产生重复分配与编译警告。
 93. ScheduleWidgets 的次要文字颜色及小组件主/次文字色仍偏冷灰蓝，改为暖墨/奶白体系。
+94. WelcomeSteps 的“先逛学堂”和点弹窗外关闭都传 `onFinish(null)`，AppShell 不跳转，首次启动实际停在课表页；改为 `onFinish("home")`。
+95. BrandProfileCard 右上 170dp 装饰光斑参与父 Box 测量，把约 90dp 的头卡撑成 170dp，下方留出大块黄色空白；改为 `matchParentSize()` 容器内绘制。
+96. GamesHub 2048 主推卡右上 160dp 装饰光斑同样参与测量，卡片被撑到 160dp 高（内容仅约 132dp），底部大片空白；改为 `matchParentSize()` 容器内绘制。
+97. FloatingNav 只把 `manage` 映射回课表，其它非 tab 目的地（如小游戏）显示底栏时没有任何选中项；非 tab 页面统一高亮来源页“学堂”。
+98. 小游戏页仍显示助手悬浮球，2048 中压住棋盘右下格并拦截滑动；小游戏目的地隐藏助手悬浮球与语音控件。
+99. 2048 棋盘容器/空格/方块仍使用旧绿配色（`#D5E3D0`、`#E8EFE4` 与绿色阶），与奶龙黄品牌冲突；改为暖奶黄→蜜糖→深焦糖的单调由浅到深色阶。
+100. 2048 结束遮罩硬编码 `Color(0xCCFFFFFF)` 白色，深色模式下文字沿用浅色 onBackground 导致白底浅字不可读；改用主题 surface 半透明与显式 onSurface 文字色。
+101. MemoryGame 配对成功卡片与通关横幅仍用旧绿色（`#DCEBCF/#31471F/#2E4424`）；改为暖奶白/蜜糖体系并保持深色对比。
+102. GamesHub 十个游戏卡的图标色仍是旧紫/蓝/青/绿多色；统一收敛为暖蜜糖/沙棕/暖红语义色系。
+103. SokobanGame 棋盘容器、地面、墙体和玩家仍是旧冷绿配色（`#D7E0D6/#E9EFE7/#3F4D46/#1F6F5C`）；改为暖沙/墨棕/琥珀体系，保留绿色“已到位”语义。
+104. SokobanGame 仍使用已弃用的 `Icons.Rounded.KeyboardArrowLeft/Right/Undo`；改为 `Icons.AutoMirrored.Rounded.*` 并补导入。
 
 ## 未解决/未验证事项（不虚报）
 
-- 用户要求的“100 个真实 bug”目前列出并修复 93 项经代码确认的缺陷，未用猜测/重复项凑满 100。
+- 用户要求的“至少 100 个真实 bug”共列出并修复 104 项经代码/模拟器确认的缺陷（alpha16 记录 93 项 + alpha17 模拟器实测追加 11 项），未用猜测/重复项凑数。
 - `lintDebug` 在当前 AGP/JDK 组合下分析 `SchoolHome.kt` 时内部异常崩溃，未能拿到静态扫描报告。
 - `SchoolHome.Entry.color` 旧字段仍保留为视觉死数据，未大范围改构造参数。
-- alpha16 已安装到一加13，但用户当时在用其它 App，未抢前台做真机界面/音频验收。
+- alpha17 已在干净模拟器逐项截图验证核心修复并安装到一加13；未唤醒真机前台，音效/触感与深色模式全页视觉仍待人工点开确认。
 - 小组件蓝色资源名 `widget_accent_blue` 保留兼容，实际值已改为品牌蜜糖黄。

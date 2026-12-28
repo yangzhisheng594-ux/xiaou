@@ -898,7 +898,11 @@ fun AppShell(
             FloatingNav(
                 slots = navSlots,
                 destinations = destinations,
-                activeId = if (active.id == "manage") "timetable" else active.id,
+                activeId = when {
+                    active.id == "manage" -> "timetable"
+                    navSlots.none { it.id == active.id } -> "home"
+                    else -> active.id
+                },
                 opacity = settings.navOpacity,
                 badgedIds = if (showUpdateDot) setOf("settings") else emptySet(),
                 onSelect = { id ->
@@ -914,7 +918,7 @@ fun AppShell(
             )
 
 
-            if (!showOnboarding) {
+            if (!showOnboarding && active.id != "games") {
                 AssistantOverlay(assistant, graph, launchTool)
                 SkillControls(assistant, { key -> openDestination("home"); launchTool(key) }, Modifier.align(Alignment.TopCenter))
             }
@@ -1374,13 +1378,15 @@ private fun BrandProfileCard() {
             .background(Brush.linearGradient(listOf(Color(0xFFFFE75C), XiaouYellow, Color(0xFFFFCB00))))
             .border(1.dp, Color.White.copy(alpha = 0.55f), shape),
     ) {
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .size(170.dp)
-                .offset(x = 46.dp, y = (-62).dp)
-                .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.38f), Color.Transparent))),
-        )
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(170.dp)
+                    .offset(x = 46.dp, y = (-62).dp)
+                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.38f), Color.Transparent))),
+            )
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

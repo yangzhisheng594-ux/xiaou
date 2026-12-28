@@ -57,7 +57,7 @@ internal fun WelcomeSteps(onFinish: (String?) -> Unit) {
         "普通问答无需授权。使用读屏功能时再开启权限。请勿将验证码、密码或支付信息交给助手。",
     )[step]
     AlertDialog(
-        onDismissRequest = { onFinish(null) },
+        onDismissRequest = { onFinish("home") },
         icon = {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                 Icon(listOf(Icons.Rounded.School, Icons.Rounded.ChatBubble, Icons.Rounded.Security)[step], null,
@@ -69,7 +69,7 @@ internal fun WelcomeSteps(onFinish: (String?) -> Unit) {
             Text(detail, style = MaterialTheme.typography.bodyLarge)
             LinearProgressIndicator(progress = { (step + 1) / 3f }, modifier = Modifier.fillMaxWidth())
         } },
-        dismissButton = { TextButton(onClick = { onFinish(null) }) { Text("先逛学堂") } },
+        dismissButton = { TextButton(onClick = { onFinish("home") }) { Text("先逛学堂") } },
         confirmButton = { Button(onClick = { if (step == 2) onFinish("settings") else step++ }) {
             Text(if (step == 2) "去我的" else "下一步")
         } },

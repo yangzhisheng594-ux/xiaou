@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -203,7 +206,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
                 .fillMaxWidth()
                 .aspectRatio(cols.toFloat() / rows)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFFD7E0D6))
+                .background(Color(0xFFDCC188))
                 .pointerInput(levelIndex, won, boxes, player) {
                     var sx = 0f
                     var sy = 0f
@@ -222,7 +225,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
             val ox = (size.width - cell * cols) / 2f
             val oy = (size.height - cell * rows) / 2f
             drawRoundRect(
-                color = Color(0xFFE9EFE7),
+                color = Color(0xFFF5E9CC),
                 topLeft = Offset(ox + 3f, oy + 3f),
                 size = Size(cell * cols - 6f, cell * rows - 6f),
                 cornerRadius = CornerRadius(cell * 0.25f),
@@ -234,13 +237,13 @@ internal fun SokobanGame(onBack: () -> Unit) {
                 val pad = cell * 0.06f
                 if (idx in level.walls) {
                     drawRoundRect(
-                        color = Color(0xFF3F4D46),
+                        color = Color(0xFF3B3124),
                         topLeft = Offset(left + pad, top + pad),
                         size = Size(cell - pad * 2, cell - pad * 2),
                         cornerRadius = CornerRadius(cell * 0.16f),
                     )
                     drawRoundRect(
-                        color = Color(0xFF5E7168),
+                        color = Color(0xFF66543A),
                         topLeft = Offset(left + pad * 1.8f, top + pad * 1.8f),
                         size = Size(cell - pad * 3.6f, cell - pad * 3.6f),
                         cornerRadius = CornerRadius(cell * 0.1f),
@@ -248,7 +251,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
                     )
                 } else {
                     drawRoundRect(
-                        color = Color(0xFFF7F4EC),
+                        color = Color(0xFFFFF6E2),
                         topLeft = Offset(left + pad, top + pad),
                         size = Size(cell - pad * 2, cell - pad * 2),
                         cornerRadius = CornerRadius(cell * 0.14f),
@@ -260,7 +263,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
                             center = Offset(left + cell / 2f, top + cell / 2f),
                         )
                         drawCircle(
-                            color = Color(0xFFF7F4EC),
+                            color = Color(0xFFFFF6E2),
                             radius = cell * 0.055f,
                             center = Offset(left + cell / 2f, top + cell / 2f),
                         )
@@ -286,11 +289,11 @@ internal fun SokobanGame(onBack: () -> Unit) {
                 if (idx == player) {
                     val cx = left + cell / 2f
                     val cy = top + cell / 2f
-                    drawCircle(color = Color(0xFF1F6F5C), radius = cell * 0.3f, center = Offset(cx, cy))
+                    drawCircle(color = Color(0xFF8A5A12), radius = cell * 0.3f, center = Offset(cx, cy))
                     drawCircle(color = Color.White, radius = cell * 0.065f, center = Offset(cx - cell * 0.1f, cy - cell * 0.05f))
                     drawCircle(color = Color.White, radius = cell * 0.065f, center = Offset(cx + cell * 0.1f, cy - cell * 0.05f))
-                    drawCircle(color = Color(0xFF113C31), radius = cell * 0.03f, center = Offset(cx - cell * 0.1f, cy - cell * 0.04f))
-                    drawCircle(color = Color(0xFF113C31), radius = cell * 0.03f, center = Offset(cx + cell * 0.1f, cy - cell * 0.04f))
+                    drawCircle(color = Color(0xFF3A2508), radius = cell * 0.03f, center = Offset(cx - cell * 0.1f, cy - cell * 0.04f))
+                    drawCircle(color = Color(0xFF3A2508), radius = cell * 0.03f, center = Offset(cx + cell * 0.1f, cy - cell * 0.04f))
                 }
             }
         }
@@ -304,7 +307,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton(onClick = { step(-1, 0) }, modifier = Modifier.size(56.dp), enabled = !won) {
-                    Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = "左")
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "左")
                 }
                 Surface(
                     modifier = Modifier.size(56.dp),
@@ -313,10 +316,10 @@ internal fun SokobanGame(onBack: () -> Unit) {
                     onClick = { undo() },
                     enabled = !won && history.isNotEmpty(),
                 ) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Undo, contentDescription = "撤销") }
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "撤销") }
                 }
                 FilledTonalIconButton(onClick = { step(1, 0) }, modifier = Modifier.size(56.dp), enabled = !won) {
-                    Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "右")
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "右")
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
