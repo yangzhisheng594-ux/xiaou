@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha11",
-  "title": "小U · 0.1.0-alpha11 合成华农图片牌面",
-  "notes": "底部导航继续使用真实页面背景采样与四周内沿折射/色散液态玻璃，切页不闪退；恢复小游戏卡片副标题，清理二级/三级页面和游戏内说明书式长文案；「合成华农 2048」牌面改为透明底作物插画与华农地标图片：种子→嫩芽→叶片→幼苗→稻穗→银杏→图书馆→西大门→主楼→校训石→南湖·狮子山。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha11",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha11/xiaou-0.1.0-alpha11.apk",
-  "sha256": "f469905ae78c55cd79689eadc52e2553a734800ee1b26d5b06cb94c0ba4f2c7c",
+  "version": "0.1.0-alpha12",
+  "title": "小U · 0.1.0-alpha12 合成华农音效动效与牌面精修",
+  "notes": "「合成华农 2048」加入完整反馈层：滑动、合并升调音效、无效操作与失败提示、震动触感、牌面弹跳、得分跳动、结算渐入；牌面底色改为由浅到深递进，种子底色压深、种子插画缩小。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha12",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha12/xiaou-0.1.0-alpha12.apk",
+  "sha256": "2f8d6799ccfc35aa45d0acb07391989a15510210a313e4bedbb73030915a6bd3",
   "sizeBytes": 72612053
 }

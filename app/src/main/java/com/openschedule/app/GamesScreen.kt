@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -39,6 +44,9 @@ import kotlin.random.Random
 import kotlin.math.abs
 import com.openschedule.app.hop.HopScreen
 import com.openschedule.app.hop.rememberHopLandmarks
+import com.openschedule.app.hop.GameSound
+import com.openschedule.app.hop.Sfx
+import com.openschedule.app.hop.rememberGameHaptics
 
 internal fun gamePrefs(context: Context): SharedPreferences =
     context.getSharedPreferences("xiaou_games", Context.MODE_PRIVATE)
@@ -196,18 +204,18 @@ private fun canMove2048(board: IntArray): Boolean {
 
 private fun tileColor(v: Int): Color = when (v) {
     0 -> Color(0xFFE8EFE4)
-    2 -> Color(0xFFF6FBF2)
-    4 -> Color(0xFFE2F3D4)
-    8 -> Color(0xFFC7E8AE)
-    16 -> Color(0xFFA3DB84)
-    32 -> Color(0xFF7FC85D)
-    64 -> Color(0xFF58AE45)
-    128 -> Color(0xFF2E9B6E)
-    256 -> Color(0xFF18856B)
-    512 -> Color(0xFFE0B23C)
-    1024 -> Color(0xFFD88A2B)
-    2048 -> Color(0xFFC45A23)
-    else -> Color(0xFF8C2F39)
+    2 -> Color(0xFFE9DEC6)
+    4 -> Color(0xFFD6DFB8)
+    8 -> Color(0xFFBAD5A0)
+    16 -> Color(0xFF99C780)
+    32 -> Color(0xFF74B35E)
+    64 -> Color(0xFF4E9849)
+    128 -> Color(0xFF2A8263)
+    256 -> Color(0xFF166D64)
+    512 -> Color(0xFFC99A2B)
+    1024 -> Color(0xFFB8711C)
+    2048 -> Color(0xFFA03D16)
+    else -> Color(0xFF6B222D)
 }
 
 private fun hzauTileLabel(v: Int): String = when (v) {
@@ -249,6 +257,7 @@ private fun hzauTileLandmark(v: Int): Int? = when (v) {
 private fun Game2048(onBack: () -> Unit) {
     val context = LocalContext.current
     val landmarks = rememberHopLandmarks(context)
+    val haptics = rememberGameHaptics()
     val crops = remember {
         TILE_CROP_FILES.mapNotNull { name ->
             runCatching {
@@ -262,24 +271,72 @@ private fun Game2048(onBack: () -> Unit) {
     var best by remember { mutableIntStateOf(prefs.getInt("best_2048", 0)) }
     var reached by remember { mutableStateOf(board.any { it >= 2048 }) }
     val over = !canMove2048(board)
+    fun resetGame() {
+        board = new2048(); score = 0; reached = false
+        GameSound.play(Sfx.POP, 0.55f)
+        haptics.tick()
+    }
+    LaunchedEffect(over) {
+        if (over) {
+            GameSound.play(Sfx.SAD_TROMBONE, 0.8f)
+            haptics.error()
+        }
+    }
     val move: (MoveDir) -> Unit = { dir ->
         if (!over) {
+            val beforeMax = board.maxOrNull() ?: 0
             val (next, gained) = move2048(board, dir)
             if (!next.contentEquals(board)) {
                 spawnTile(next)
                 board = next
                 score += gained
-                if (score > best) { best = score; prefs.edit().putInt("best_2048", best).apply() }
+                val horizontal = dir == MoveDir.LEFT || dir == MoveDir.RIGHT
+                GameSound.play(Sfx.SWISH, 0.32f, if (horizontal) 1f else 1.08f)
+                if (gained > 0) {
+                    val step = ((kotlin.math.ln(gained.toDouble()) / kotlin.math.ln(2.0)).toInt() - 2).coerceIn(0, 7)
+                    GameSound.play(Sfx.CHIME, 0.68f, GameSound.scale(step))
+                    if (gained >= 256) haptics.success() else haptics.tick()
+                } else {
+                    GameSound.play(Sfx.TICK, 0.2f, 0.9f)
+                    haptics.tick()
+                }
+                val newMax = next.maxOrNull() ?: 0
+                if (newMax > beforeMax) {
+                    when {
+                        newMax >= 2048 -> {
+                            GameSound.play(Sfx.TADA, 1f)
+                            haptics.success()
+                            reached = true
+                        }
+                        newMax >= 512 -> GameSound.play(Sfx.TADA, 0.78f)
+                        newMax >= 128 -> GameSound.play(Sfx.COIN, 0.78f)
+                    }
+                }
                 if (next.any { it >= 2048 }) reached = true
+                if (score > best) { best = score; prefs.edit().putInt("best_2048", best).apply() }
+            } else {
+                GameSound.play(Sfx.TICK, 0.22f, 0.82f)
+                haptics.lowTick()
             }
         }
     }
     GameShell("合成华农 2048", onBack, if (reached) "已合成「华中农业大学」" else "从种子一路合成到华中农业大学",
         trailing = {
-            TextButton({ board = new2048(); score = 0; reached = false }) { Text("新开一局") }
+            TextButton({ resetGame() }) { Text("新开一局") }
         }) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatChip("得分", score.toString(), Modifier.weight(1f))
+            key(score) {
+                val pop = remember { Animatable(1f) }
+                LaunchedEffect(Unit) {
+                    if (score > 0) {
+                        pop.snapTo(1.16f)
+                        pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 380f))
+                    }
+                }
+                StatChip("得分", score.toString(), Modifier.weight(1f).graphicsLayer {
+                    scaleX = pop.value; scaleY = pop.value
+                })
+            }
             StatChip("最高", best.toString(), Modifier.weight(1f))
         }
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFFD5E3D0))
@@ -302,27 +359,37 @@ private fun Game2048(onBack: () -> Unit) {
                             val v = board[r * 4 + c]
                             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(tileColor(v)), contentAlignment = Alignment.Center) {
                                 if (v > 0) {
-                                    val crop = hzauTileCrop(v)?.takeIf { it < crops.size }
-                                    val landmark = hzauTileLandmark(v)?.takeIf { it < landmarks.size }
-                                    when {
-                                        crop != null -> Image(
-                                            bitmap = crops[crop],
-                                            contentDescription = hzauTileLabel(v),
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.fillMaxSize().padding(8.dp),
-                                        )
-                                        landmark != null -> Image(
-                                            bitmap = landmarks[landmark],
-                                            contentDescription = hzauTileLabel(v),
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                        v >= 2048 -> Icon(
-                                            imageVector = Icons.Rounded.School,
-                                            contentDescription = hzauTileLabel(v),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(58.dp),
-                                        )
+                                    val tileScale = remember(v) { Animatable(0.68f) }
+                                    LaunchedEffect(v) {
+                                        tileScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+                                    }
+                                    Box(Modifier.fillMaxSize().graphicsLayer {
+                                        scaleX = tileScale.value; scaleY = tileScale.value
+                                    }, contentAlignment = Alignment.Center) {
+                                        val crop = hzauTileCrop(v)?.takeIf { it < crops.size }
+                                        val landmark = hzauTileLandmark(v)?.takeIf { it < landmarks.size }
+                                        when {
+                                            crop != null -> Image(
+                                                bitmap = crops[crop],
+                                                contentDescription = hzauTileLabel(v),
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize().padding(
+                                                    when (crop) { 0 -> 18.dp; 1 -> 12.dp; 2 -> 6.dp; 3 -> 8.dp; else -> 6.dp },
+                                                ),
+                                            )
+                                            landmark != null -> Image(
+                                                bitmap = landmarks[landmark],
+                                                contentDescription = hzauTileLabel(v),
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            v >= 2048 -> Icon(
+                                                imageVector = Icons.Rounded.School,
+                                                contentDescription = hzauTileLabel(v),
+                                                tint = Color.White,
+                                                modifier = Modifier.size(58.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -330,11 +397,21 @@ private fun Game2048(onBack: () -> Unit) {
                     }
                 }
             }
-            if (over) Box(Modifier.fillMaxSize().background(Color(0xCCFFFFFF)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("没有可合并的风物了", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Button({ board = new2048(); score = 0; reached = false }) { Text("再来一局") }
+            val overAnim = remember { Animatable(0f) }
+            LaunchedEffect(over) {
+                overAnim.animateTo(if (over) 1f else 0f, tween(220))
+            }
+            if (over || overAnim.value > 0f) {
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    alpha = overAnim.value
+                    scaleX = 0.92f + 0.08f * overAnim.value
+                    scaleY = 0.92f + 0.08f * overAnim.value
+                }.background(Color(0xCCFFFFFF)), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("没有可合并的风物了", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Button({ resetGame() }) { Text("再来一局") }
+                    }
                 }
             }
         }
