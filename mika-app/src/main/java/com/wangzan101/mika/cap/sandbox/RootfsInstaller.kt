@@ -37,10 +37,13 @@ class RuntimeBundle(
     val open: () -> InputStream,
 ) {
     companion object {
-        fun bundled(context: Context): RuntimeBundle = RuntimeBundle(
-            BundledRuntime.VERSION, BundledRuntime.SHA256,
-            BundledRuntime.FILE_BYTES + BundledRuntime.FILE_BYTES / 4 + (64L shl 20), BundledRuntime.ENTRIES + 1000,
-        ) { context.assets.open(BundledRuntime.ASSET) }
+        fun bundled(context: Context): RuntimeBundle {
+            val app = context.applicationContext
+            return RuntimeBundle(
+                BundledRuntime.VERSION, BundledRuntime.SHA256,
+                BundledRuntime.FILE_BYTES + BundledRuntime.FILE_BYTES / 4 + (64L shl 20), BundledRuntime.ENTRIES + 1000,
+            ) { RuntimeDownload.open(app) }
+        }
     }
 }
 

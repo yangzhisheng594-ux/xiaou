@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -73,6 +74,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import android.widget.Toast
 import com.openschedule.app.widget.WidgetUpdater
 import com.openschedule.core.data.Announcement
@@ -664,6 +667,8 @@ fun AppShell(
         }
     }
 
+    val navHaze = remember { HazeState() }
+
     CompositionLocalProvider(
         LocalFloatingNavSpace provides 92.dp,
         LocalWallpaperActive provides (wallpaperFile != null),
@@ -683,7 +688,8 @@ fun AppShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .padding(innerPadding)
+                        .hazeSource(navHaze),
                 ) {
                     when {
                         yktOpen -> YuketangScreen { yktOpen = false }
@@ -766,6 +772,7 @@ fun AppShell(
                 destinations = destinations,
                 activeId = if (active.id == "manage") "timetable" else active.id,
                 opacity = settings.navOpacity,
+                haze = navHaze,
                 badgedIds = if (showUpdateDot) setOf("settings") else emptySet(),
                 onSelect = { id ->
                     if (openNativeId != null || active.id.startsWith("native:")) {
@@ -1237,12 +1244,16 @@ private fun FloatingNav(
     destinations: List<PluginDestination>,
     activeId: String,
     opacity: Float,
+    haze: HazeState? = null,
     badgedIds: Set<String> = emptySet(),
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val itemWidth = 78.dp
     val itemGap = 4.dp
+    val isDark = LocalIsDarkTheme.current
+    val accent = if (isDark) Color(0xFF2997FF) else Color(0xFF0071E3)
+    val idleColor = if (isDark) Color.White.copy(alpha = 0.64f) else Color(0xFF1D1D1F).copy(alpha = 0.60f)
     val selectedIndex = slots.indexOfFirst { it.id == activeId }
     val targetOffset = if (selectedIndex >= 0) {
         (itemWidth + itemGap) * selectedIndex.toFloat()
@@ -1265,20 +1276,33 @@ private fun FloatingNav(
         contentAlignment = Alignment.Center,
     ) {
         LiquidGlassSurface(
-            cornerRadius = 30.dp,
-            alpha = (opacity * 0.96f).coerceIn(0.90f, 0.97f),
-            shadowElevation = 12.dp,
+            cornerRadius = 34.dp,
+            alpha = (opacity * 0.92f).coerceIn(0.72f, 0.92f),
+            shadowElevation = 10.dp,
+            haze = haze,
         ) {
-            Box(modifier = Modifier.padding(6.dp)) {
+            Box(modifier = Modifier.padding(5.dp)) {
                 if (selectedIndex >= 0) {
+                    val pillShape = RoundedCornerShape(28.dp)
                     Box(
                         modifier = Modifier
                             .offset(x = highlightOffset)
                             .width(itemWidth)
                             .height(54.dp)
                             .background(
-                                MaterialTheme.colorScheme.primaryContainer,
-                                RoundedCornerShape(22.dp),
+                                Brush.verticalGradient(
+                                    if (isDark) {
+                                        listOf(Color(0xFF2997FF).copy(alpha = 0.34f), Color(0xFF2997FF).copy(alpha = 0.16f))
+                                    } else {
+                                        listOf(Color(0xFF0071E3).copy(alpha = 0.16f), Color(0xFF0071E3).copy(alpha = 0.06f))
+                                    },
+                                ),
+                                pillShape,
+                            )
+                            .border(
+                                0.8.dp,
+                                if (isDark) Color(0xFF2997FF).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.85f),
+                                pillShape,
                             ),
                     )
                 }
@@ -1291,11 +1315,7 @@ private fun FloatingNav(
                             ?: return@forEach
                         val selected = slot.id == activeId
                         val contentColor by animateColorAsState(
-                            targetValue = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            targetValue = if (selected) accent else idleColor,
                             animationSpec = tween(durationMillis = 260),
                             label = "navContent",
                         )

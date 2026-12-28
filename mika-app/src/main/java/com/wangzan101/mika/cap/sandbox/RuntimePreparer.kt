@@ -33,6 +33,8 @@ object RuntimePreparer {
         current?.let { return it }
         val app = context.applicationContext
         val state = SandboxState.get(app)
+        // rootfs 已改为按需下载：App 启动时若本地还没缓存就不自动下，等真正用沙箱/Agent 或用户在设置里手动安装时再拉
+        if (!retryFailed && !RuntimeDownload.isCached(app)) return null
         if (!needsWork(
                 state.status.value, state.installedVersion, BundledRuntime.VERSION,
                 skipBroken = failed && !retryFailed, pendingPackages = state.pendingPackageRestore.isFile,

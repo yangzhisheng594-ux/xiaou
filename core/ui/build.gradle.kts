@@ -35,6 +35,7 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.haze)
     implementation(libs.kotlinx.serialization.json)
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.ui)
