@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,21 +28,31 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.go.GoAi
 import com.openschedule.app.go.GoGameState
 import com.openschedule.app.go.GoPhase
 import com.openschedule.app.go.GoPoint
 import com.openschedule.app.go.GoRejection
 import com.openschedule.app.go.Stone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
 internal fun GoGameScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { gamePrefs(context) }
     val state = remember { GoGameState(9) }
     var version by remember { mutableIntStateOf(0) }
+    var aiMode by rememberSaveable { mutableStateOf(true) }
+    var thinking by remember { mutableStateOf(false) }
+    var wins by remember { mutableIntStateOf(prefs.getInt("go_wins", 0)) }
 
     val tick = state.version
     val phase = state.phase
@@ -49,6 +62,38 @@ internal fun GoGameScreen(onBack: () -> Unit) {
     val dead = state.deadStones.toSet()
     val result = state.result
     val winner = state.winner
+    val actualWinner = result?.winner ?: winner
+    val humanTurn = !aiMode || turn == Stone.BLACK
+    val canPlay = phase == GoPhase.PLAYING && !thinking && humanTurn
+    val canTapBoard = canPlay || phase == GoPhase.SCORING
+
+    fun reset() {
+        state.newGame()
+        thinking = false
+        version++
+    }
+
+    LaunchedEffect(phase, turn, aiMode) {
+        if (!aiMode || phase != GoPhase.PLAYING || turn != Stone.WHITE) return@LaunchedEffect
+        thinking = true
+        try {
+            delay(220)
+            val move = withContext(Dispatchers.Default) { GoAi.findMove(state.board, Stone.WHITE) }
+            if (state.phase == GoPhase.PLAYING && state.turn == Stone.WHITE) {
+                if (move != null) state.tapIntersection(move.x, move.y) else state.pass()
+                version++
+            }
+        } finally {
+            thinking = false
+        }
+    }
+
+    LaunchedEffect(phase, actualWinner, aiMode) {
+        if (aiMode && phase == GoPhase.FINISHED && actualWinner == Stone.BLACK) {
+            wins++
+            prefs.edit().putInt("go_wins", wins).apply()
+        }
+    }
 
     fun sideName(stone: Stone) = when (stone) {
         Stone.BLACK -> "黑"
@@ -58,10 +103,12 @@ internal fun GoGameScreen(onBack: () -> Unit) {
 
     val statusText = when (phase) {
         GoPhase.PLAYING -> when {
+            aiMode && thinking -> "小U思考中…"
             autoPassed != null -> "${sideName(autoPassed)}方无处可下，已自动虚手；轮到${sideName(turn)}棋"
             rejection == GoRejection.OCCUPIED -> "这里已经有棋子了"
             rejection == GoRejection.SUICIDE -> "不能下自杀手（落子后整块无气）"
             rejection == GoRejection.KO -> "打劫禁着：不能马上提回刚才那一子"
+            aiMode -> if (turn == Stone.BLACK) "轮到你了（黑棋）" else "小U落子中"
             else -> "轮到${sideName(turn)}棋落子"
         }
         GoPhase.SCORING -> "数子阶段：点掉死子，再确认数子"
@@ -82,12 +129,21 @@ internal fun GoGameScreen(onBack: () -> Unit) {
     GameShell(
         "围棋 · 9 路",
         onBack,
-        "双人同屏 · 中国规则数子（黑贴 3.75 子）；连续两次虚手后点死子数子",
-        trailing = { TextButton({ state.newGame(); version++ }) { Text("重开") } },
+        if (aiMode) "人机对战 · 你执黑先手，小U执白；中国规则数子（黑贴 3.75 子）"
+        else "双人同屏 · 中国规则数子（黑贴 3.75 子）；连续两次虚手后点死子数子",
+        trailing = { TextButton({ reset() }) { Text("重开") } },
     ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = aiMode, onClick = { if (!aiMode) { aiMode = true; reset() } }, label = { Text("人机对战") })
+            FilterChip(selected = !aiMode, onClick = { if (aiMode) { aiMode = false; reset() } }, label = { Text("双人同屏") })
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatChip("轮到", if (phase == GoPhase.PLAYING) "${sideName(turn)}棋" else "—", Modifier.weight(1f))
+            StatChip("轮到", if (phase == GoPhase.PLAYING) {
+                if (aiMode) { if (turn == Stone.BLACK) "你（黑）" else if (thinking) "小U思考中" else "小U（白）" }
+                else "${sideName(turn)}棋"
+            } else "—", Modifier.weight(1f))
             StatChip("阶段", when (phase) { GoPhase.PLAYING -> "对弈"; GoPhase.SCORING -> "数子"; GoPhase.FINISHED -> "终局" }, Modifier.weight(1f))
+            if (aiMode) StatChip("人机胜", "$wins", Modifier.weight(1f))
         }
         Text(
             statusText,
@@ -102,9 +158,9 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         Canvas(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
                 .background(Color(0xFFD9B87C))
-                .pointerInput(phase, version) {
+                .pointerInput(phase, version, canTapBoard) {
                     detectTapGestures { offset ->
-                        if (phase != GoPhase.FINISHED) {
+                        if (canTapBoard) {
                             val cell = size.width / 9.6f
                             val pad = cell * 0.8f
                             val x = ((offset.x - pad) / cell).roundToInt()
@@ -166,15 +222,19 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         }
         when (phase) {
             GoPhase.PLAYING -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ state.pass(); version++ }) { Text("虚手") }
-                TextButton({ state.undo(); version++ }, enabled = state.canUndo()) { Text("悔棋") }
+                Button({ state.pass(); version++ }, enabled = canPlay) { Text("虚手") }
                 TextButton({
-                    state.resign(state.turn)
+                    val steps = if (!aiMode) 1 else if (turn == Stone.WHITE) 1 else 2
+                    repeat(steps) { state.undo() }
                     version++
-                }) { Text("当前方认输") }
+                }, enabled = !thinking && state.canUndo()) { Text("悔棋") }
+                TextButton({
+                    state.resign(if (aiMode) Stone.BLACK else state.turn)
+                    version++
+                }, enabled = !thinking) { Text(if (aiMode) "认输" else "当前方认输") }
             }
             GoPhase.SCORING -> Button({ state.confirmScore(); version++ }, Modifier.fillMaxWidth()) { Text("确认数子") }
-            GoPhase.FINISHED -> Button({ state.newGame(); version++ }, Modifier.fillMaxWidth()) { Text("再来一局") }
+            GoPhase.FINISHED -> Button({ reset() }, Modifier.fillMaxWidth()) { Text("再来一局") }
         }
         Text(
             "点交叉点落子；提子、禁自杀、打劫和双虚手终局都按围棋规则执行。「数子」阶段点棋子可整块标记为死子。",

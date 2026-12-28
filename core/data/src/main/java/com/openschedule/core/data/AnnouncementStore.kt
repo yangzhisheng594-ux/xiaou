@@ -155,7 +155,7 @@ class AnnouncementStore(context: Context) {
         // 首选当前试用分支；分支被清理时回退到已发布的不可变标签，避免订阅源静默失效。
         val FEED_URLS = listOf(
             "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/announcements.json",
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/v0.1.0-alpha03/announcements.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/v0.1.0-alpha04/announcements.json",
         )
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
     }

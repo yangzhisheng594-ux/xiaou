@@ -227,5 +227,29 @@ class GoBoard(val size: Int, seed: Long = 0xC0FFEE_5A17L) {
             positionHistory.addAll(kept)
         }
     }
+
+    /** 某颗棋所在整块的气数；空点返回 0。给本地 AI 评估用。 */
+    fun libertiesAt(x: Int, y: Int): Int {
+        if (!inBounds(x, y)) return 0
+        if (stoneAt(x, y) == Stone.EMPTY) return 0
+        return groupAndLiberties(GoPoint(x, y)).second.size
+    }
+
+    /** 复制一份棋盘给 AI 试算，不污染当前对局历史和悔棋栈。 */
+    fun deepCopy(): GoBoard {
+        val c = GoBoard(size)
+        for (i in cells.indices) {
+            c.zobristBlack[i] = zobristBlack[i]
+            c.zobristWhite[i] = zobristWhite[i]
+            c.cells[i] = cells[i]
+        }
+        c.currentHash = currentHash
+        c.lastMove = lastMove
+        c.consecutivePasses = consecutivePasses
+        c.positionHistory.clear()
+        c.positionHistory.addAll(positionHistory)
+        c.undoStack.clear()
+        return c
+    }
 }
 

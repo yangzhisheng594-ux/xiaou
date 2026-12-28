@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha03",
-  "title": "小U · 0.1.0-alpha03 校内试用预览",
-  "notes": "锁定竖屏；跳一跳补齐原版音效与触感反馈；小游戏新增华农猜一猜、井字棋、五子棋、中国象棋、9路围棋，2048 升级为华农风物「合成华农」；办事指南改为提示以学校当期通知为准。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha03",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha03/xiaou-0.1.0-alpha03.apk",
-  "sha256": "0ed9c49f477489097c8a7a1b398ac0e3090e8320770a566cb0c090cb93406563",
-  "sizeBytes": 72255291
+  "version": "0.1.0-alpha04",
+  "title": "小U · 0.1.0-alpha04 校内试用预览",
+  "notes": "移除华农猜一猜；新增数字华容道、推箱子、扫雷三款经典益智小游戏；中国象棋与 9 路围棋补齐人机 AI，支持人机对战与双人同屏切换，并记录人机胜场。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha04",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha04/xiaou-0.1.0-alpha04.apk",
+  "sha256": "7323e22ba6b99cc73469df20848b1e5c30b8383fd01c76aee3e7c3b69917400d",
+  "sizeBytes": 72304443
 }

@@ -52,7 +52,9 @@ internal fun GamesScreen(onBack: () -> Unit) {
     when (game) {
         "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
         "2048" -> Game2048(onBack = { game = "" })
-        "quiz" -> HzauQuizGame(onBack = { game = "" })
+        "slide" -> SlidingPuzzleGame(onBack = { game = "" })
+        "sokoban" -> SokobanGame(onBack = { game = "" })
+        "minesweeper" -> MinesweeperGame(onBack = { game = "" })
         "tic" -> TicTacToeGame(onBack = { game = "" })
         "gomoku" -> GomokuGameScreen(onBack = { game = "" })
         "xiangqi" -> XiangqiGameScreen(onBack = { game = "" })
@@ -75,16 +77,20 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
             prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过") { open("hop") }
         GameCard("合成华农", "2048 · 华农风物", Icons.Rounded.GridView, listOf(Color(0xFF2E9B6E), Color(0xFF145C4A)),
             prefs.getInt("best_2048", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过") { open("2048") }
-        GameCard("华农猜一猜", "看线索猜华农地标", Icons.Rounded.Lightbulb, listOf(Color(0xFFF0A23A), Color(0xFFC4611A)),
-            prefs.getInt("best_guess", 0).takeIf { it > 0 }?.let { "最高答对 $it 题" } ?: "还没玩过") { open("quiz") }
+        GameCard("数字华容道", "3×3 / 4×4 滑块拼图", Icons.Rounded.Dashboard, listOf(Color(0xFF2F7F8F), Color(0xFF1B4F5C)),
+            prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过") { open("slide") }
+        GameCard("推箱子", "经典仓库益智关卡", Icons.Rounded.Widgets, listOf(Color(0xFF8B6B3F), Color(0xFF5A3F1F)),
+            prefs.getInt("sokoban_cleared", 0).takeIf { it > 0 }?.let { "已通关 $it 关" } ?: "还没玩过") { open("sokoban") }
+        GameCard("扫雷", "8×8 / 10×10 · 首次必安全", Icons.Rounded.BugReport, listOf(Color(0xFF4B6BFB), Color(0xFF243FA8)),
+            prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过") { open("minesweeper") }
         GameCard("井字棋", "人机 / 双人三连", Icons.Rounded.Apps, listOf(Color(0xFF3D8B7D), Color(0xFF1F5B54)),
             prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过") { open("tic") }
         GameCard("五子棋", "15 路 · 人机 / 双人", Icons.Rounded.BlurOn, listOf(Color(0xFF7C6A46), Color(0xFF4C3D24)),
             prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过") { open("gomoku") }
-        GameCard("中国象棋", "双人同屏 · 红先黑后", Icons.Rounded.SportsEsports, listOf(Color(0xFFC45A3C), Color(0xFF7A2E1D)),
-            "经典规则") { open("xiangqi") }
-        GameCard("围棋", "9 路 · 双人同屏数子", Icons.Rounded.Circle, listOf(Color(0xFF3F4A5A), Color(0xFF1E2530)),
-            "中国规则") { open("go") }
+        GameCard("中国象棋", "人机 / 双人同屏", Icons.Rounded.SportsEsports, listOf(Color(0xFFC45A3C), Color(0xFF7A2E1D)),
+            prefs.getInt("xiangqi_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "红先黑后") { open("xiangqi") }
+        GameCard("围棋", "9 路 · 人机 / 双人同屏", Icons.Rounded.Circle, listOf(Color(0xFF3F4A5A), Color(0xFF1E2530)),
+            prefs.getInt("go_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "中国规则") { open("go") }
         GameCard("记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, listOf(Color(0xFF22C55E), Color(0xFF0E9F6E)),
             prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过") { open("memory") }
         GameCard("反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
