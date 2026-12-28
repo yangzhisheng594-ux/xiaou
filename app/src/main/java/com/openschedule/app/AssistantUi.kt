@@ -124,6 +124,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
         }
     }
     if (s.panel.isEmpty()) return
+    var callOpen by remember { mutableStateOf(false) }
     var fromChat by remember { mutableStateOf(false) }
     val close = {
         if (fromChat && s.panel != "chat") { fromChat = false; s.panel = "chat" }
@@ -153,7 +154,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     command == "读屏" || command == "问这一屏" || command.startsWith("点击") || command.startsWith("输入") -> s.requestAccess(command)
                     else -> s.send(graph)
                 }
-            }, speak) { fromChat = true; s.panel = "model" }
+            }, speak, { fromChat = true; s.panel = "model" }, call = { callOpen = true })
         } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,6 +175,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
             }
         }
     }
+    if (callOpen) VoiceCallSheet(s, graph) { callOpen = false }
 }
 
 /** 液态玻璃面板底：淡蓝白纵向渐变 + 顶部高光描边 + 大圆角，键盘弹起时整体上推。 */
@@ -231,7 +233,7 @@ private val EXTRA_ABILITIES = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configure: () -> Unit) {
+private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configure: () -> Unit, call: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) s.replacePhoto(it) }
     val list = rememberLazyListState()
     var askScreen by remember { mutableStateOf(false) }
@@ -325,6 +327,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassCircleButton(Icons.Rounded.Screenshot, "问这一屏", enabled = !s.busy) { askScreen = true }
+                GlassCircleButton(Icons.Rounded.PhoneInTalk, "语音通话", enabled = !s.busy, onClick = call)
                 GlassCircleButton(Icons.Rounded.Tune, "模型设置", enabled = !s.busy, onClick = configure)
                 GlassCircleButton(Icons.Rounded.DeleteOutline, "清空对话", enabled = s.lines.isNotEmpty() && !s.busy) { clearing = true }
             }
@@ -495,7 +498,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
 /** 小U 执行中被 Mika 工具链拦住时的应用内交互卡：确认花钱/删除、回答问题、接手处理。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AgentPromptCard(prompt: AgentPrompt, s: AssistantState) {
+internal fun AgentPromptCard(prompt: AgentPrompt, s: AssistantState) {
     Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFFFFFFF), border = BorderStroke(1.dp, Color(0xFFD7E2FF)), shadowElevation = 2.dp) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             when (prompt) {

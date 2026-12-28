@@ -299,6 +299,67 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 语音通话里的一轮：复用 Mika Agent 工具链，结束后把这一轮记进同一条对话。 */
+    suspend fun voiceTurn(text: String, graph: AppGraph): String {
+        val q = text.trim()
+        if (q.isEmpty()) return ""
+        if (busy) return "上一件事还在处理，等一下再说。"
+        if (memory.sensitiveHit(q) != null) return "这句话可能包含隐私信息，我不能发送。"
+        failure = ""
+        busy = true
+        val user = ChatLine("user", q)
+        try {
+            val direct = local(q, graph)
+            if (direct != null) {
+                save(lines + user.copy(role = "localUser") + ChatLine("local", direct))
+                return direct
+            }
+            val cfg = config
+            if (cfg.url() == null) return "请先在模型设置里填写服务地址、模型名和密钥。"
+            val app = getApplication<Application>()
+            val engine = agent.assistant
+            val conv = withContext(Dispatchers.IO) {
+                if (!engine.configureModel(app, cfg.base, cfg.model, cfg.key, vision = cfg.provider == Provider.GEMINI))
+                    throw ChatProblem("模型配置没同步上，请到模型设置重新保存一次。")
+                engine.conversation(app) ?: throw ChatProblem("小U 引擎还没准备好，请重启应用后再试。")
+            }
+            val before = withContext(Dispatchers.IO) { engine.replies(app, conv).size }
+            activeConversation = conv
+            if (!withContext(Dispatchers.IO) { engine.send(app, conv, q) })
+                throw ChatProblem("小U 任务服务没有启动成功，请重试。")
+            val turn = withContext(Dispatchers.IO) {
+                val deadline = System.currentTimeMillis() + 15 * 60 * 1000L
+                var idle = 0
+                while (System.currentTimeMillis() < deadline) {
+                    val live = engine.progress(app, conv)
+                    withContext(Dispatchers.Main.immediate) {
+                        if (busy) { liveText = live.text; prompt = live.prompt }
+                    }
+                    val turns = engine.replies(app, conv)
+                    if (turns.size > before) return@withContext turns.last()
+                    if (engine.running(app, conv)) idle = 0 else idle++
+                    if (idle >= 8) return@withContext null
+                    delay(500)
+                }
+                null
+            } ?: throw ChatProblem("小U 没有开始处理，请检查模型配置后再试。")
+            val answer = turn.outcome.ifBlank { if (turn.status == "failed") "这次没办成，换个说法再试试。" else "已完成。" }
+            save(lines + user + ChatLine("assistant", answer))
+            return answer
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ChatProblem) {
+            return e.reason
+        } catch (_: Exception) {
+            return "刚才处理失败了，请检查网络后再试。"
+        } finally {
+            busy = false
+            liveText = ""
+            prompt = null
+            activeConversation = null
+        }
+    }
+
     fun confirmPrompt(choice: AgentConfirmChoice) {
         val conv = activeConversation ?: return
         prompt = null
