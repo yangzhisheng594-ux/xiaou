@@ -155,24 +155,26 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     else -> s.send(graph)
                 }
             }, speak, { fromChat = true; s.panel = "model" }, call = { callOpen = true })
-        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(panelNames[s.panel].orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = close) { Text(if (fromChat) "返回对话" else "关闭") }
-            }
-            when (s.panel) {
-                "model" -> ModelSettings(s, close)
-                "memory" -> MemorySettings(s)
-                "persona" -> PersonaSettings(s)
-                "ball" -> BallSettings(s)
-                "skills" -> SkillSettings(s) { launch("home") }
-                "access" -> AccessSettings()
-                "automation" -> AutomationSettings()
-                "system" -> SystemDevSettings()
-                "device" -> DeviceSettings()
-                "role" -> AssistantRoleSettings()
-                "workspace" -> Workspace(graph)
+        } else GlassAgentSheet {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(panelNames[s.panel].orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = close) { Text(if (fromChat) "返回对话" else "关闭") }
+                }
+                when (s.panel) {
+                    "model" -> ModelSettings(s, close)
+                    "memory" -> MemorySettings(s)
+                    "persona" -> PersonaSettings(s)
+                    "ball" -> BallSettings(s)
+                    "skills" -> SkillSettings(s) { launch("home") }
+                    "access" -> AccessSettings()
+                    "automation" -> AutomationSettings()
+                    "system" -> SystemDevSettings()
+                    "device" -> DeviceSettings()
+                    "role" -> AssistantRoleSettings()
+                    "workspace" -> Workspace(graph)
+                }
             }
         }
     }
