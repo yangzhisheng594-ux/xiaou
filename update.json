@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha06",
-  "title": "小U · 0.1.0-alpha06 真折射液态玻璃",
-  "notes": "液态玻璃升级为真透镜折射：底部导航与分段标签栏的选中透镜会把底下图标/文字实时放大并回填到球面玻璃里（GraphicsLayer 记录 + 挖空防重影），加入顶部球面高光、右下冷色聚光、青/粉边缘色散与双层镜面描边；拖动/切页时透镜弹性挤压、回弹并带高光视差，整体玻璃外壳更清透。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha06",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha06/xiaou-0.1.0-alpha06.apk",
-  "sha256": "33565fc47448130e6e83d1d4ddcceb7c6e438cbe51fe67be26e6e3631ddf733e",
-  "sizeBytes": 72320827
+  "version": "0.1.0-alpha07",
+  "title": "小U · 0.1.0-alpha07 真采样折射液态玻璃",
+  "notes": "底部导航改用真实页面背景采样：用 RenderNode 录制底下的页面/壁纸内容，AGSL 着色器做中心清透、整圈内沿折射畸变与色散；底座低白罩+深模糊，选中胶囊单独低模糊高透并经尾滴融合+弹簧回弹落位，按压时折射更深、色散更明显；去掉彩色描边与白雾奶白感，分段标签栏同步清透化；修复切换页面/打开课程详情时 RenderNode 自引用递归导致的原生闪退，加强四周折射畸变、色散与镜面边。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha07",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha07/xiaou-0.1.0-alpha07.apk",
+  "sha256": "dd49f9f7aeade678decf112d77ec0db853180b43d59ee68ad744f5e78cd5c0b7",
+  "sizeBytes": 72353595
 }

@@ -65,6 +65,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -112,8 +114,8 @@ fun DrawScope.drawLiquidGlassLensBackdrop(
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    Color.White.copy(alpha = 0.06f),
+                    Color.White.copy(alpha = 0.10f),
+                    Color.White.copy(alpha = 0.02f),
                     accent.copy(alpha = 0.03f),
                 )
             },
@@ -124,7 +126,7 @@ fun DrawScope.drawLiquidGlassLensBackdrop(
     drawRoundRect(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (isDark) 0.24f else 0.52f),
+                Color.White.copy(alpha = if (isDark) 0.14f else 0.34f),
                 Color.White.copy(alpha = 0.10f),
                 Color.Transparent,
             ),
@@ -137,7 +139,7 @@ fun DrawScope.drawLiquidGlassLensBackdrop(
     drawRoundRect(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFFD6ECFF).copy(alpha = if (isDark) 0.16f else 0.28f),
+                Color(0xFFD6ECFF).copy(alpha = if (isDark) 0.08f else 0.14f),
                 Color.Transparent,
             ),
             center = Offset(w * 0.78f - shift * 0.4f, h * 1.04f),
@@ -156,15 +158,15 @@ fun DrawScope.drawLiquidGlassLensRim(
     val w = size.width
     val h = size.height
     val radius = h / 2f
-    // 边缘色散：顶部偏青、底部偏暖粉，模拟真实玻璃折射出的彩边
+    // 内沿折射边：中性高光/暗边，不做彩虹描边
     val edgeInset = 0.8.dp.toPx()
     val edgeRadius = (radius - edgeInset).coerceAtLeast(0f)
     drawRoundRect(
         brush = Brush.linearGradient(
-            0f to Color(0xFF7FE3FF).copy(alpha = if (isDark) 0.26f else 0.20f),
+            0f to Color.White.copy(alpha = if (isDark) 0.24f else 0.42f),
             0.35f to Color.White.copy(alpha = 0.10f),
-            0.65f to Color(0xFFFF9BD6).copy(alpha = if (isDark) 0.22f else 0.16f),
-            1f to Color(0xFF9BC8FF).copy(alpha = if (isDark) 0.18f else 0.12f),
+            0.65f to Color.Black.copy(alpha = if (isDark) 0.12f else 0.045f),
+            1f to Color.White.copy(alpha = if (isDark) 0.20f else 0.38f),
         ),
         topLeft = Offset(edgeInset, edgeInset),
         size = Size(w - edgeInset * 2, h - edgeInset * 2),
@@ -219,44 +221,25 @@ fun LiquidGlassSurface(
     content: @Composable () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
+    val backdrop = LocalLiquidBackdrop.current
+    val renderer = remember { LiquidLensRenderer() }
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val shape = RoundedCornerShape(cornerRadius)
-    val tintAlpha = (0.025f + alpha.coerceIn(0f, 1f) * 0.10f).coerceIn(0.03f, 0.14f)
-    val tintColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFAFAFC)
-    val style = remember(isDark, tintAlpha) {
-        HazeStyle(
-            backgroundColor = Color.Transparent,
-            tints = listOf(HazeTint(tintColor.copy(alpha = tintAlpha))),
-            blurRadius = 22.dp,
-            noiseFactor = 0f,
-            fallbackTint = HazeTint(tintColor.copy(alpha = if (isDark) 0.58f else 0.52f)),
-        )
+    val density = LocalDensity.current
+    val opacity = alpha.coerceIn(0f, 1f)
+    val style = remember(isDark, density) {
+        with(density) {
+            LiquidLensStyle(
+                blurPx = 14.dp.toPx(),
+                lensHeightPx = 14.dp.toPx(),
+                lensAmountPx = 10.dp.toPx(),
+                dispersion = if (isDark) 0.08f else 0.10f,
+                saturation = 1.18f,
+                depthEffect = 0.26f,
+                paddingPx = 20.dp.toPx(),
+            )
+        }
     }
-    // 玻璃本体的透光渐变：更清透，靠高光和描边出厚度，不靠白罩。
-    val glassFill = Brush.verticalGradient(
-        if (isDark) {
-            listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f))
-        } else {
-            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f))
-        },
-    )
-    val rimBrush = if (isDark) {
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.52f),
-            0.28f to Color.White.copy(alpha = 0.12f),
-            0.62f to Color.White.copy(alpha = 0.03f),
-            1f to Color.White.copy(alpha = 0.30f),
-        )
-    } else {
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.96f),
-            0.30f to Color.White.copy(alpha = 0.38f),
-            0.68f to Color.Black.copy(alpha = 0.045f),
-            1f to Color.Black.copy(alpha = 0.11f),
-        )
-    }
-    val innerRim = if (isDark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.48f)
-    val caustic = if (isDark) Color(0xFF8FC7FF).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.30f)
-
     Box(
         modifier = modifier
             .then(
@@ -265,75 +248,92 @@ fun LiquidGlassSurface(
                         elevation = shadowElevation,
                         shape = shape,
                         clip = false,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.06f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.42f else 0.14f),
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.26f else 0.05f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.12f),
                     )
                 } else {
                     Modifier
                 },
             )
             .clip(shape)
-            .then(
-                if (haze != null) Modifier.hazeEffect(haze, style) else Modifier,
-            )
-            .background(glassFill)
+            .onGloballyPositioned { coords = it }
             .drawBehind {
-                // 顶部偏左的镜面辉光
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = if (isDark) 0.18f else 0.54f), Color.Transparent),
-                        center = Offset(size.width * 0.24f, -size.height * 0.12f),
-                        radius = maxOf(size.width * 0.62f, size.height * 1.15f),
-                    ),
-                )
-                // 底部右侧的冷色焦散，模拟折射聚光
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(caustic, Color.Transparent),
-                        center = Offset(size.width * 0.84f, size.height * 1.08f),
-                        radius = maxOf(size.width * 0.55f, size.height * 0.9f),
-                    ),
-                )
-                // 顶部一线高光
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = if (isDark) 0.30f else 0.82f), Color.Transparent),
-                    ),
-                    start = Offset(size.width * 0.16f, 1.2f),
-                    end = Offset(size.width * 0.84f, 1.2f),
-                    strokeWidth = 1.1.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-            .border(0.9.dp, rimBrush, shape)
-            .drawWithContent {
-                drawContent()
-                // 底部内阴影，给玻璃一点球面厚度
-                drawRect(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Transparent,
-                            Color.Black.copy(alpha = if (isDark) 0.16f else 0.055f),
+                val radiusPx = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
+                val live = false
+                if (live) {
+                    drawLiquidGlass(
+                        backdrop = backdrop,
+                        renderer = renderer,
+                        owner = coords,
+                        x = 0f,
+                        y = 0f,
+                        w = size.width,
+                        h = size.height,
+                        radiusPx = radiusPx,
+                        style = style,
+                        tintAlpha = if (isDark) 0.30f + 0.10f * opacity else 0.04f + 0.09f * opacity,
+                        rimAlpha = if (isDark) 0.72f else 0.90f,
+                        fallbackAlpha = if (isDark) 0.48f else 0.38f,
+                        surfaceTint = if (isDark) Color(0xFF141416) else Color.White,
+                        fallbackColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFAFAFC),
+                    )
+                } else {
+                    // 背景源录制中（页面内玻璃）或未提供 backdrop：清透无白雾玻璃，只留反光、冷色焦散与镜面高光边。
+                    val w = size.width
+                    val h = size.height
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            if (isDark) {
+                                listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))
+                            } else {
+                                listOf(Color.White.copy(alpha = 0.20f + 0.10f * opacity), Color.White.copy(alpha = 0.03f))
+                            },
                         ),
-                    ),
-                )
-                // 内层玻璃折射边：贴着外框的一圈细白光
-                val inset = 1.4.dp.toPx()
-                val radius = (cornerRadius.toPx() - inset).coerceAtLeast(0f)
-                drawRoundRect(
-                    color = innerRim,
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.width - inset * 2, size.height - inset * 2),
-                    cornerRadius = CornerRadius(radius, radius),
-                    style = Stroke(width = 0.7.dp.toPx()),
-                )
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                    drawRoundRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = if (isDark) 0.16f else 0.42f), Color.Transparent),
+                            center = Offset(w * 0.24f, -h * 0.12f),
+                            radius = maxOf(w * 0.62f, h * 1.15f),
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color(0xFFCFE8FF).copy(alpha = if (isDark) 0.07f else 0.10f)),
+                            startY = h * 0.55f,
+                            endY = h,
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            0f to Color.White.copy(alpha = 0.92f),
+                            0.28f to Color.White.copy(alpha = 0.30f),
+                            0.66f to Color.Black.copy(alpha = 0.04f),
+                            1f to Color.Black.copy(alpha = 0.10f),
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                        style = Stroke(width = 1.1.dp.toPx()),
+                    )
+                    val inset = 1.5.dp.toPx()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = if (isDark) 0.12f else 0.42f),
+                        topLeft = Offset(inset, inset),
+                        size = Size(w - inset * 2, h - inset * 2),
+                        cornerRadius = CornerRadius((radiusPx - inset).coerceAtLeast(0f), (radiusPx - inset).coerceAtLeast(0f)),
+                        style = Stroke(width = 0.7.dp.toPx()),
+                    )
+                }
             },
     ) {
         content()
     }
 }
 
+@Composable
+private fun rememberLiquidGlassSurfaceMeta() = Unit
 /**
  * 液态玻璃分段标签栏：
  * - 选中项是独立的一枚玻璃透镜，带弹簧阻尼滑动到目标标签；
@@ -357,7 +357,6 @@ fun LiquidGlassTabBar(
     val safeIndex = selectedIndex.coerceIn(0, titles.lastIndex)
     var dragDp by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
-    val rowLayer = rememberGraphicsLayer()
 
     LiquidGlassSurface(
         modifier = modifier,
@@ -406,23 +405,6 @@ fun LiquidGlassTabBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(pad)
-                    .drawWithContent {
-                        rowLayer.record { this@drawWithContent.drawContent() }
-                        val left = lensLeft.toPx()
-                        val width = lensW.toPx()
-                        val height = lensHeight.toPx()
-                        val cut = Path().apply {
-                            fillType = PathFillType.EvenOdd
-                            addRect(Rect(0f, 0f, size.width, size.height))
-                            addRoundRect(
-                                RoundRect(
-                                    Rect(left, 0f, left + width, height),
-                                    CornerRadius(height / 2f, height / 2f),
-                                ),
-                            )
-                        }
-                        clipPath(cut) { drawLayer(rowLayer) }
-                    }
                     .pointerInput(titles.size, safeIndex) {
                         if (titles.size <= 1) return@pointerInput
                         detectHorizontalDragGestures(
@@ -517,12 +499,6 @@ fun LiquidGlassTabBar(
                     .clip(pillShape)
                     .drawBehind {
                         drawLiquidGlassLensBackdrop(isDark, accent, motionPx)
-                        val left = lensLeft.toPx()
-                        translate(left = -left) {
-                            scale(1.08f, 1.08f, pivot = Offset(size.width / 2f, size.height / 2f)) {
-                                drawLayer(rowLayer)
-                            }
-                        }
                         drawLiquidGlassLensRim(isDark)
                     },
             )
