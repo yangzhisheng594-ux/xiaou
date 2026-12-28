@@ -91,6 +91,21 @@ class YktSessionStore(context: Context) {
     }
 
     fun clear() = prefs.edit().remove("sessionid").remove("name").remove("uid").apply()
+
+    /** 扫码登录 pending 的 token：切去微信授权时 App 被回收，回来还能接着轮询完成登录。 */
+    fun savePending(region: YktRegion, token: String) =
+        prefs.edit().putString("pending_region", region.name).putString("pending_token", token)
+            .putLong("pending_at", System.currentTimeMillis()).apply()
+
+    fun pendingLogin(): Pair<YktRegion, String>? {
+        val token = prefs.getString("pending_token", "").orEmpty()
+        val at = prefs.getLong("pending_at", 0L)
+        if (token.isBlank() || System.currentTimeMillis() - at > 290_000L) return null
+        val r = runCatching { YktRegion.valueOf(prefs.getString("pending_region", "")!!) }.getOrNull() ?: return null
+        return r to token
+    }
+
+    fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_at").apply()
 }
 
 class YktClient(val region: YktRegion, private val sessionId: String) {
@@ -180,6 +195,16 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                         if (body != null && statusOk(body) && body.optJSONObject("data") != null) {
                             if (sid == null) throw YktException("登录成功但未拿到 sessionid，请重试")
                             val data = body.optJSONObject("data")!!
+                            if (sid == null) {
+                                // 少数区域不回 Set-Cookie，sessionid 放在 data 里
+                                val fromBody = listOf("sessionid", "sessionId", "session_id", "cookie")
+                                    .map { data.optString(it).trim() }
+                                    .firstOrNull { it.isNotBlank() }
+                                if (fromBody == null) throw YktException("登录成功但未拿到 sessionid，请重试")
+                                val uid = data.opt("UserID")?.toString().orEmpty()
+                                return@withContext fromBody.removePrefix("sessionid=").substringBefore(';') to
+                                    YktUser(uid, data.optString("Name"))
+                            }
                             val uid = data.opt("UserID")?.toString().orEmpty()
                             return@withContext sid to YktUser(uid, data.optString("Name"))
                         }

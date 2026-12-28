@@ -114,12 +114,21 @@ private fun YktTop(title: String, subtitle: String = "", onBack: (() -> Unit)? =
 private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktRegion) -> Unit, onLogged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var ticket by remember { mutableStateOf<YktQrTicket?>(null) }
-    var status by remember { mutableStateOf("") }
+    var pendingRegion by remember { mutableStateOf<YktRegion?>(null) }
+    var ticket by remember {
+        val pending = store.pendingLogin()
+        mutableStateOf(
+            pending?.let { (r, token) ->
+                pendingRegion = r
+                YktQrTicket("", token)
+            },
+        )
+    }
+    var status by remember { mutableStateOf(if (ticket != null) "检测到刚才的微信授权仍在有效期内，等待确认…" else "") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
-    val qr = remember(ticket) { ticket?.qrContent?.let { qrBitmap(it, 640) } }
+    val qr = remember(ticket) { ticket?.qrContent?.takeIf { it.isNotBlank() }?.let { qrBitmap(it, 640) } }
 
     if (webLogin) {
         YktWebLoginPane(region, onBack = { webLogin = false }, onLogged = { webLogin = false; onLogged() })
@@ -128,14 +137,21 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
 
     LaunchedEffect(ticket, region) {
         val t = ticket ?: return@LaunchedEffect
+        if (pendingRegion != null && pendingRegion != region) {
+            ticket = null
+            pendingRegion = null
+            return@LaunchedEffect
+        }
+        pendingRegion = null
         busy = true
         error = ""
-        status = "等待微信确认登录…"
+        if (status.isBlank()) status = "等待微信确认登录…"
         val deadline = System.currentTimeMillis() + 280_000
         try {
             while (isActive && System.currentTimeMillis() < deadline) {
                 val result = YktClient.pollLogin(region, t.token)
                 if (result != null) {
+                    store.clearPending()
                     store.save(region, result.first, result.second.name, result.second.userId)
                     status = "登录成功"
                     onLogged()
@@ -143,12 +159,14 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
                 }
             }
             if (isActive) {
+                store.clearPending()
                 status = "二维码已过期，请重新获取"
                 ticket = null
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            store.clearPending()
             error = e.message ?: "登录失败，请检查网络"
             ticket = null
         } finally {
@@ -175,7 +193,9 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
                 ticket = null
                 scope.launch {
                     try {
-                        ticket = YktClient.requestQr(region)
+                        val got = YktClient.requestQr(region)
+                        store.savePending(region, got.token)
+                        ticket = got
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -281,15 +301,32 @@ private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () 
     }
     LaunchedEffect(region) {
         while (isActive && !done) {
-            delay(800)
-            val sid = CookieManager.getInstance().getCookie(region.base).orEmpty()
-                .split(";").map { it.trim() }
-                .firstOrNull { it.startsWith("sessionid=") }
-                ?.substringAfter("=")?.trim().orEmpty()
+            delay(700)
+            val cm = CookieManager.getInstance()
+            val cookies = buildList {
+                add(cm.getCookie(region.base + "/web").orEmpty())
+                add(cm.getCookie(region.base).orEmpty())
+                add(cm.getCookie("https://www.yuketang.cn").orEmpty())
+                add(cm.getCookie("https://changjiang.yuketang.cn").orEmpty())
+            }.joinToString(";")
+            val sid = cookies.split(";").map { it.trim() }
+                .mapNotNull { part ->
+                    val idx = part.indexOf('=')
+                    if (idx <= 0) null else part.substring(0, idx).trim().takeIf { it == "sessionid" }
+                        ?.let { part.substring(idx + 1).trim() }
+                }
+                .firstOrNull { it.isNotEmpty() }
+                .orEmpty()
             if (sid.isEmpty()) continue
-            val user = runCatching { YktClient.verify(region, sid) }.getOrNull() ?: continue
+            var user: YktUser? = null
+            for (i in 0 until 2) {
+                user = runCatching { YktClient.verify(region, sid) }.getOrNull()
+                if (user != null) break
+                delay(400)
+            }
             done = true
-            store.save(region, sid, user.name, user.userId)
+            // 只要页面已经写入 sessionid 就先进课程页；verify 失败时由课程接口再判定，不再卡在登录页
+            store.save(region, sid, user?.name.orEmpty(), user?.userId.orEmpty())
             status = "登录成功"
             onLogged()
         }
