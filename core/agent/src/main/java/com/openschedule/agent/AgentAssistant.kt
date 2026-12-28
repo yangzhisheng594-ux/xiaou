@@ -12,4 +12,11 @@ interface AgentAssistant {
     fun running(context: Context, conversationId: String): Boolean
     fun replies(context: Context, conversationId: String): List<AgentReply>
     fun cancel(context: Context, conversationId: String)
+
+    /** 任务进行中的实时一句话与等待中的交互（确认 / 提问 / 接管）。 */
+    fun progress(context: Context, conversationId: String): AgentProgress = AgentProgress()
+    fun confirm(context: Context, conversationId: String, choice: AgentConfirmChoice) = Unit
+    fun answer(context: Context, conversationId: String, text: String) = Unit
+    fun resume(context: Context, conversationId: String) = Unit
+    fun finishTakeover(context: Context, conversationId: String, skip: Boolean) = Unit
 }

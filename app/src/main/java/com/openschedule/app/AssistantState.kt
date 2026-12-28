@@ -9,10 +9,12 @@ import android.util.Base64
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.openschedule.agent.AgentConfirmChoice
 import com.openschedule.agent.AgentHost
 import com.openschedule.agent.AgentMemory
 import com.openschedule.agent.AgentPersona
 import com.openschedule.agent.AgentPlatform
+import com.openschedule.agent.AgentPrompt
 import com.openschedule.core.data.securePreferences
 import com.openschedule.core.model.WeekMath
 import kotlinx.coroutines.*
@@ -35,6 +37,11 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false)
         private set
     var failure by mutableStateOf("")
+    var liveText by mutableStateOf("")
+        private set
+    var prompt by mutableStateOf<AgentPrompt?>(null)
+        private set
+    private var activeConversation: String? = null
     var panel by mutableStateOf("")
     var draft by mutableStateOf("")
     var photo by mutableStateOf<Uri?>(null)
@@ -241,12 +248,17 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                             engine.conversation(app) ?: throw ChatProblem("小U 引擎还没准备好，请重启应用后再试。")
                         }
                         val before = withContext(Dispatchers.IO) { engine.replies(app, conv).size }
+                        activeConversation = conv
                         if (!withContext(Dispatchers.IO) { engine.send(app, conv, q) })
                             throw ChatProblem("小U 任务服务没有启动成功，请重试。")
                         val turn = withContext(Dispatchers.IO) {
                             val deadline = System.currentTimeMillis() + 15 * 60 * 1000L
                             var idle = 0
                             while (System.currentTimeMillis() < deadline) {
+                                val live = engine.progress(app, conv)
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (busy) { liveText = live.text; prompt = live.prompt }
+                                }
                                 val turns = engine.replies(app, conv)
                                 if (turns.size > before) return@withContext turns.last()
                                 if (engine.running(app, conv)) idle = 0 else idle++
@@ -280,8 +292,44 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                 // 已发出（无论成功或本地回答）后临时截图不再需要；失败时保留，方便用户直接重试。
                 if (sent) discardPhoto(attachment)
                 busy = false
+                liveText = ""
+                prompt = null
+                activeConversation = null
             }
         }
+    }
+
+    fun confirmPrompt(choice: AgentConfirmChoice) {
+        val conv = activeConversation ?: return
+        prompt = null
+        liveText = if (choice == AgentConfirmChoice.DECLINE) "已拒绝，继续处理…" else "已同意，继续处理…"
+        runCatching { agent.assistant.confirm(getApplication(), conv, choice) }
+            .onFailure { failure = "确认没有送达，请重试。" }
+    }
+
+    fun answerPrompt(text: String) {
+        val conv = activeConversation ?: return
+        val answer = text.trim()
+        if (answer.isEmpty()) return
+        prompt = null
+        draft = ""
+        liveText = "已收到回答，继续处理…"
+        runCatching { agent.assistant.answer(getApplication(), conv, answer) }
+            .onFailure { failure = "回答没有送达，请重试。" }
+    }
+
+    fun resumePrompt() {
+        val conv = activeConversation ?: return
+        prompt = null
+        liveText = "继续处理…"
+        runCatching { agent.assistant.resume(getApplication(), conv) }
+    }
+
+    fun finishTakeoverPrompt(skip: Boolean) {
+        val conv = activeConversation ?: return
+        prompt = null
+        liveText = if (skip) "已跳过，继续处理…" else "已交回，继续处理…"
+        runCatching { agent.assistant.finishTakeover(getApplication(), conv, skip) }
     }
 }
 

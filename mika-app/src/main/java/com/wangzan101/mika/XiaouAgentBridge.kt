@@ -1,12 +1,17 @@
 package com.wangzan101.mika
 
 import android.content.Context
+import com.wangzan101.mika.core.action.ConfirmChoice
+import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.model.Capabilities
 import com.wangzan101.mika.core.model.ModelRole
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.connect
+import com.wangzan101.mika.task.ConfirmationCopy
+import com.wangzan101.mika.task.ConfirmationNotifier
 import com.wangzan101.mika.task.TaskService
+import com.wangzan101.mika.task.TaskRun
 
 /**
  * 把小U 自写的聊天面板接到 Mika 的 Agent 运行时上：
@@ -76,4 +81,84 @@ object XiaouAgentBridge {
         val a = app(context) ?: return
         runCatching { TaskService.cancel(a, a.taskState.run(conversationId)?.key) }
     }
+
+    /** 当前任务在做什么，以及是否停在等用户确认/回答/接管。 */
+    fun progress(context: Context, conversationId: String): XiaouProgress {
+        val a = app(context) ?: return XiaouProgress()
+        val run = a.taskState.run(conversationId) ?: return XiaouProgress()
+        val state = run.state.value
+        val running = state is TaskState.Running || state is TaskState.Held || state is TaskState.WaitingInput ||
+            state is TaskState.WaitingConfirmation || state is TaskState.WaitingTakeover
+        val text = when (state) {
+            is TaskState.Running -> state.narration?.takeIf { it.isNotBlank() }
+                ?: state.reason?.takeIf { it.isNotBlank() }
+                ?: state.note.takeIf { it.isNotBlank() } ?: "正在处理…"
+            is TaskState.Held -> state.reason.why.ifBlank { "等待条件满足…" }
+            is TaskState.WaitingInput -> "等你回答"
+            is TaskState.WaitingConfirmation -> "等你确认"
+            is TaskState.WaitingTakeover -> "等你处理"
+            else -> ""
+        }
+        var kind: String? = null
+        var detail = ""
+        var options: List<String> = emptyList()
+        var taskWide = false
+        when (state) {
+            is TaskState.WaitingConfirmation -> {
+                val r = state.request
+                val appName = ConfirmationNotifier.appLabel(a, r.app)
+                kind = "confirm"
+                detail = ConfirmationCopy.detail(r, appName)
+                taskWide = state.taskWide
+            }
+            is TaskState.WaitingInput -> {
+                kind = "input"
+                detail = state.prompt
+                options = state.options.orEmpty()
+            }
+            is TaskState.WaitingTakeover -> {
+                kind = "takeover"
+                detail = run.takeoverMessage(state) ?: state.message
+            }
+            else -> Unit
+        }
+        return XiaouProgress(running, text, kind, detail, options, taskWide)
+    }
+
+    fun confirm(context: Context, conversationId: String, choice: String) {
+        val a = app(context) ?: return
+        val run = a.taskState.run(conversationId) ?: return
+        val waiting = run.state.value as? TaskState.WaitingConfirmation ?: return
+        val mapped = when (choice) {
+            "TASK" -> ConfirmChoice.Task
+            "DECLINE" -> ConfirmChoice.Deny
+            else -> ConfirmChoice.Once
+        }
+        run.confirm(mapped, ConfirmationNotifier.requestKey(waiting))
+    }
+
+    fun answer(context: Context, conversationId: String, text: String) {
+        val a = app(context) ?: return
+        val run = a.taskState.run(conversationId) ?: return
+        run.answer(text.trim()) { }
+    }
+
+    fun resume(context: Context, conversationId: String) {
+        app(context)?.taskState?.run(conversationId)?.resume()
+    }
+
+    fun finishTakeover(context: Context, conversationId: String, skip: Boolean) {
+        val run = app(context)?.taskState?.run(conversationId) ?: return
+        if (skip) run.skip(null) else run.finishedMyself(null)
+    }
+
+    /** 给适配层用的纯数据快照，不让 mika-app 反向依赖业务端口。 */
+    data class XiaouProgress(
+        val running: Boolean = false,
+        val text: String = "",
+        val promptKind: String? = null,
+        val detail: String = "",
+        val options: List<String> = emptyList(),
+        val taskWide: Boolean = false,
+    )
 }

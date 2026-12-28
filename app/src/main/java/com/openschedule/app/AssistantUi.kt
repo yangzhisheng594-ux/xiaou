@@ -33,8 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
@@ -52,8 +54,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.core.content.ContextCompat
+import com.openschedule.agent.AgentConfirmChoice
+import com.openschedule.agent.AgentHost
+import com.openschedule.agent.AgentPrompt
+import com.openschedule.agent.AgentVoiceSession
 import com.openschedule.app.support.DockMath
 import com.openschedule.app.support.DockBounds
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -239,6 +247,58 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
     }
     var speaker by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(Unit) { onDispose { speaker?.shutdown(); speaker = null } }
+    val scope = rememberCoroutineScope()
+    val agentVoice = remember { AgentHost.of(context.applicationContext).voice }
+    var voiceSession by remember { mutableStateOf<AgentVoiceSession?>(null) }
+    var listening by remember { mutableStateOf(false) }
+    var micGranted by remember { mutableStateOf(false) }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micGranted = granted
+        if (!granted) Toast.makeText(context, "需要麦克风权限才能语音输入。", Toast.LENGTH_SHORT).show()
+    }
+    val beginVoice: () -> Unit = {
+        val session = runCatching { agentVoice.start(context.applicationContext, "zh-CN") }.getOrNull()
+        if (session == null) {
+            Toast.makeText(context, "语音引擎启动失败。", Toast.LENGTH_SHORT).show()
+        } else {
+            voiceSession = session
+            listening = true
+            s.failure = ""
+            scope.launch {
+                session.events.collect { ev ->
+                    when (ev.kind) {
+                        "partial" -> s.draft = (ev.stable + ev.tail).take(6000)
+                        "final" -> {
+                            if (ev.text.isNotBlank()) s.draft = ev.text.take(6000)
+                            if (voiceSession === session) { voiceSession = null; listening = false }
+                        }
+                        "failed" -> {
+                            s.failure = ev.reason.ifBlank { "语音输入不可用。" }
+                            if (voiceSession === session) { voiceSession = null; listening = false }
+                        }
+                    }
+                }
+                if (voiceSession === session) { voiceSession = null; listening = false }
+            }
+        }
+    }
+    LaunchedEffect(micGranted) { if (micGranted) beginVoice() }
+    DisposableEffect(Unit) { onDispose { voiceSession?.cancel(); voiceSession = null } }
+    val micClick: () -> Unit = {
+        if (listening) {
+            voiceSession?.release()
+            listening = false
+        } else if (!s.busy) {
+            if (!agentVoice.available(context.applicationContext)) {
+                voice()
+            } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                micGranted = false
+                micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                beginVoice()
+            }
+        }
+    }
     val readAloud: (String) -> Unit = { text ->
         speaker?.shutdown()
         speaker = TextToSpeech(context.applicationContext) { status ->
@@ -361,6 +421,13 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
         if (s.busy) {
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = AgentBlue, trackColor = Color(0x222F6BFF))
+            if (s.liveText.isNotBlank()) {
+                Text(s.liveText, Modifier.padding(top = 6.dp), fontSize = 12.sp, color = AgentMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        s.prompt?.let { prompt ->
+            Spacer(Modifier.height(8.dp))
+            AgentPromptCard(prompt, s)
         }
         if (s.failure.isNotEmpty()) Text(s.failure, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
         if (s.photo != null) {
@@ -385,7 +452,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
                     enabled = !s.busy, modifier = Modifier.size(40.dp),
                 ) { Icon(Icons.Rounded.Image, "选择图片", tint = AgentInk) }
                 Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
-                    if (s.draft.isEmpty()) Text("帮我看看这页", fontSize = 15.sp, color = Color(0xFF9AA1AD), maxLines = 1)
+                    if (s.draft.isEmpty()) Text(if (listening) "正在听，再点一次麦克风结束" else "帮我看看这页", fontSize = 15.sp, color = Color(0xFF9AA1AD), maxLines = 1)
                     BasicTextField(
                         value = s.draft,
                         onValueChange = { s.draft = it.take(6000); s.failure = "" },
@@ -396,8 +463,8 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
                         cursorBrush = SolidColor(AgentBlue),
                     )
                 }
-                IconButton(voice, enabled = !s.busy, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Rounded.Mic, "语音输入", tint = AgentInk, modifier = Modifier.size(21.dp))
+                IconButton(micClick, enabled = !s.busy, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Rounded.Mic, "语音输入", tint = if (listening) Color(0xFFE5484D) else AgentInk, modifier = Modifier.size(21.dp))
                 }
                 Surface(
                     onClick = send,
@@ -423,4 +490,64 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清空本机对话？") },
         text = { Text("已保存的偏好会保留。此操作无法撤销。") }, confirmButton = { TextButton({ s.clear(); clearing = false }) { Text("清空") } },
         dismissButton = { TextButton({ clearing = false }) { Text("取消") } })
+}
+
+/** 小U 执行中被 Mika 工具链拦住时的应用内交互卡：确认花钱/删除、回答问题、接手处理。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AgentPromptCard(prompt: AgentPrompt, s: AssistantState) {
+    Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFFFFFFF), border = BorderStroke(1.dp, Color(0xFFD7E2FF)), shadowElevation = 2.dp) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            when (prompt) {
+                is AgentPrompt.Confirm -> {
+                    Text("需要你确认", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AgentInk)
+                    Spacer(Modifier.height(4.dp))
+                    Text(prompt.detail, fontSize = 13.sp, color = AgentInk, lineHeight = 19.sp)
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(onClick = { s.confirmPrompt(AgentConfirmChoice.ONCE) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) { Text("仅本次同意", fontSize = 13.sp) }
+                        if (prompt.taskWide) TextButton(onClick = { s.confirmPrompt(AgentConfirmChoice.TASK) }) { Text("本任务同类都允许", fontSize = 13.sp) }
+                        TextButton(onClick = { s.confirmPrompt(AgentConfirmChoice.DECLINE) }) { Text("拒绝", fontSize = 13.sp, color = Color(0xFFE5484D)) }
+                    }
+                }
+                is AgentPrompt.Input -> {
+                    var reply by remember(prompt) { mutableStateOf("") }
+                    Text("小U 想问你", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AgentInk)
+                    Spacer(Modifier.height(4.dp))
+                    Text(prompt.prompt, fontSize = 13.sp, color = AgentInk, lineHeight = 19.sp)
+                    if (prompt.options.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            prompt.options.forEach { option ->
+                                Surface(onClick = { s.answerPrompt(option) }, shape = CircleShape, color = Color(0xFFF2F6FF), border = BorderStroke(1.dp, Color(0xFFD7E2FF))) {
+                                    Text(option, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 13.sp, color = AgentBlue)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = Color(0xFFF5F7FB), border = BorderStroke(1.dp, Color(0xFFE1E6F0))) {
+                            Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                if (reply.isEmpty()) Text("输入回答…", fontSize = 13.sp, color = Color(0xFF9AA1AD))
+                                BasicTextField(reply, { reply = it.take(1000) }, Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 14.sp, color = AgentInk), cursorBrush = SolidColor(AgentBlue))
+                            }
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        TextButton(onClick = { s.answerPrompt(reply) }, enabled = reply.isNotBlank()) { Text("回答", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+                is AgentPrompt.Takeover -> {
+                    Text("需要你接手一下", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AgentInk)
+                    Spacer(Modifier.height(4.dp))
+                    Text(prompt.detail, fontSize = 13.sp, color = AgentInk, lineHeight = 19.sp)
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(onClick = { s.finishTakeoverPrompt(false) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) { Text("我已处理完，继续", fontSize = 13.sp) }
+                        TextButton(onClick = { s.finishTakeoverPrompt(true) }) { Text("跳过这步", fontSize = 13.sp) }
+                    }
+                }
+            }
+        }
+    }
 }

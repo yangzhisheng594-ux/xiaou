@@ -14,6 +14,7 @@ interface AgentPlatform {
     val assistantRole: DefaultAssistantRole
     val device: DeviceAccess
     val skills: SkillTeaching
+    val voice: AgentVoice
 }
 
 /** 运行时唯一实例的注册处：宿主 Application 启动时安装，其它模块按需取用。 */

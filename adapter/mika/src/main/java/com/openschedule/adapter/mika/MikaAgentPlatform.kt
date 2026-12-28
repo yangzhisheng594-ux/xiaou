@@ -5,6 +5,7 @@ import com.openschedule.agent.AgentAssistant
 import com.openschedule.agent.AgentMemory
 import com.openschedule.agent.AgentPersona
 import com.openschedule.agent.AgentPlatform
+import com.openschedule.agent.AgentVoice
 import com.openschedule.agent.AutomationAccess
 import com.openschedule.agent.DefaultAssistantRole
 import com.openschedule.agent.DeviceAccess
@@ -20,6 +21,7 @@ class MikaAgentPlatform(context: Context) : AgentPlatform {
     override val assistantRole: DefaultAssistantRole = MikaAssistantRole
     override val device: DeviceAccess = MikaDeviceAccess
     override val skills: SkillTeaching by lazy { MikaSkillTeaching(appContext) }
+    override val voice: AgentVoice by lazy { MikaVoice(appContext) }
 }
 
 /** 适配器唯一入口：给宿主 Application 构造一套端口实现。 */

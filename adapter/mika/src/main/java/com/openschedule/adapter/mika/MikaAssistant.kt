@@ -2,6 +2,9 @@ package com.openschedule.adapter.mika
 
 import android.content.Context
 import com.openschedule.agent.AgentAssistant
+import com.openschedule.agent.AgentConfirmChoice
+import com.openschedule.agent.AgentProgress
+import com.openschedule.agent.AgentPrompt
 import com.openschedule.agent.AgentReply
 import com.wangzan101.mika.XiaouAgentBridge
 
@@ -22,4 +25,27 @@ class MikaAssistant : AgentAssistant {
 
     override fun cancel(context: Context, conversationId: String) =
         XiaouAgentBridge.cancel(context, conversationId)
+
+    override fun progress(context: Context, conversationId: String): AgentProgress {
+        val p = XiaouAgentBridge.progress(context, conversationId)
+        val prompt = when (p.promptKind) {
+            "confirm" -> AgentPrompt.Confirm(p.detail, p.taskWide)
+            "input" -> AgentPrompt.Input(p.detail, p.options)
+            "takeover" -> AgentPrompt.Takeover(p.detail)
+            else -> null
+        }
+        return AgentProgress(p.running, p.text, prompt)
+    }
+
+    override fun confirm(context: Context, conversationId: String, choice: AgentConfirmChoice) =
+        XiaouAgentBridge.confirm(context, conversationId, choice.name)
+
+    override fun answer(context: Context, conversationId: String, text: String) =
+        XiaouAgentBridge.answer(context, conversationId, text)
+
+    override fun resume(context: Context, conversationId: String) =
+        XiaouAgentBridge.resume(context, conversationId)
+
+    override fun finishTakeover(context: Context, conversationId: String, skip: Boolean) =
+        XiaouAgentBridge.finishTakeover(context, conversationId, skip)
 }
