@@ -306,7 +306,7 @@ class UpdateViewModel(
         // 不把旧 main 分支放进备用源：它仍指向 1.2.x 旧基座，会被误判为更高版本。
         val MANIFEST_URLS = listOf(
             "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/v0.1.0-alpha02/update.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/v0.1.0-alpha03/update.json",
         )
     }
 }
