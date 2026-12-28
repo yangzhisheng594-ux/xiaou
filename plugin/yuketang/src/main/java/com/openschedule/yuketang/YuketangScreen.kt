@@ -1,7 +1,17 @@
 package com.openschedule.yuketang
 
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,8 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,18 +112,25 @@ private fun YktTop(title: String, subtitle: String = "", onBack: (() -> Unit)? =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktRegion) -> Unit, onLogged: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var ticket by remember { mutableStateOf<YktQrTicket?>(null) }
     var status by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var webLogin by remember { mutableStateOf(false) }
     val qr = remember(ticket) { ticket?.qrContent?.let { qrBitmap(it, 640) } }
+
+    if (webLogin) {
+        YktWebLoginPane(region, onBack = { webLogin = false }, onLogged = { webLogin = false; onLogged() })
+        return
+    }
 
     LaunchedEffect(ticket, region) {
         val t = ticket ?: return@LaunchedEffect
         busy = true
         error = ""
-        status = "请用微信扫一扫，并在手机上确认登录"
+        status = "等待微信确认登录…"
         val deadline = System.currentTimeMillis() + 280_000
         try {
             while (isActive && System.currentTimeMillis() < deadline) {
@@ -138,9 +157,9 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        YktTop("雨课堂", "小U 原生登录 · 扫码一次即可")
+        YktTop("雨课堂", "小U 原生登录 · 微信授权 / 账号密码")
         Spacer(Modifier.height(16.dp))
-        Text("选择学校使用的雨课堂分区（选错区扫了会无效）", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("选择学校使用的雨课堂分区（选错区登录后看不到课）", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             YktRegion.entries.forEach { r ->
                 FilterChip(selected = region == r, onClick = { if (!busy) { onRegion(r); ticket = null; status = ""; error = "" } }, label = { Text(r.label) })
@@ -168,19 +187,139 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
             },
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy,
-        ) { Text(if (ticket == null) "获取扫码登录二维码" else "刷新二维码") }
+        ) { Text(if (ticket == null) "获取微信授权二维码" else "刷新二维码") }
         Spacer(Modifier.height(20.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (qr != null) {
                 Image(qr.asImageBitmap(), contentDescription = "登录二维码", modifier = Modifier.size(240.dp))
             }
         }
+        if (qr != null) {
+            Text(
+                "同一台手机也能授权：① 存二维码到相册 → ② 打开微信「扫一扫」→ 右上角「相册」选刚存的二维码 → 确认登录，小U 自动进入。",
+                Modifier.padding(top = 10.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        val bmp = qr ?: return@Button
+                        val ok = saveQrToGallery(context, bmp)
+                        status = if (ok) "已存到相册（Pictures/小U）。打开微信 → 扫一扫 → 相册 → 选刚存的二维码 → 确认登录"
+                        else "保存失败，请检查相册权限"
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("① 保存二维码") }
+                FilledTonalButton(onClick = { openWeChat(context) }, modifier = Modifier.weight(1f)) { Text("② 打开微信") }
+            }
+        }
         if (status.isNotBlank()) Text(status, Modifier.padding(top = 12.dp), fontSize = 14.sp)
         if (error.isNotBlank()) Text(error, Modifier.padding(top = 12.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick = { webLogin = true }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text("用账号密码登录（内置网页）") }
+        Text(
+            "在雨课堂公众号「我的 → 设置 → 登录密码」设过密码的，可在小U 内置网页里切到「账号密码登录」；登录成功会自动取回会话。",
+            Modifier.padding(top = 6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
             "登录后小U 只读取你的课程、课件、回放时间线、成绩和讨论区；不会代替你签到或答题。sessionid 只存在本机 App 私有目录。",
-            Modifier.padding(top = 18.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Modifier.padding(top = 12.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+private const val YKT_DESKTOP_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+/** 内置网页登录：打开雨课堂官方网页版（账号密码登录），登录后从 WebView 的 Cookie 取回 sessionid。 */
+@Composable
+private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () -> Unit) {
+    val context = LocalContext.current
+    val store = remember { YktSessionStore(context) }
+    var status by remember { mutableStateOf("在页面右上角切到「账号密码登录」，输入手机号/邮箱 + 密码；登录成功后自动取回会话") }
+    var done by remember { mutableStateOf(false) }
+    BackHandler { onBack() }
+    Column(Modifier.fillMaxSize()) {
+        YktTop("雨课堂 · 网页登录", region.label, onBack = onBack)
+        Text(status, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.databaseEnabled = true
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.setSupportZoom(true)
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
+                    settings.userAgentString = YKT_DESKTOP_UA
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    webViewClient = object : WebViewClient() {
+                        // 官方网页版是 PC 布局且写死了 device-width 视口，改成 1280 宽让 WebView 整体缩放到屏内
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            view.evaluateJavascript(
+                                "(function(){var m=document.querySelector('meta[name=viewport]');" +
+                                    "if(m&&m.content.indexOf('1280')<0){m.content='width=1280';}})()",
+                                null,
+                            )
+                        }
+
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            val u = request.url.toString()
+                            if (u.startsWith("weixin://")) {
+                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                return true
+                            }
+                            return false
+                        }
+                    }
+                    loadUrl(region.base + "/web")
+                }
+            },
+        )
+    }
+    LaunchedEffect(region) {
+        while (isActive && !done) {
+            delay(800)
+            val sid = CookieManager.getInstance().getCookie(region.base).orEmpty()
+                .split(";").map { it.trim() }
+                .firstOrNull { it.startsWith("sessionid=") }
+                ?.substringAfter("=")?.trim().orEmpty()
+            if (sid.isEmpty()) continue
+            val user = runCatching { YktClient.verify(region, sid) }.getOrNull() ?: continue
+            done = true
+            store.save(region, sid, user.name, user.userId)
+            status = "登录成功"
+            onLogged()
+        }
+    }
+}
+
+/** 把二维码存进系统相册（Pictures/小U），供微信「扫一扫 → 相册」在同一台手机上识别。 */
+private fun saveQrToGallery(context: Context, bitmap: Bitmap): Boolean = runCatching {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "xiaou_yuketang_qr_${System.currentTimeMillis()}.png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/小U")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    val ok = resolver.openOutputStream(uri)?.use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) } ?: false
+    values.clear()
+    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+    resolver.update(uri, values, null, null)
+    ok
+}.getOrDefault(false)
+
+private fun openWeChat(context: Context) {
+    val intent = context.packageManager.getLaunchIntentForPackage("com.tencent.mm")
+    if (intent == null) {
+        Toast.makeText(context, "未安装微信", Toast.LENGTH_SHORT).show()
+    } else {
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { Toast.makeText(context, "打不开微信：${it.message}", Toast.LENGTH_SHORT).show() }
     }
 }
 
@@ -216,7 +355,7 @@ private fun CourseListPane(
     )
     when {
         needLogin -> Column(Modifier.padding(20.dp)) {
-            Text("登录已失效，请重新扫码登录。")
+            Text("登录已失效，请重新登录。")
             Button({ store.clear(); onLoginExpired() }, Modifier.padding(top = 12.dp)) { Text("重新登录") }
         }
         courses == null && error.isBlank() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
