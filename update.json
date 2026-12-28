@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha02",
-  "title": "小U · 0.1.0-alpha02 校内试用预览",
-  "notes": "增加成绩加密缓存与可选应用内更新提示、学堂本机跨内容搜索、日/周待办提醒，以及需用户确认两次的默认助理截图。仅在一加13和校内网络验收后对外推广。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha02",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha02/xiaou-0.1.0-alpha02.apk",
-  "sha256": "7de6602c55db36323b405dd483d10492302e7c7b1e8637c868648a39f5cc5df4",
-  "sizeBytes": 76470044
+  "version": "0.1.0-alpha03",
+  "title": "小U · 0.1.0-alpha03 校内试用预览",
+  "notes": "锁定竖屏；跳一跳补齐原版音效与触感反馈；小游戏新增华农猜一猜、井字棋、五子棋、中国象棋、9路围棋，2048 升级为华农风物「合成华农」；办事指南改为提示以学校当期通知为准。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha03",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha03/xiaou-0.1.0-alpha03.apk",
+  "sha256": "6b25344187b81b8a6d00e1eed3b8d1a96197a17eb9de2c2bc05182c25230c505",
+  "sizeBytes": 72255291
 }

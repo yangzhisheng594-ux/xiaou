@@ -1,0 +1,185 @@
+package com.openschedule.app
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.openschedule.app.go.GoGameState
+import com.openschedule.app.go.GoPhase
+import com.openschedule.app.go.GoPoint
+import com.openschedule.app.go.GoRejection
+import com.openschedule.app.go.Stone
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+@Composable
+internal fun GoGameScreen(onBack: () -> Unit) {
+    val state = remember { GoGameState(9) }
+    var version by remember { mutableIntStateOf(0) }
+
+    val tick = state.version
+    val phase = state.phase
+    val turn = state.turn
+    val rejection = state.rejection
+    val autoPassed = state.autoPassed
+    val dead = state.deadStones.toSet()
+    val result = state.result
+    val winner = state.winner
+
+    fun sideName(stone: Stone) = when (stone) {
+        Stone.BLACK -> "黑"
+        Stone.WHITE -> "白"
+        Stone.EMPTY -> "空"
+    }
+
+    val statusText = when (phase) {
+        GoPhase.PLAYING -> when {
+            autoPassed != null -> "${sideName(autoPassed)}方无处可下，已自动虚手；轮到${sideName(turn)}棋"
+            rejection == GoRejection.OCCUPIED -> "这里已经有棋子了"
+            rejection == GoRejection.SUICIDE -> "不能下自杀手（落子后整块无气）"
+            rejection == GoRejection.KO -> "打劫禁着：不能马上提回刚才那一子"
+            else -> "轮到${sideName(turn)}棋落子"
+        }
+        GoPhase.SCORING -> "数子阶段：点掉死子，再确认数子"
+        GoPhase.FINISHED -> when {
+            result != null -> {
+                val w = when (result.winner) {
+                    Stone.BLACK -> "黑"
+                    Stone.WHITE -> "白"
+                    Stone.EMPTY -> "和"
+                }
+                "${w}胜 ${"%.2f".format(result.margin)} 子 · 黑 ${"%.2f".format(result.blackFinal)} / 白 ${"%.2f".format(result.whiteFinal)}"
+            }
+            winner != null -> "${sideName(winner)}获胜（对方认输）"
+            else -> "对局结束"
+        }
+    }
+
+    GameShell(
+        "围棋 · 9 路",
+        onBack,
+        "双人同屏 · 中国规则数子（黑贴 3.75 子）；连续两次虚手后点死子数子",
+        trailing = { TextButton({ state.newGame(); version++ }) { Text("重开") } },
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatChip("轮到", if (phase == GoPhase.PLAYING) "${sideName(turn)}棋" else "—", Modifier.weight(1f))
+            StatChip("阶段", when (phase) { GoPhase.PLAYING -> "对弈"; GoPhase.SCORING -> "数子"; GoPhase.FINISHED -> "终局" }, Modifier.weight(1f))
+        }
+        Text(
+            statusText,
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            color = when {
+                rejection != null && phase == GoPhase.PLAYING -> Color(0xFFC73A32)
+                phase == GoPhase.FINISHED -> Color(0xFF2E9B6E)
+                else -> MaterialTheme.colorScheme.onSurface
+            },
+        )
+        Canvas(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFFD9B87C))
+                .pointerInput(phase, version) {
+                    detectTapGestures { offset ->
+                        if (phase != GoPhase.FINISHED) {
+                            val cell = size.width / 9.6f
+                            val pad = cell * 0.8f
+                            val x = ((offset.x - pad) / cell).roundToInt()
+                            val y = ((offset.y - pad) / cell).roundToInt()
+                            if (x in 0..8 && y in 0..8) {
+                                state.tapIntersection(x, y)
+                                version++
+                            }
+                        }
+                    }
+                },
+        ) {
+            val t = state.version
+            val cell = size.width / 9.6f
+            val pad = cell * 0.8f
+            val lineColor = Color(0xFF5D4220)
+            val stroke = 1.1.dp.toPx()
+            for (i in 0..8) {
+                val q = pad + i * cell
+                drawLine(lineColor, Offset(pad, q), Offset(pad + 8 * cell, q), strokeWidth = stroke)
+                drawLine(lineColor, Offset(q, pad), Offset(q, pad + 8 * cell), strokeWidth = stroke)
+            }
+            for ((sx, sy) in listOf(2 to 2, 2 to 6, 4 to 4, 6 to 2, 6 to 6)) {
+                drawCircle(lineColor, radius = cell * 0.08f, center = Offset(pad + sx * cell, pad + sy * cell))
+            }
+            val last = state.board.lastMove
+            for (y in 0..8) for (x in 0..8) {
+                val stone = state.board.stoneAt(x, y)
+                if (stone == Stone.EMPTY) continue
+                val center = Offset(pad + x * cell, pad + y * cell)
+                val radius = cell * 0.44f
+                val brush = if (stone == Stone.BLACK) {
+                    Brush.radialGradient(
+                        listOf(Color(0xFF5A5A5A), Color(0xFF0E0E0E)),
+                        center = center - Offset(radius * 0.3f, radius * 0.3f),
+                        radius = radius * 1.6f,
+                    )
+                } else {
+                    Brush.radialGradient(
+                        listOf(Color.White, Color(0xFFCFCFCF)),
+                        center = center - Offset(radius * 0.3f, radius * 0.3f),
+                        radius = radius * 1.6f,
+                    )
+                }
+                drawCircle(brush = brush, radius = radius, center = center)
+                if (last != null && last.x == x && last.y == y) {
+                    drawCircle(
+                        color = if (stone == Stone.BLACK) Color(0xFFFFC857) else Color(0xFFD64545),
+                        radius = cell * 0.09f,
+                        center = center,
+                    )
+                }
+                if (phase == GoPhase.SCORING && dead.contains(GoPoint(x, y))) {
+                    val r = radius * 0.62f
+                    drawLine(Color(0xFFD64545), Offset(center.x - r, center.y - r), Offset(center.x + r, center.y + r), strokeWidth = cell * 0.12f, cap = StrokeCap.Round)
+                    drawLine(Color(0xFFD64545), Offset(center.x - r, center.y + r), Offset(center.x + r, center.y - r), strokeWidth = cell * 0.12f, cap = StrokeCap.Round)
+                }
+            }
+        }
+        when (phase) {
+            GoPhase.PLAYING -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ state.pass(); version++ }) { Text("虚手") }
+                TextButton({ state.undo(); version++ }, enabled = state.canUndo()) { Text("悔棋") }
+                TextButton({
+                    state.resign(state.turn)
+                    version++
+                }) { Text("当前方认输") }
+            }
+            GoPhase.SCORING -> Button({ state.confirmScore(); version++ }, Modifier.fillMaxWidth()) { Text("确认数子") }
+            GoPhase.FINISHED -> Button({ state.newGame(); version++ }, Modifier.fillMaxWidth()) { Text("再来一局") }
+        }
+        Text(
+            "点交叉点落子；提子、禁自杀、打劫和双虚手终局都按围棋规则执行。「数子」阶段点棋子可整块标记为死子。",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

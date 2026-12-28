@@ -41,7 +41,7 @@ internal data class Guide(
         }
         return "$answer\n$source\n查询日期：$date"
     }
-    val source get() = "来源：华农办事入口 $url · ${checked?.let { "核对于 $it" } ?: "流程待校方核对"}"
+    val source get() = "来源：华农办事入口 $url · ${checked?.let { "核对于 $it" } ?: "具体以学校当期通知为准"}"
     val body get() = "$title · $audience\n材料：$materials\n步骤：$steps\n注意：$caution\n$source"
 }
 
@@ -82,7 +82,7 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(guide?.title ?: "办事指南", close)
         if (guide == null) {
-            Text("办理前请以学校当期通知为准。下列清单用于准备材料，尚未完成校方核对。", color = tone(3))
+            Text("办理前请以学校当期通知为准，下面的清单帮你提前准备材料和少跑一趟。", color = tone(3))
             guides.forEachIndexed { i, g -> ListItem(headlineContent = { Text(g.title) }, supportingContent = { Text(g.audience) },
                 trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { index = i }) }
         } else {

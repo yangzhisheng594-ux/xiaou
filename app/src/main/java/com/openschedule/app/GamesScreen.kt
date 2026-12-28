@@ -36,7 +36,7 @@ import kotlin.math.abs
 import com.openschedule.app.hop.HopScreen
 import com.openschedule.app.hop.rememberHopLandmarks
 
-private fun gamePrefs(context: Context): SharedPreferences =
+internal fun gamePrefs(context: Context): SharedPreferences =
     context.getSharedPreferences("xiaou_games", Context.MODE_PRIVATE)
 
 /** 小U 小游戏：离线可玩，记录只存本机，不接广告、不联网、不占额外资源。 */
@@ -52,6 +52,11 @@ internal fun GamesScreen(onBack: () -> Unit) {
     when (game) {
         "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
         "2048" -> Game2048(onBack = { game = "" })
+        "quiz" -> HzauQuizGame(onBack = { game = "" })
+        "tic" -> TicTacToeGame(onBack = { game = "" })
+        "gomoku" -> GomokuGameScreen(onBack = { game = "" })
+        "xiangqi" -> XiangqiGameScreen(onBack = { game = "" })
+        "go" -> GoGameScreen(onBack = { game = "" })
         "memory" -> MemoryGame(onBack = { game = "" })
         "reaction" -> ReactionGame(onBack = { game = "" })
         else -> GamesHub(onBack = onBack, open = { game = it })
@@ -68,13 +73,23 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
         Text("课间几分钟，离线也能玩。最高记录只保存在这台手机上。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         GameCard("跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, listOf(Color(0xFF6C63FF), Color(0xFF3B3FA8)),
             prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过") { open("hop") }
-        GameCard("2048", "数字合并", Icons.Rounded.GridView, listOf(Color(0xFF4C8DFF), Color(0xFF2F5BE0)),
-            prefs.getInt("best_2048", 0).takeIf { it > 0 }?.let { "最高分 $it" } ?: "还没玩过") { open("2048") }
+        GameCard("合成华农", "2048 · 华农风物", Icons.Rounded.GridView, listOf(Color(0xFF2E9B6E), Color(0xFF145C4A)),
+            prefs.getInt("best_2048", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过") { open("2048") }
+        GameCard("华农猜一猜", "看线索猜华农地标", Icons.Rounded.Lightbulb, listOf(Color(0xFFF0A23A), Color(0xFFC4611A)),
+            prefs.getInt("best_guess", 0).takeIf { it > 0 }?.let { "最高答对 $it 题" } ?: "还没玩过") { open("quiz") }
+        GameCard("井字棋", "人机 / 双人三连", Icons.Rounded.Apps, listOf(Color(0xFF3D8B7D), Color(0xFF1F5B54)),
+            prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过") { open("tic") }
+        GameCard("五子棋", "15 路 · 人机 / 双人", Icons.Rounded.BlurOn, listOf(Color(0xFF7C6A46), Color(0xFF4C3D24)),
+            prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过") { open("gomoku") }
+        GameCard("中国象棋", "双人同屏 · 红先黑后", Icons.Rounded.SportsEsports, listOf(Color(0xFFC45A3C), Color(0xFF7A2E1D)),
+            "经典规则") { open("xiangqi") }
+        GameCard("围棋", "9 路 · 双人同屏数子", Icons.Rounded.Circle, listOf(Color(0xFF3F4A5A), Color(0xFF1E2530)),
+            "中国规则") { open("go") }
         GameCard("记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, listOf(Color(0xFF22C55E), Color(0xFF0E9F6E)),
             prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过") { open("memory") }
         GameCard("反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
             prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过") { open("reaction") }
-        Text("更多小游戏后续继续加；不想要直接忽略即可，不影响其他功能。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("全部离线可玩，不联网、不看广告；成绩只保存在本机。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -96,7 +111,7 @@ private fun GameCard(title: String, subtitle: String, icon: androidx.compose.ui.
 }
 
 @Composable
-private fun GameShell(title: String, onBack: () -> Unit, subtitle: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(title, onBack, trailing = trailing)
@@ -173,18 +188,34 @@ private fun canMove2048(board: IntArray): Boolean {
 }
 
 private fun tileColor(v: Int): Color = when (v) {
-    0 -> Color(0xFFEDF1F7)
-    2 -> Color(0xFFF3F7FF)
-    4 -> Color(0xFFDCE9FF)
-    8 -> Color(0xFFA8C8FF)
-    16 -> Color(0xFF7FAAFF)
-    32 -> Color(0xFF5B8DF7)
-    64 -> Color(0xFF3F6FE8)
-    128 -> Color(0xFF36C7A5)
-    256 -> Color(0xFF2BAE8C)
-    512 -> Color(0xFFF0B23E)
-    1024 -> Color(0xFFED8D36)
-    else -> Color(0xFFE5484D)
+    0 -> Color(0xFFE8EFE4)
+    2 -> Color(0xFFF6FBF2)
+    4 -> Color(0xFFE2F3D4)
+    8 -> Color(0xFFC7E8AE)
+    16 -> Color(0xFFA3DB84)
+    32 -> Color(0xFF7FC85D)
+    64 -> Color(0xFF58AE45)
+    128 -> Color(0xFF2E9B6E)
+    256 -> Color(0xFF18856B)
+    512 -> Color(0xFFE0B23C)
+    1024 -> Color(0xFFD88A2B)
+    2048 -> Color(0xFFC45A23)
+    else -> Color(0xFF8C2F39)
+}
+
+private fun hzauTileName(v: Int): String = when (v) {
+    2 -> "种子"
+    4 -> "嫩芽"
+    8 -> "叶片"
+    16 -> "幼苗"
+    32 -> "稻穗"
+    64 -> "柑橘"
+    128 -> "银杏"
+    256 -> "南湖"
+    512 -> "狮子山"
+    1024 -> "主楼"
+    2048 -> "校训石"
+    else -> "华农大"
 }
 
 @Composable
@@ -208,7 +239,7 @@ private fun Game2048(onBack: () -> Unit) {
             }
         }
     }
-    GameShell("2048", onBack, if (reached) "已达成 2048，可继续挑战更高分" else "滑动屏幕或点方向键合并相同数字",
+    GameShell("合成华农 2048", onBack, if (reached) "已合成校训石，可继续冲 4096「华农大」" else "滑动或点方向键合并相同风物，从种子一路合成到校训石",
         trailing = {
             TextButton({ board = new2048(); score = 0; reached = false }) { Text("新开一局") }
         }) {
@@ -216,7 +247,7 @@ private fun Game2048(onBack: () -> Unit) {
             StatChip("得分", score.toString(), Modifier.weight(1f))
             StatChip("最高", best.toString(), Modifier.weight(1f))
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFFD9E3F2))
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFFD5E3D0))
             .pointerInput(over) {
                 var dx = 0f; var dy = 0f
                 detectDragGestures(
@@ -235,8 +266,12 @@ private fun Game2048(onBack: () -> Unit) {
                         for (c in 0 until 4) {
                             val v = board[r * 4 + c]
                             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(tileColor(v)), contentAlignment = Alignment.Center) {
-                                if (v > 0) Text(v.toString(), fontSize = if (v >= 1024) 20.sp else 26.sp, fontWeight = FontWeight.Bold,
-                                    color = if (v <= 4) Color(0xFF2B3B55) else Color.White, maxLines = 1)
+                                if (v > 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(v.toString(), fontSize = if (v >= 1024) 20.sp else 26.sp, fontWeight = FontWeight.Bold,
+                                        color = if (v <= 4) Color(0xFF2B3B55) else Color.White, maxLines = 1)
+                                    if (v >= 32) Text(hzauTileName(v), fontSize = 10.sp,
+                                        color = if (v <= 4) Color(0xFF2B3B55) else Color.White.copy(alpha = 0.88f), maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -244,7 +279,7 @@ private fun Game2048(onBack: () -> Unit) {
             }
             if (over) Box(Modifier.fillMaxSize().background(Color(0xCCFFFFFF)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("没有可合并的数字了", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("没有可合并的风物了", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Spacer(Modifier.height(8.dp))
                     Button({ board = new2048(); score = 0; reached = false }) { Text("再来一局") }
                 }
@@ -260,7 +295,7 @@ private fun Game2048(onBack: () -> Unit) {
 }
 
 @Composable
-private fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
+internal fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
