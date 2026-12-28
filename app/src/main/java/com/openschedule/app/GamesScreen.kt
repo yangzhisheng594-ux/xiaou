@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import kotlin.math.abs
+import com.openschedule.app.hop.HopScreen
+import com.openschedule.app.hop.rememberHopLandmarks
 
 private fun gamePrefs(context: Context): SharedPreferences =
     context.getSharedPreferences("xiaou_games", Context.MODE_PRIVATE)
@@ -43,6 +45,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
     var game by rememberSaveable { mutableStateOf("") }
     BackHandler(game.isNotEmpty()) { game = "" }
     when (game) {
+        "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
         "2048" -> Game2048(onBack = { game = "" })
         "memory" -> MemoryGame(onBack = { game = "" })
         "reaction" -> ReactionGame(onBack = { game = "" })
@@ -58,6 +61,8 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle("小游戏", onBack)
         Text("课间几分钟，离线也能玩。最高记录只保存在这台手机上。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        GameCard("跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, listOf(Color(0xFF6C63FF), Color(0xFF3B3FA8)),
+            prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过") { open("hop") }
         GameCard("2048", "数字合并", Icons.Rounded.GridView, listOf(Color(0xFF4C8DFF), Color(0xFF2F5BE0)),
             prefs.getInt("best_2048", 0).takeIf { it > 0 }?.let { "最高分 $it" } ?: "还没玩过") { open("2048") }
         GameCard("记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, listOf(Color(0xFF22C55E), Color(0xFF0E9F6E)),
