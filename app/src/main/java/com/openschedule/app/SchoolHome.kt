@@ -3,7 +3,7 @@ package com.openschedule.app
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.ManageSearch
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -30,6 +31,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -38,11 +41,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.R
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.model.Timetable
 import com.openschedule.core.model.WeekMath
+import com.openschedule.core.ui.XiaouHoney
+import com.openschedule.core.ui.XiaouInk
+import com.openschedule.core.ui.XiaouLine
+import com.openschedule.core.ui.XiaouMuted
+import com.openschedule.core.ui.XiaouYellow
+import kotlinx.coroutines.delay
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 
 /**
  * 「学堂」首页，视觉与信息排布对齐岱宗盒子经典首页：
@@ -54,19 +64,13 @@ import java.time.LocalTime
 private val Ink = Color(0xFF1D1D1F)
 private val Muted = Color(0xFF6E6E73)
 
-private fun labelOf(color: Color, dark: Boolean): Color =
-    if (dark) lerp(color, Color.White, 0.32f) else lerp(color, Ink, 0.18f)
-
-private fun greetingNow(): String {
-    val h = LocalTime.now().hour
-    return when {
-        h < 5 -> "夜深了"
-        h < 9 -> "早安"
-        h < 12 -> "上午好"
-        h < 14 -> "中午好"
-        h < 18 -> "下午好"
-        else -> "晚上好"
-    }
+private fun greetingFor(hour: Int): String = when {
+    hour < 5 -> "夜深了"
+    hour < 9 -> "早安"
+    hour < 12 -> "上午好"
+    hour < 14 -> "中午好"
+    hour < 18 -> "下午好"
+    else -> "晚上好"
 }
 
 @Composable
@@ -83,42 +87,38 @@ private fun GlassRoundButton(icon: ImageVector, label: String, badge: Boolean = 
     val shape = CircleShape
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .shadow(
-                elevation = 8.dp,
+                elevation = 7.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.28f else 0.055f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.32f else 0.11f),
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.28f else 0.04f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.32f else 0.08f),
             )
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     if (dark) {
-                        listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f))
+                        listOf(Color(0xFF2B2822), Color(0xFF211E19))
                     } else {
-                        listOf(Color.White.copy(alpha = 0.92f), Color.White.copy(alpha = 0.58f))
+                        listOf(Color(0xFFFFFEFA), Color(0xFFFFF9EE))
                     },
                 ),
             )
             .border(
                 0.9.dp,
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.52f else 0.98f),
-                        Color.White.copy(alpha = if (dark) 0.12f else 0.38f),
-                        Color.White.copy(alpha = if (dark) 0.26f else 0.72f),
-                    ),
-                ),
+                if (dark) Color.White.copy(alpha = 0.12f) else XiaouLine,
                 shape,
             )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = label,
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -168,29 +168,29 @@ private fun PaperCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.45f
-    val shape = RoundedCornerShape(22.dp)
-    val fill = if (dark) Color(0xFF1C1C1E) else Color.White
+    val shape = RoundedCornerShape(24.dp)
+    val fill = if (dark) MaterialTheme.colorScheme.surfaceContainer else Color.White
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
             .then(
                 if (dark) Modifier else Modifier.shadow(
-                    elevation = 4.dp,
+                    elevation = 5.dp,
                     shape = shape,
                     clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.03f),
-                    spotColor = Color.Black.copy(alpha = 0.065f),
+                    ambientColor = Color(0x14B98A00),
+                    spotColor = Color(0x1FB98A00),
                 ),
             )
             .clip(shape)
             .background(fill)
             .border(
                 0.7.dp,
-                if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f),
+                if (dark) Color.White.copy(alpha = 0.08f) else XiaouLine.copy(alpha = 0.85f),
                 shape,
             )
-            .padding(12.dp),
+            .padding(13.dp),
         content = content,
     )
 }
@@ -205,15 +205,15 @@ private fun CategoryHeader(title: String, accent: Color) {
     ) {
         Box(
             Modifier
-                .width(3.dp)
+                .width(4.dp)
                 .height(15.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(3.dp))
                 .background(accent),
         )
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
             text = title,
-            fontSize = 14.5.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.1).sp,
             color = MaterialTheme.colorScheme.onBackground,
@@ -222,37 +222,33 @@ private fun CategoryHeader(title: String, accent: Color) {
 }
 
 @Composable
-private fun IndexTile(entry: Entry, modifier: Modifier = Modifier) {
+private fun IndexTile(entry: Entry, accent: Color, modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.45f
-    val shape = RoundedCornerShape(15.dp)
+    val shape = RoundedCornerShape(16.dp)
     val tileFill = if (dark) {
-        lerp(Color(0xFF1C1C1E), entry.color, 0.11f)
+        lerp(MaterialTheme.colorScheme.surfaceContainer, accent, 0.10f)
     } else {
-        lerp(Color.White, entry.color, 0.055f)
+        lerp(Color(0xFFFFFEFA), accent, 0.045f)
     }
-    val titleInk = if (dark) Color(0xFFF5F5F7) else Ink
-    val subInk = if (dark) Color(0xFFA1A1A6) else Muted
-    val iconInk = if (dark) lerp(entry.color, Color.White, 0.28f) else lerp(entry.color, Color.Black, 0.10f)
+    val titleInk = if (dark) Color(0xFFF6F1E7) else XiaouInk
+    val subInk = if (dark) Color(0xFFB7AF9F) else XiaouMuted
+    val iconInk = if (dark) lerp(accent, Color.White, 0.45f) else accent
     Row(
         modifier = modifier
             .height(58.dp)
             .clip(shape)
             .background(tileFill)
-            .border(
-                0.6.dp,
-                entry.color.copy(alpha = if (dark) 0.16f else 0.10f),
-                shape,
-            )
-            .clickable(onClick = entry.action)
+            .border(0.6.dp, accent.copy(alpha = if (dark) 0.16f else 0.10f), shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = entry.title, onClick = entry.action)
             .padding(horizontal = 9.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 图标有自己独立的 30dp 方形容器，文字在右侧独立列，绝不重叠
+        // 图标统一放进同色系 32dp 圆角方块，文字独立成列
         Box(
             modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(entry.color.copy(alpha = if (dark) 0.24f else 0.15f)),
+                .size(32.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(accent.copy(alpha = if (dark) 0.20f else 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(entry.icon, null, Modifier.size(17.dp), tint = iconInk)
@@ -273,7 +269,7 @@ private fun IndexTile(entry: Entry, modifier: Modifier = Modifier) {
                 )
                 if (entry.badge) {
                     Spacer(Modifier.width(4.dp))
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE25A45)))
                 }
             }
             if (entry.subtitle.isNotBlank()) {
@@ -295,15 +291,15 @@ private fun IndexSection(title: String, accent: Color, entries: List<Entry>) {
     PaperCard {
         CategoryHeader(title, accent)
         if (entries.size == 1) {
-            IndexTile(entries[0], Modifier.fillMaxWidth())
+            IndexTile(entries[0], accent, Modifier.fillMaxWidth())
         } else {
             entries.chunked(2).forEachIndexed { rowIndex, row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     row.forEach { entry ->
-                        IndexTile(entry, Modifier.weight(1f))
+                        IndexTile(entry, accent, Modifier.weight(1f))
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
@@ -316,26 +312,28 @@ private fun IndexSection(title: String, accent: Color, entries: List<Entry>) {
 @Composable
 private fun QuickTile(entry: QuickEntry, modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.45f
-    val shape = RoundedCornerShape(16.dp)
-    val tileFill = if (dark) lerp(Color(0xFF1C1C1E), entry.color, 0.13f) else lerp(Color.White, entry.color, 0.065f)
-    val titleInk = if (dark) Color(0xFFF5F5F7) else Ink
-    val iconInk = if (dark) lerp(entry.color, Color.White, 0.28f) else lerp(entry.color, Color.Black, 0.10f)
+    val shape = RoundedCornerShape(18.dp)
+    val accent = if (dark) Color(0xFFE6C36A) else XiaouHoney
+    val tileFill = if (dark) lerp(MaterialTheme.colorScheme.surfaceContainer, accent, 0.10f)
+    else lerp(Color(0xFFFFFEFA), accent, 0.055f)
+    val titleInk = if (dark) Color(0xFFF6F1E7) else XiaouInk
+    val iconInk = accent
     Column(
         modifier = modifier
             .height(80.dp)
             .clip(shape)
             .background(tileFill)
-            .border(0.6.dp, entry.color.copy(alpha = if (dark) 0.18f else 0.11f), shape)
-            .clickable(onClick = entry.action)
+            .border(0.6.dp, accent.copy(alpha = if (dark) 0.18f else 0.11f), shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = entry.title, onClick = entry.action)
             .padding(horizontal = 6.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(entry.color.copy(alpha = if (dark) 0.25f else 0.16f)),
+                .size(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accent.copy(alpha = if (dark) 0.22f else 0.13f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(entry.icon, null, Modifier.size(19.dp), tint = iconInk)
@@ -382,13 +380,24 @@ internal fun SchoolHome(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
-    val today = remember { LocalDate.now() }
+    // 分钟级时钟：跨午夜/切回前台后日期、问候语和周次不会停留在首次组合的时刻
+    val now by produceState(initialValue = LocalDateTime.now()) {
+        while (true) {
+            value = LocalDateTime.now()
+            delay(60_000L)
+        }
+    }
+    val today = now.toLocalDate()
     val anchor = remember(timetable.semesterStart) { WeekMath.parseDate(timetable.semesterStart) }
-    val week = remember(timetable.semesterStart, timetable.totalWeeks) {
+    val week = remember(timetable.semesterStart, timetable.totalWeeks, today) {
         WeekMath.currentWeek(today, anchor, timetable.totalWeeks.coerceAtLeast(1))
     }
-    val todayLessons = remember(timetable.courses, timetable.semesterStart, week) {
-        timetable.courses.count { c -> c.effectiveSlots.any { it.day == today.dayOfWeek.value && it.occursIn(week, c.weeks) } }
+    val todayLessons = remember(timetable.courses, timetable.semesterStart, week, today) {
+        timetable.courses.sumOf { c ->
+            c.effectiveSlots
+                .filter { it.day == today.dayOfWeek.value && it.occursIn(week, c.weeks) }
+                .sumOf { it.periodSpan }
+        }
     }
     val scheduleLine = when {
         timetable.courses.isEmpty() -> "导入课表后查看今日安排"
@@ -405,19 +414,19 @@ internal fun SchoolHome(
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(top = 44.dp)) {
                 Text(
-                    greetingNow(),
-                    fontSize = 28.sp,
-                    lineHeight = 34.sp,
+                    greetingFor(now.hour),
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(5.dp))
                 Text(
                     "${today.monthValue}月${today.dayOfMonth}日 ${WeekMath.dayLabel(today.dayOfWeek.value)}",
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     letterSpacing = 0.1.sp,
-                    color = Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Row(
@@ -430,77 +439,89 @@ internal fun SchoolHome(
         }
         Spacer(Modifier.height(16.dp))
 
-        // 我的日程 hero（深色玻璃卡）
+        // 我的日程 hero（奶龙黄品牌卡，与 App Logo 同一视觉锚点）
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(138.dp)
+                .height(148.dp)
                 .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(22.dp),
+                    elevation = 9.dp,
+                    shape = RoundedCornerShape(26.dp),
                     clip = false,
-                    ambientColor = Color(0x1A000000),
-                    spotColor = Color(0x24000000),
+                    ambientColor = Color(0x2EB98A00),
+                    spotColor = Color(0x36B98A00),
                 )
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(26.dp))
                 .background(
                     Brush.linearGradient(
-                        listOf(Color(0xFF15161D), Color(0xFF272C3D), Color(0xFF181A23)),
+                        listOf(Color(0xFFFFE75C), XiaouYellow, Color(0xFFFFCB00)),
                     ),
                 )
-                .border(
-                    0.9.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.24f),
-                            Color.White.copy(alpha = 0.06f),
-                            Color.White.copy(alpha = 0.12f),
-                        ),
-                    ),
-                    RoundedCornerShape(22.dp),
-                )
-                .clickable(onClick = onOpenTimetable),
+                .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(26.dp))
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenTimetable),
         ) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
                     .size(190.dp)
-                    .offset(x = 40.dp, y = (-50).dp)
-                    .background(Brush.radialGradient(listOf(Color(0x446D7BFF), Color.Transparent))),
+                    .offset(x = 44.dp, y = (-56).dp)
+                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Transparent))),
             )
-            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xB3FFFFFF)))
+            // 与 App 图标同款奶龙圆章
+            Image(
+                painter = painterResource(R.drawable.nailong_avatar),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 14.dp, end = 14.dp)
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+            )
+            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
+                Row(Modifier.padding(end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(XiaouInk.copy(alpha = 0.72f)))
                     Spacer(Modifier.width(7.dp))
-                    Text("我的日程", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xCCFFFFFF))
-                    Icon(Icons.Rounded.ChevronRight, null, tint = Color(0x99FFFFFF), modifier = Modifier.size(20.dp))
+                    Text("我的日程", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = XiaouInk.copy(alpha = 0.72f))
+                    Icon(Icons.Rounded.ChevronRight, null, tint = XiaouInk.copy(alpha = 0.55f), modifier = Modifier.size(20.dp).padding(end = 3.dp))
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
                 Text(
                     scheduleLine,
-                    fontSize = 19.sp,
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                    color = Color.White,
+                    letterSpacing = (-0.3).sp,
+                    color = XiaouInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 56.dp),
                 )
                 Spacer(Modifier.weight(1f))
                 if (!tipHidden) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("💡", fontSize = 15.sp)
-                        Spacer(Modifier.width(7.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White.copy(alpha = 0.42f))
+                            .padding(start = 10.dp, end = 0.dp, top = 1.dp, bottom = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("💡", fontSize = 14.sp)
+                        Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("小贴士 · 冷门功能", fontSize = 10.5.sp, color = Color(0xA6FFFFFF))
-                            Text(tips[tipIndex % tips.size], fontSize = 13.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("小贴士 · 冷门功能", fontSize = 10.sp, color = XiaouInk.copy(alpha = 0.62f))
+                            Text(tips[tipIndex % tips.size], fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = XiaouInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = { tipIndex += 1 }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, "下一条小贴士", tint = Color(0xCCFFFFFF), modifier = Modifier.size(19.dp))
+                        IconButton(onClick = { tipIndex += 1 }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, "下一条小贴士", tint = XiaouInk.copy(alpha = 0.75f), modifier = Modifier.size(20.dp))
                         }
-                        IconButton(onClick = { tipHidden = true; prefs.edit().putBoolean("heroTipHidden", true).apply() }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.Close, "收起小贴士", tint = Color(0xCCFFFFFF), modifier = Modifier.size(17.dp))
+                        IconButton(onClick = { tipHidden = true; prefs.edit().putBoolean("heroTipHidden", true).apply() }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.Close, "收起小贴士", tint = XiaouInk.copy(alpha = 0.70f), modifier = Modifier.size(18.dp))
                         }
                     }
+                } else {
+                    Text("点开查看完整课表", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = XiaouInk.copy(alpha = 0.68f))
                 }
             }
         }
@@ -508,7 +529,7 @@ internal fun SchoolHome(
 
         // 常用功能
         PaperCard {
-            CategoryHeader("常用功能", Color(0xFF0071E3))
+            CategoryHeader("常用功能", XiaouHoney)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 QuickTile(
                     QuickEntry("校园卡", Icons.Rounded.CreditCard, Color(0xFF22C55E)) { launch("card") },
@@ -528,11 +549,11 @@ internal fun SchoolHome(
         // 教务与课程
         IndexSection(
             title = "教务与课程",
-            accent = Color(0xFF2B76FF),
+            accent = XiaouHoney,
             entries = listOf(
                 Entry("课表与考试", Icons.Rounded.CalendarMonth, Color(0xFF2B76FF), "日程", action = onOpenTimetable),
                 Entry("作业与资料", Icons.Rounded.Cloud, Color(0xFF5B5FEF), "雨课堂") { launch("rain") },
-                Entry("课程查询", Icons.Rounded.ManageSearch, Color(0xFF06B6D4), "教务系统") { launch("enroll") },
+                Entry("课程查询", Icons.AutoMirrored.Rounded.ManageSearch, Color(0xFF06B6D4), "教务系统") { launch("enroll") },
                 Entry("考场时间", Icons.AutoMirrored.Rounded.Assignment, Color(0xFF10B981), "考试安排") { launch("hzau.exams") },
                 Entry("成绩", Icons.Rounded.BarChart, Color(0xFFF59E0B), "GPA · 排名", badge = unreadScores) { launch("scores") },
                 Entry("评教", Icons.Rounded.RateReview, Color(0xFF9333EA), "教学评价") { launch("evaluate") },
@@ -546,10 +567,10 @@ internal fun SchoolHome(
         // 资料与自习
         IndexSection(
             title = "资料与自习",
-            accent = Color(0xFF0891B2),
+            accent = Color(0xFF4F7260),
             entries = listOf(
                 Entry("空闲教室", Icons.Rounded.MeetingRoom, Color(0xFF0891B2), "此刻没课的教室") { launch("hzau.freeroom") },
-                Entry("教材与参考书", Icons.Rounded.MenuBook, Color(0xFFF97316), "教材") { launch("materials") },
+                Entry("教材与参考书", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFF97316), "教材") { launch("materials") },
                 Entry("借阅与座位", Icons.Rounded.LocalLibrary, Color(0xFF059669), "图书馆") { launch("hzau.library") },
                 Entry("课件历年卷", Icons.Rounded.Folder, Color(0xFF8B5CF6), "学辅资料") { launch("materials") },
             ),
@@ -563,11 +584,9 @@ internal fun SchoolHome(
         )
         IndexSection(
             title = "校园生活",
-            accent = Color(0xFF16A34A),
+            accent = Color(0xFFA65E32),
             entries = listOf(
                 Entry("校园卡", Icons.Rounded.CreditCard, Color(0xFF16A34A), "余额 · 充值 · 挂失") { launch("card") },
-                Entry("学期进度", Icons.Rounded.CalendarMonth, Color(0xFFD946EF), "第${week}周 · 校历") { launch("hzau.calendar") },
-                Entry("校园卡大厅", Icons.Rounded.CreditCard, Color(0xFF0D9488), "校园卡") { launch("card") },
                 Entry("场馆预约", Icons.Rounded.Stadium, Color(0xFF4F46E5), "体育场馆") { launch("hzau.venues") },
                 Entry("校园体育", Icons.AutoMirrored.Rounded.DirectionsRun, Color(0xFF65A30D), "体测 · 校园跑") { launch("hzau.health") },
                 Entry("请假报修", Icons.Rounded.Handyman, Color(0xFF0891B2), "后勤 · 社团") { launch("hzau.affairs") },
@@ -579,10 +598,8 @@ internal fun SchoolHome(
         // 工具与助手
         IndexSection(
             title = "工具与助手",
-            accent = Color(0xFF7C3AED),
+            accent = Color(0xFF655A7C),
             entries = listOf(
-                Entry("校园门户", Icons.Rounded.Language, Color(0xFF2B76FF), "统一门户") { launch("portal") },
-                Entry("办事指南", Icons.Rounded.Explore, Color(0xFF64748B), "证明 · 报修 · 请假") { launch("guide") },
                 Entry("水电缴费", Icons.Rounded.Bolt, Color(0xFF0891B2), "校园网 · 电费") { launch("hzau.utilities") },
                 Entry("插件管理", Icons.Rounded.Extension, Color(0xFF5D4EA8), "扩展能力") { launch("plugins") },
                 Entry("安排今天", Icons.Rounded.SmartToy, Color(0xFF7C3AED), "点开说说今天想怎么过") { onAsk("") },
@@ -593,7 +610,7 @@ internal fun SchoolHome(
         // 课余
         IndexSection(
             title = "课余",
-            accent = Color(0xFF7C3AED),
+            accent = Color(0xFF655A7C),
             entries = listOf(
                 Entry("小游戏", Icons.Rounded.SportsEsports, Color(0xFF7C3AED), "跳一跳 · 2048 · 棋类 · 扫雷 · 记忆翻牌") { launch("games") },
             ),
@@ -601,7 +618,7 @@ internal fun SchoolHome(
     }
 }
 
-private val NoticeTint = Color(0xFFEF4444)
+private val NoticeTint = Color(0xFFA65E32)
 
 /** 通知公告纸卡：强调条标签 + 头条标题 + 最新三条公告，无压字水印。 */
 @Composable
@@ -617,7 +634,7 @@ private fun NoticeCard(announcements: List<Announcement>, modifier: Modifier = M
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(15.dp))
                 .background(NoticeTint.copy(alpha = if (dark) 0.10f else 0.055f))
-                .clickable(onClick = onClick)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "查看通知公告", onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 11.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.app.hop.GameSound
+import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
 import kotlinx.coroutines.delay
@@ -89,6 +90,7 @@ private fun bestTicMove(board: List<Int>): Int {
 @Composable
 internal fun TicTacToeGame(onBack: () -> Unit) {
     val context = LocalContext.current
+    val dark = LocalIsDarkTheme.current
     val prefs = remember { gamePrefs(context) }
     val haptics = rememberGameHaptics()
     var aiMode by rememberSaveable { mutableStateOf(true) }
@@ -143,8 +145,8 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
         trailing = { TextButton({ reset() }) { Text("重开") } },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(aiMode, { aiMode = true; reset() }, { Text("人机对战") })
-            FilterChip(!aiMode, { aiMode = false; reset() }, { Text("双人同屏") })
+            FilterChip(aiMode, { if (!aiMode) { aiMode = true; reset() } }, { Text("人机对战") })
+            FilterChip(!aiMode, { if (aiMode) { aiMode = false; reset() } }, { Text("双人同屏") })
             Spacer(Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -167,7 +169,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
             color = if (over) Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
         )
         Column(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(Color(0xFFE8EFE4)).padding(10.dp),
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(if (dark) Color(0xFF26231D) else Color(0xFFFFF3CC)).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (r in 0 until 3) {
@@ -188,13 +190,13 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                             enabled = enabled,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = RoundedCornerShape(18.dp),
-                            color = if (value == 0) MaterialTheme.colorScheme.surface else Color(0xFFF8FBF5),
+                            color = if (value == 0) MaterialTheme.colorScheme.surface else if (dark) Color(0xFF3A3220) else Color(0xFFFFF9EE),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 when (value) {
-                                    1 -> Text("✕", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Color(0xFF2E9B6E))
-                                    2 -> Text("○", fontSize = 40.sp, fontWeight = FontWeight.Black, color = Color(0xFFC4611A))
+                                    1 -> Text("✕", fontSize = 42.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFFB7D89B) else Color(0xFF4F7260))
+                                    2 -> Text("○", fontSize = 40.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFFF3B58A) else Color(0xFFA65E32))
                                 }
                             }
                         }

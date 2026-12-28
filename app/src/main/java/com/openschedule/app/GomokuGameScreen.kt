@@ -158,11 +158,11 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
         },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(aiMode, { aiMode = true; reset() }, { Text("人机对战") })
-            FilterChip(!aiMode, { aiMode = false; reset() }, { Text("双人同屏") })
+            FilterChip(aiMode, { if (!aiMode) { aiMode = true; reset() } }, { Text("人机对战") })
+            FilterChip(!aiMode, { if (aiMode) { aiMode = false; reset() } }, { Text("双人同屏") })
             if (aiMode) {
-                FilterChip(!hard, { hard = false }, { Text("简单") })
-                FilterChip(hard, { hard = true }, { Text("困难") })
+                FilterChip(!hard, { if (hard) hard = false }, { Text("简单") })
+                FilterChip(hard, { if (!hard) hard = true }, { Text("困难") })
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
 import com.openschedule.R
+import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.agent.AgentConfirmChoice
 import com.openschedule.agent.AgentHost
 import com.openschedule.agent.AgentPrompt
@@ -69,9 +70,21 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val AgentBlue = Color(0xFF2F6BFF)
-private val AgentInk = Color(0xFF15171A)
-private val AgentMuted = Color(0xFF7A818C)
+private val AgentBrand = Color(0xFFFFD400)
+private val AgentAccentLight = Color(0xFF8A6500)
+private val AgentAccentDark = Color(0xFFFFD84D)
+private val AgentInkLight = Color(0xFF1C1B18)
+private val AgentMutedLight = Color(0xFF777168)
+private val AgentLineLight = Color(0xFFEFE6D6)
+
+@Composable private fun agentAccent(): Color = if (LocalIsDarkTheme.current) AgentAccentDark else AgentAccentLight
+@Composable private fun agentInk(): Color = if (LocalIsDarkTheme.current) Color(0xFFF6F1E7) else AgentInkLight
+@Composable private fun agentMuted(): Color = if (LocalIsDarkTheme.current) Color(0xFFB7AF9F) else AgentMutedLight
+@Composable private fun agentLine(): Color = if (LocalIsDarkTheme.current) Color(0xFF3B352C) else AgentLineLight
+@Composable private fun agentCard(): Color = if (LocalIsDarkTheme.current) Color(0xFF24211B) else Color(0xFFFFFEFA)
+@Composable private fun agentField(): Color = if (LocalIsDarkTheme.current) Color(0xFF181612) else Color(0xFFFFFBF2)
+@Composable private fun agentChip(): Color = if (LocalIsDarkTheme.current) Color(0xFF3A3220) else Color(0xFFFFF6DC)
+@Composable private fun agentUserBubble(): Color = if (LocalIsDarkTheme.current) Color(0xFF3A3324) else AgentInkLight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,7 +150,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
     }
     val chat = s.panel == "chat"
     ModalBottomSheet(
-        onDismissRequest = { s.panel = "" },
+        onDismissRequest = { fromChat = false; s.panel = "" },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.Transparent,
         dragHandle = null,
@@ -186,57 +199,76 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
     if (callOpen) VoiceCallSheet(s, graph) { callOpen = false }
 }
 
-/** 液态玻璃面板底：淡蓝白纵向渐变 + 顶部高光描边 + 大圆角，键盘弹起时整体上推。 */
+/** 助手面板底：暖奶白纵向渐变 + 奶龙黄柔光 + 大圆角，和卡片/图标同一套纸面语言。 */
 @Composable
 private fun GlassAgentSheet(content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    val dark = LocalIsDarkTheme.current
+    val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+    val bg = if (dark) listOf(Color(0xFF1B1915), Color(0xFF211D16), Color(0xFF191712))
+    else listOf(Color(0xFFFFFDF8), Color(0xFFFFF8EA), Color(0xFFFFFCF6))
+    val edge = if (dark) listOf(Color.White.copy(alpha = 0.14f), Color(0x33FFD84D))
+    else listOf(Color.White.copy(alpha = 0.98f), Color(0xFFFFE6A6).copy(alpha = 0.45f))
     Column(
         Modifier.fillMaxWidth()
-            .shadow(18.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x22000000))
+            .shadow(18.dp, shape, ambientColor = Color(0x1FB98A00), spotColor = Color(0x24B98A00))
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFFF8FAFF), Color(0xFFEEF2FA), Color(0xFFF3F5FB))))
-            .border(width = 1.dp, brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.15f))), shape = shape)
+            .background(Brush.verticalGradient(bg))
+            .border(width = 1.dp, brush = Brush.verticalGradient(edge), shape = shape)
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        Box(Modifier.padding(top = 8.dp).size(width = 38.dp, height = 4.dp).clip(CircleShape).background(Color(0x3315171A)).align(Alignment.CenterHorizontally))
+        Box(
+            Modifier.padding(top = 9.dp).size(width = 38.dp, height = 4.dp).clip(CircleShape)
+                .background(if (dark) Color(0x40FFFFFF) else Color(0x331C1B18)).align(Alignment.CenterHorizontally),
+        )
         content()
     }
 }
 
 @Composable
 private fun GlassCircleButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(40.dp).shadow(6.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000)),
-        shape = CircleShape,
-        color = Color.White.copy(alpha = if (enabled) 0.9f else 0.55f),
-        border = BorderStroke(1.dp, Color.White),
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(
+                enabled = enabled,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = label,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, label, Modifier.size(19.dp), tint = if (enabled) AgentInk else Color(0xFFB4BAC4))
+        Surface(
+            modifier = Modifier.size(40.dp).shadow(4.dp, CircleShape, ambientColor = Color(0x14B98A00), spotColor = Color(0x18B98A00)),
+            shape = CircleShape,
+            color = agentCard(),
+            border = BorderStroke(1.dp, agentLine()),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(19.dp), tint = if (enabled) agentInk() else agentMuted().copy(alpha = 0.45f))
+            }
         }
     }
 }
 
-private data class Ability(val label: String, val query: String, val icon: ImageVector, val tint: Color)
+private data class Ability(val label: String, val query: String, val icon: ImageVector)
 
 /** 本机就能答的问题（不配模型也能直接用）。 */
 private val PRIMARY_ABILITIES = listOf(
-    Ability("今天有课吗", "今天有课吗", Icons.Rounded.CalendarMonth, Color(0xFF2B76FF)),
-    Ability("明天几点有课", "明天几点有课", Icons.Rounded.Schedule, Color(0xFF5B5FEF)),
-    Ability("本周课表", "本周课表", Icons.Rounded.ViewWeek, Color(0xFF4F46E5)),
-    Ability("查空教室", "查空教室", Icons.Rounded.MeetingRoom, Color(0xFF0891B2)),
-    Ability("最近公告", "最近有什么公告", Icons.Rounded.Campaign, Color(0xFFEF4444)),
-    Ability("宿舍报修", "宿舍报修", Icons.Rounded.Handyman, Color(0xFF10B981)),
+    Ability("今天有课吗", "今天有课吗", Icons.Rounded.CalendarMonth),
+    Ability("明天几点有课", "明天几点有课", Icons.Rounded.Schedule),
+    Ability("本周课表", "本周课表", Icons.Rounded.ViewWeek),
+    Ability("查空教室", "查空教室", Icons.Rounded.MeetingRoom),
+    Ability("最近公告", "最近有什么公告", Icons.Rounded.Campaign),
+    Ability("宿舍报修", "宿舍报修", Icons.Rounded.Handyman),
 )
 /** 需要接模型后能答的示范问题。 */
 private val EXTRA_ABILITIES = listOf(
-    Ability("帮我把周五的实验加进日程", "帮我把周五的实验加进日程", Icons.Rounded.EditCalendar, Color(0xFF7C3AED)),
-    Ability("现在去哪自习", "现在去哪自习", Icons.Rounded.SelfImprovement, Color(0xFF059669)),
-    Ability("这周有考试吗", "这周有考试吗", Icons.Rounded.Quiz, Color(0xFFF59E0B)),
-    Ability("饭卡还剩多少", "饭卡还剩多少", Icons.Rounded.CreditCard, Color(0xFF16A34A)),
+    Ability("帮我把周五的实验加进日程", "帮我把周五的实验加进日程", Icons.Rounded.EditCalendar),
+    Ability("现在去哪自习", "现在去哪自习", Icons.Rounded.SelfImprovement),
+    Ability("这周有考试吗", "这周有考试吗", Icons.Rounded.Quiz),
+    Ability("饭卡还剩多少", "饭卡还剩多少", Icons.Rounded.CreditCard),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -319,21 +351,32 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
         }
     }
     LaunchedEffect(s.lines.size, s.busy) { if (s.lines.isNotEmpty()) list.scrollToItem(s.lines.lastIndex) }
-    val greeting = remember {
-        when (java.time.LocalTime.now().hour) { in 5..8 -> "早安"; in 9..11 -> "上午好"; in 12..13 -> "中午好"; in 14..17 -> "下午好"; else -> "晚上好" }
+    val hour by produceState(initialValue = java.time.LocalTime.now().hour) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            value = java.time.LocalTime.now().hour
+        }
     }
+    val greeting = when (hour) { in 5..8 -> "早安"; in 9..11 -> "上午好"; in 12..13 -> "中午好"; in 14..17 -> "下午好"; else -> "晚上好" }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 10.dp)) {
-        // 顶部：左状态，右三个玻璃圆钮（问这一屏 / 模型设置 / 清空）
+        // 顶部：奶龙圆章 + 状态，右四个暖白圆钮（问这一屏 / 通话 / 模型设置 / 清空）
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                Text("小U", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = AgentInk)
+            Image(
+                painter = painterResource(R.drawable.nailong_avatar),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(38.dp).clip(CircleShape).border(1.5.dp, Color.White, CircleShape),
+            )
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text("小U", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = agentInk())
                 Text(
-                    if (s.config.url() == null) "本机可查课表、公告和办事指南" else "已接 ${s.config.model}",
-                    fontSize = 11.sp, color = AgentMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    if (s.config.url() == null) "本机可查课表、公告和办事指南" else "已接 ${s.config.model.ifBlank { "模型" }}",
+                    fontSize = 11.sp, color = agentMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 GlassCircleButton(Icons.Rounded.Screenshot, "问这一屏", enabled = !s.busy) { askScreen = true }
                 GlassCircleButton(Icons.Rounded.PhoneInTalk, "语音通话", enabled = !s.busy, onClick = call)
                 GlassCircleButton(Icons.Rounded.Tune, "模型设置", enabled = !s.busy, onClick = configure)
@@ -343,36 +386,54 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
 
         if (s.lines.isEmpty()) {
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp).padding(top = 18.dp)) {
-                Text(greeting, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = AgentInk)
-                Spacer(Modifier.height(6.dp))
-                Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.7f)) {
-                }
-                Spacer(Modifier.height(16.dp))
-                // 蓝色渐变 hero 卡（没配模型=接模型引导；配了=已经就绪）
+                Text(greeting, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = agentInk())
+                Spacer(Modifier.height(5.dp))
+                Text("今天想让我帮你做点什么？", fontSize = 14.sp, color = agentMuted())
+                Spacer(Modifier.height(18.dp))
+                // 奶龙黄品牌 hero 卡（没配模型=接模型引导；配了=已经就绪）
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF4C8DFF), Color(0xFF3B6EF5), Color(0xFF2F5BE0))))
-                        .clickable(onClick = configure),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFFFFE75C), AgentBrand, Color(0xFFFFCB00))))
+                        .border(1.dp, Color.White.copy(alpha = 0.58f), RoundedCornerShape(26.dp))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = configure),
                 ) {
-                    Icon(Icons.Rounded.ChatBubble, null, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 4.dp).size(84.dp), tint = Color.White.copy(alpha = 0.16f))
-                    Column(Modifier.padding(18.dp)) {
-                        Text(
-                            if (s.config.url() == null) "先接一个模型" else "小U已就绪",
-                            fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (s.config.url() == null) "填好 API Key 就能开聊，推荐 DeepSeek" else "${s.config.model} · 还能查课表、公告和办事指南",
-                            fontSize = 13.sp, color = Color.White.copy(alpha = 0.88f),
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.18f)) {
-                            Text("去配置 →", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(150.dp).offset(x = 34.dp, y = 30.dp)
+                            .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Transparent))),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (s.config.url() == null) "先接一个模型" else "小U已就绪",
+                                fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = AgentInkLight,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (s.config.url() == null) "填好 API Key 就能开聊，推荐 DeepSeek" else "${s.config.model.ifBlank { "已接模型" }} · 还能查课表、公告和办事指南",
+                                fontSize = 13.sp, lineHeight = 18.sp, color = AgentInkLight.copy(alpha = 0.74f),
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            Surface(shape = CircleShape, color = AgentInkLight) {
+                                Text("去配置 →", Modifier.padding(horizontal = 16.dp, vertical = 9.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
+                        Spacer(Modifier.width(10.dp))
+                        Image(
+                            painter = painterResource(R.drawable.nailong_avatar),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(78.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, Color.White.copy(alpha = 0.92f), CircleShape),
+                        )
                     }
                 }
                 Spacer(Modifier.height(20.dp))
-                Text("我能做什么", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = AgentInk)
+                Text("我能做什么", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = agentInk())
                 Spacer(Modifier.height(10.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val abilities = if (showAll) PRIMARY_ABILITIES + EXTRA_ABILITIES else PRIMARY_ABILITIES
@@ -380,20 +441,20 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
                         Surface(
                             onClick = { s.ask(a.query) },
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, Color.White),
+                            color = agentCard(),
+                            border = BorderStroke(1.dp, agentLine()),
                         ) {
-                            Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(a.icon, null, Modifier.size(15.dp), tint = a.tint)
-                                Spacer(Modifier.width(5.dp))
-                                Text(a.label, fontSize = 13.sp, color = AgentInk)
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(a.icon, null, Modifier.size(15.dp), tint = agentAccent())
+                                Spacer(Modifier.width(6.dp))
+                                Text(a.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = agentInk())
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 TextButton(onClick = { showAll = !showAll }, contentPadding = PaddingValues(0.dp)) {
-                    Text(if (showAll) "收起能力" else "全部能力", color = AgentBlue, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (showAll) "收起能力" else "全部能力", color = agentAccent(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         } else {
@@ -405,22 +466,25 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
                     val mine = line.role == "user" || line.role == "localUser"
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                         if (!mine) Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(20.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF6FA0FF), Color(0xFF2F6BFF)))), contentAlignment = Alignment.Center) {
-                                Text("U", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
+                            Image(
+                                painter = painterResource(R.drawable.nailong_avatar),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(22.dp).clip(CircleShape).border(1.dp, Color.White, CircleShape),
+                            )
                             Spacer(Modifier.width(6.dp))
-                            Text(if (line.role == "local") "小U · 本机" else "小U · 联网", style = MaterialTheme.typography.labelMedium, color = AgentMuted)
-                            IconButton({ readAloud(line.text) }, Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "朗读回答", Modifier.size(16.dp), tint = AgentMuted) }
+                            Text(if (line.role == "local") "小U · 本机" else "小U · 联网", style = MaterialTheme.typography.labelMedium, color = agentMuted())
+                            IconButton({ readAloud(line.text) }, Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "朗读回答", Modifier.size(17.dp), tint = agentMuted()) }
                         }
                         Surface(
-                            shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp),
-                            color = if (mine) AgentBlue else Color.White.copy(alpha = 0.94f),
-                            border = if (mine) null else BorderStroke(1.dp, Color.White),
-                            shadowElevation = if (mine) 0.dp else 2.dp,
+                            shape = if (mine) RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp) else RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp),
+                            color = if (mine) agentUserBubble() else agentCard(),
+                            border = if (mine) null else BorderStroke(1.dp, agentLine()),
+                            shadowElevation = if (mine) 0.dp else 1.dp,
                         ) {
                             SelectionContainer {
-                                Text(line.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), fontSize = 15.sp,
-                                    color = if (mine) Color.White else AgentInk, lineHeight = 22.sp)
+                                Text(line.text, Modifier.padding(horizontal = 15.dp, vertical = 11.dp), fontSize = 15.sp,
+                                    color = if (mine) Color.White else agentInk(), lineHeight = 22.sp)
                             }
                         }
                     }
@@ -430,9 +494,9 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
 
         if (s.busy) {
             Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = AgentBlue, trackColor = Color(0x222F6BFF))
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = AgentBrand, trackColor = Color(0x1F8A6500))
             if (s.liveText.isNotBlank()) {
-                Text(s.liveText, Modifier.padding(top = 6.dp), fontSize = 12.sp, color = AgentMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(s.liveText, Modifier.padding(top = 6.dp), fontSize = 12.sp, color = agentMuted(), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         s.prompt?.let { prompt ->
@@ -441,50 +505,64 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
         }
         if (s.failure.isNotEmpty()) Text(s.failure, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
         if (s.photo != null) {
-            Surface(shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = 0.85f)) {
+            Surface(shape = RoundedCornerShape(12.dp), color = agentCard().copy(alpha = 0.92f), border = BorderStroke(1.dp, agentLine())) {
                 TextButton({ s.clearPhoto() }, enabled = !s.busy) { Text("已选 1 张图片，将发送给模型 · 移除", fontSize = 13.sp) }
             }
         }
         Spacer(Modifier.height(8.dp))
-        // 液态玻璃输入条：左图片 + 中间输入 + 右（语音 / 发送圆钮）
+        // 暖白胶囊输入条：与豆包/小布同款「底部单条输入 + 右侧品牌黄主按钮」
+        val canSend = !s.busy && (s.draft.isNotBlank() || s.photo != null)
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = Color.White.copy(alpha = 0.92f),
-            border = BorderStroke(1.dp, Color.White),
-            shadowElevation = 6.dp,
+            shape = RoundedCornerShape(30.dp),
+            color = agentCard(),
+            border = BorderStroke(1.dp, agentLine()),
+            shadowElevation = 4.dp,
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
                     onClick = { runCatching { picker.launch("image/*") }.onFailure { s.failure = "找不到图片选择器" } },
-                    enabled = !s.busy, modifier = Modifier.size(40.dp),
-                ) { Icon(Icons.Rounded.Image, "选择图片", tint = AgentInk) }
-                Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
-                    if (s.draft.isEmpty()) Text(if (listening) "正在听，再点一次麦克风结束" else "帮我看看这页", fontSize = 15.sp, color = Color(0xFF9AA1AD), maxLines = 1)
+                    enabled = !s.busy, modifier = Modifier.size(48.dp),
+                ) { Icon(Icons.Rounded.Image, "选择图片", tint = agentInk().copy(alpha = 0.78f)) }
+                Box(Modifier.weight(1f).padding(horizontal = 2.dp), contentAlignment = Alignment.CenterStart) {
+                    if (s.draft.isEmpty()) Text(if (listening) "正在听，再点一次麦克风结束" else "发消息或问小U…", fontSize = 15.sp, color = agentMuted().copy(alpha = 0.72f), maxLines = 1)
                     BasicTextField(
                         value = s.draft,
                         onValueChange = { s.draft = it.take(6000); s.failure = "" },
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                         enabled = !s.busy,
                         maxLines = 4,
-                        textStyle = TextStyle(fontSize = 15.sp, color = AgentInk),
-                        cursorBrush = SolidColor(AgentBlue),
+                        textStyle = TextStyle(fontSize = 15.sp, color = agentInk()),
+                        cursorBrush = SolidColor(agentAccent()),
                     )
                 }
-                IconButton(micClick, enabled = !s.busy, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Rounded.Mic, "语音输入", tint = if (listening) Color(0xFFE5484D) else AgentInk, modifier = Modifier.size(21.dp))
+                IconButton(micClick, enabled = !s.busy, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Mic, "语音输入", tint = if (listening) Color(0xFFD5483B) else agentInk().copy(alpha = 0.78f), modifier = Modifier.size(21.dp))
                 }
-                Surface(
-                    onClick = send,
-                    enabled = !s.busy && (s.draft.isNotBlank() || s.photo != null),
-                    modifier = Modifier.size(40.dp),
-                    shape = CircleShape,
-                    color = if (!s.busy && (s.draft.isNotBlank() || s.photo != null)) AgentBlue else Color(0xFFB9C6E6),
+                Box(
+                    modifier = Modifier.size(48.dp).clip(CircleShape).clickable(
+                        enabled = canSend,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClickLabel = "发送",
+                        onClick = send,
+                    ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, "发送", Modifier.size(19.dp), tint = Color.White)
+                    Surface(
+                        modifier = Modifier.size(40.dp),
+                        shape = CircleShape,
+                        color = if (canSend) AgentBrand else agentField(),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Send,
+                                null,
+                                Modifier.size(19.dp),
+                                tint = if (canSend) AgentInkLight else agentMuted().copy(alpha = 0.6f),
+                            )
+                        }
                     }
                 }
             }
@@ -505,41 +583,41 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AgentPromptCard(prompt: AgentPrompt, s: AssistantState) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFFFFFFF), border = BorderStroke(1.dp, Color(0xFFD7E2FF)), shadowElevation = 2.dp) {
+    Surface(shape = RoundedCornerShape(16.dp), color = agentCard(), border = BorderStroke(1.dp, agentLine()), shadowElevation = 2.dp) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             when (prompt) {
                 is AgentPrompt.Confirm -> {
-                    Text("需要你确认", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AgentInk)
+                    Text("需要你确认", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = agentInk())
                     Spacer(Modifier.height(4.dp))
-                    Text(prompt.detail, fontSize = 13.sp, color = AgentInk, lineHeight = 19.sp)
+                    Text(prompt.detail, fontSize = 13.sp, color = agentInk(), lineHeight = 19.sp)
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(onClick = { s.confirmPrompt(AgentConfirmChoice.ONCE) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) { Text("仅本次同意", fontSize = 13.sp) }
                         if (prompt.taskWide) TextButton(onClick = { s.confirmPrompt(AgentConfirmChoice.TASK) }) { Text("本任务同类都允许", fontSize = 13.sp) }
-                        TextButton(onClick = { s.confirmPrompt(AgentConfirmChoice.DECLINE) }) { Text("拒绝", fontSize = 13.sp, color = Color(0xFFE5484D)) }
+                        TextButton(onClick = { s.confirmPrompt(AgentConfirmChoice.DECLINE) }) { Text("拒绝", fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
                     }
                 }
                 is AgentPrompt.Input -> {
                     var reply by remember(prompt) { mutableStateOf("") }
-                    Text("小U 想问你", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AgentInk)
+                    Text("小U 想问你", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = agentInk())
                     Spacer(Modifier.height(4.dp))
-                    Text(prompt.prompt, fontSize = 13.sp, color = AgentInk, lineHeight = 19.sp)
+                    Text(prompt.prompt, fontSize = 13.sp, color = agentInk(), lineHeight = 19.sp)
                     if (prompt.options.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             prompt.options.forEach { option ->
-                                Surface(onClick = { s.answerPrompt(option) }, shape = CircleShape, color = Color(0xFFF2F6FF), border = BorderStroke(1.dp, Color(0xFFD7E2FF))) {
-                                    Text(option, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 13.sp, color = AgentBlue)
+                                Surface(onClick = { s.answerPrompt(option) }, shape = CircleShape, color = agentChip(), border = BorderStroke(1.dp, agentLine())) {
+                                    Text(option, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 13.sp, color = agentAccent())
                                 }
                             }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = Color(0xFFF5F7FB), border = BorderStroke(1.dp, Color(0xFFE1E6F0))) {
+                        Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = agentField(), border = BorderStroke(1.dp, agentLine())) {
                             Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                if (reply.isEmpty()) Text("输入回答…", fontSize = 13.sp, color = Color(0xFF9AA1AD))
-                                BasicTextField(reply, { reply = it.take(1000) }, Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 14.sp, color = AgentInk), cursorBrush = SolidColor(AgentBlue))
+                                if (reply.isEmpty()) Text("输入回答…", fontSize = 13.sp, color = agentMuted())
+                                BasicTextField(reply, { reply = it.take(1000) }, Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 14.sp, color = agentInk()), cursorBrush = SolidColor(agentAccent()))
                             }
                         }
                         Spacer(Modifier.width(6.dp))
@@ -547,9 +625,9 @@ internal fun AgentPromptCard(prompt: AgentPrompt, s: AssistantState) {
                     }
                 }
                 is AgentPrompt.Takeover -> {
-                    Text("需要你接手一下", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AgentInk)
+                    Text("需要你接手一下", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = agentInk())
                     Spacer(Modifier.height(4.dp))
-                    Text(prompt.detail, fontSize = 13.sp, color = AgentInk, lineHeight = 19.sp)
+                    Text(prompt.detail, fontSize = 13.sp, color = agentInk(), lineHeight = 19.sp)
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(onClick = { s.finishTakeoverPrompt(false) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) { Text("我已处理完，继续", fontSize = 13.sp) }

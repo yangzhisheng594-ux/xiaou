@@ -38,6 +38,9 @@ import com.openschedule.app.go.GoPhase
 import com.openschedule.app.go.GoPoint
 import com.openschedule.app.go.GoRejection
 import com.openschedule.app.go.Stone
+import com.openschedule.app.hop.GameSound
+import com.openschedule.app.hop.Sfx
+import com.openschedule.app.hop.rememberGameHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -48,6 +51,7 @@ import kotlin.math.roundToInt
 internal fun GoGameScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
+    val haptics = rememberGameHaptics()
     val state = remember { GoGameState(9) }
     var version by remember { mutableIntStateOf(0) }
     var aiMode by rememberSaveable { mutableStateOf(true) }
@@ -80,7 +84,12 @@ internal fun GoGameScreen(onBack: () -> Unit) {
             delay(220)
             val move = withContext(Dispatchers.Default) { GoAi.findMove(state.board, Stone.WHITE) }
             if (state.phase == GoPhase.PLAYING && state.turn == Stone.WHITE) {
+                val before = state.board.lastMove
                 if (move != null) state.tapIntersection(move.x, move.y) else state.pass()
+                if (state.board.lastMove != before) {
+                    GameSound.play(Sfx.KNOCK, 0.62f)
+                    haptics.tick()
+                }
                 version++
             }
         } finally {
@@ -92,6 +101,13 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         if (aiMode && phase == GoPhase.FINISHED && actualWinner == Stone.BLACK) {
             wins++
             prefs.edit().putInt("go_wins", wins).apply()
+        }
+    }
+
+    LaunchedEffect(phase) {
+        if (phase == GoPhase.FINISHED) {
+            GameSound.play(Sfx.TADA, 0.8f)
+            haptics.success()
         }
     }
 
@@ -166,7 +182,15 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                             val x = ((offset.x - pad) / cell).roundToInt()
                             val y = ((offset.y - pad) / cell).roundToInt()
                             if (x in 0..8 && y in 0..8) {
+                                val before = state.rejection
                                 state.tapIntersection(x, y)
+                                if (state.rejection != null && state.rejection != before) {
+                                    GameSound.play(Sfx.SAD_TROMBONE, 0.4f)
+                                    haptics.error()
+                                } else {
+                                    GameSound.play(Sfx.KNOCK, 0.68f)
+                                    haptics.tick()
+                                }
                                 version++
                             }
                         }
@@ -222,15 +246,19 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         }
         when (phase) {
             GoPhase.PLAYING -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ state.pass(); version++ }, enabled = canPlay) { Text("虚手") }
+                Button({ state.pass(); version++; GameSound.play(Sfx.SWISH, 0.45f) }, enabled = canPlay) { Text("虚手") }
                 TextButton({
                     val steps = if (!aiMode) 1 else if (turn == Stone.WHITE) 1 else 2
                     repeat(steps) { state.undo() }
                     version++
+                    GameSound.play(Sfx.SWISH, 0.4f)
+                    haptics.lowTick()
                 }, enabled = !thinking && state.canUndo()) { Text("悔棋") }
                 TextButton({
                     state.resign(if (aiMode) Stone.BLACK else state.turn)
                     version++
+                    GameSound.play(Sfx.SAD_TROMBONE, 0.65f)
+                    haptics.error()
                 }, enabled = !thinking) { Text(if (aiMode) "认输" else "当前方认输") }
             }
             GoPhase.SCORING -> Button({ state.confirmScore(); version++ }, Modifier.fillMaxWidth()) { Text("确认数子") }

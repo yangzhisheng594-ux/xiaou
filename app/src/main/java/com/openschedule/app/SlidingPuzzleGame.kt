@@ -111,7 +111,7 @@ internal fun SlidingPuzzleGame(onBack: () -> Unit) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(3, 4).forEach { n ->
-                FilterChip(selected = size == n, onClick = { reset(n) }, label = { Text("${n}×${n}") })
+                FilterChip(selected = size == n, onClick = { if (size != n) reset(n) }, label = { Text("${n}×${n}") })
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

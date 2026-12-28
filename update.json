@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha15",
-  "title": "小U · 0.1.0-alpha15 奶龙完整原图图标与悬浮球",
-  "notes": "App 图标改回用户原图完整构图，不再裁成大头像：自适应图标在 #FFD400 安全区内展示完整原图，方/圆 mipmap 与悬浮球、通知小图标同步换成完整原图；已安装真机验证。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha15",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha15/xiaou-0.1.0-alpha15.apk",
-  "sha256": "ec5934c834dce09ea52521c055b9e56541fdc1c62d8710d61c66102160e72016",
-  "sizeBytes": 72862032
+  "version": "0.1.0-alpha16",
+  "title": "小U · 0.1.0-alpha16 奶龙黄品牌改版与全面 Bug 修复",
+  "notes": "全面按奶龙黄 #FFD400 + 奶白 + 墨黑重做 App 内部视觉：首页、课表、小游戏、小U 助手、语音通话、设置页与桌面小组件统一品牌色；修复液态玻璃底栏采样变黑、悬浮球边界/图标、游戏音效缺失、记忆/反应/围棋/扫雷/华容道/象棋/五子棋/井字棋交互与状态 bug、助手超时与模型返回解析等问题；真机一加13已验证安装。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha16",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha16/xiaou-0.1.0-alpha16.apk",
+  "sha256": "ef5d03f1769a4a974aead39271b49b06c0941e4155050306a25d7149ca7a700d",
+  "sizeBytes": 72878416
 }

@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -89,6 +90,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,6 +112,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.widget.Toast
+import com.openschedule.R
 import com.openschedule.app.widget.WidgetUpdater
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.data.CampusAccountStore
@@ -156,6 +159,11 @@ import com.openschedule.core.ui.LiquidLobe
 import com.openschedule.core.ui.LiquidFusionStyle
 import com.openschedule.core.ui.LiquidFusionRenderer
 import com.openschedule.core.ui.LocalLiquidBackdrop
+import com.openschedule.core.ui.LocalBrandAccent
+import com.openschedule.core.ui.XiaouCream
+import com.openschedule.core.ui.XiaouHoney
+import com.openschedule.core.ui.XiaouInk
+import com.openschedule.core.ui.XiaouYellow
 import com.openschedule.core.ui.ScreenHeader
 import com.openschedule.feature.home.HomeAppEntry
 import com.openschedule.feature.home.HomeScreen
@@ -656,6 +664,7 @@ fun AppShell(
                     },
                     onReplayOnboarding = { onboardingReplayOpen = true },
                     assistantSettings = { AssistantSettings(assistant, launchTool) },
+                    brandHeader = { BrandProfileCard() },
                 )
             },
         ),
@@ -773,6 +782,30 @@ fun AppShell(
                     .liquidBackdropSource(liquidBackdrop)
                     .background(MaterialTheme.colorScheme.background),
             ) {
+            // 奶白画布上的暖黄/蜜桃柔光，给玻璃底栏和纸面卡提供品牌氛围
+            val ambientDark = LocalIsDarkTheme.current
+            Canvas(Modifier.matchParentSize()) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            XiaouYellow.copy(alpha = if (ambientDark) 0.10f else 0.20f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.92f, size.height * 0.06f),
+                        radius = size.width * 0.92f,
+                    ),
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFFFB570).copy(alpha = if (ambientDark) 0.05f else 0.10f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.02f, size.height * 0.74f),
+                        radius = size.width * 0.95f,
+                    ),
+                )
+            }
             WallpaperBackground(wallpaperFile)
             CompositionLocalProvider(
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground,
@@ -1324,6 +1357,63 @@ private object WallpaperCache {
 }
 
 @Composable
+private fun BrandProfileCard() {
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 10.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = Color(0x24B98A00),
+                spotColor = Color(0x2EB98A00),
+            )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFFFFE75C), XiaouYellow, Color(0xFFFFCB00))))
+            .border(1.dp, Color.White.copy(alpha = 0.55f), shape),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .size(170.dp)
+                .offset(x = 46.dp, y = (-62).dp)
+                .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.38f), Color.Transparent))),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.nailong_avatar),
+                contentDescription = "小U",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(58.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("小U", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = XiaouInk)
+                Spacer(Modifier.height(2.dp))
+                Text("你的华农校园搭子", fontSize = 13.sp, color = XiaouInk.copy(alpha = 0.72f))
+            }
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.42f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(19.dp), tint = XiaouInk)
+            }
+        }
+    }
+}
+
+@Composable
 private fun FloatingNav(
     slots: List<NavSlot>,
     destinations: List<PluginDestination>,
@@ -1334,8 +1424,8 @@ private fun FloatingNav(
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val accent = if (isDark) Color(0xFF2997FF) else Color(0xFF0071E3)
-    val idleColor = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1D1D1F).copy(alpha = 0.58f)
+    val accent = LocalBrandAccent.current
+    val idleColor = if (isDark) Color.White.copy(alpha = 0.64f) else XiaouInk.copy(alpha = 0.56f)
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val backdrop = LocalLiquidBackdrop.current
@@ -1460,7 +1550,7 @@ private fun FloatingNav(
                         val a = (1f - pk) * (if (k == 0) 0.38f else 0.16f) * alpha
                         val stroke = (1f - k * 0.2f).dp.toPx()
                         drawCircle(
-                            color = Color(0xFF8FD4FF).copy(alpha = a * 0.40f),
+                            color = Color(0xFFFFE08A).copy(alpha = a * 0.55f),
                             radius = rr,
                             center = Offset(endCx, cy),
                             style = Stroke(width = stroke * 2.4f),
@@ -1526,6 +1616,14 @@ private fun FloatingNav(
                     style = style,
                     fallbackAlpha = 0.66f * alpha,
                     layerAlpha = alpha,
+                )
+                // 选中态覆一层极淡的奶龙黄釉光，呼应 Logo 品牌色
+                drawRoundRect(
+                    color = if (isDark) Color(0xFFFFD84D).copy(alpha = 0.15f)
+                    else XiaouYellow.copy(alpha = 0.26f),
+                    topLeft = Offset(left, top),
+                    size = androidx.compose.ui.geometry.Size(cw, ch),
+                    cornerRadius = CornerRadius(radius, radius),
                 )
             }
             Row(

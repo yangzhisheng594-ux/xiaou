@@ -142,6 +142,7 @@ fun SettingsScreen(
     onCampusAccountChanged: () -> Unit = {},
     onCampusLoggedIn: () -> Unit = onCampusAccountChanged,
     assistantSettings: @Composable () -> Unit = {},
+    brandHeader: @Composable () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -205,6 +206,7 @@ fun SettingsScreen(
                     .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+            brandHeader()
             if (campusAccountStore != null) {
                 CampusAccountSection(
                     store = campusAccountStore,

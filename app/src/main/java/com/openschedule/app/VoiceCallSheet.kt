@@ -86,7 +86,11 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
             // 系统 TTS 还没就绪或不可用：短暂停顿后回到听话，不让通话卡死。
             scope.launch {
                 delay(1200)
-                if (alive.get() && phase == CallPhase.SPEAKING) startListeningRef.value?.invoke()
+                if (alive.get() && phase == CallPhase.SPEAKING) {
+                    phase = CallPhase.IDLE
+                    status = "请说话，说完再点一下"
+                    startListeningRef.value?.invoke()
+                }
             }
         }
     }
@@ -229,7 +233,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
     Dialog(onDismissRequest = { hangUp() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier.fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF101A33), Color(0xFF1B2B57), Color(0xFF0E152B))))
+                .background(Brush.verticalGradient(listOf(Color(0xFF1C1710), Color(0xFF2A2114), Color(0xFF15120D))))
                 .statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -246,10 +250,10 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                         .background(
                             Brush.radialGradient(
                                 when (phase) {
-                                    CallPhase.LISTENING -> listOf(Color(0xFF5B9BFF), Color(0xFF2F6BFF), Color(0xFF1A3B99))
-                                    CallPhase.SPEAKING -> listOf(Color(0xFF7FE0C0), Color(0xFF2BB68F), Color(0xFF145C4C))
-                                    CallPhase.THINKING -> listOf(Color(0xFFB08CFF), Color(0xFF6B4BFF), Color(0xFF2D1E80))
-                                    else -> listOf(Color(0xFF51648F), Color(0xFF2D3B61), Color(0xFF1A2442))
+                                    CallPhase.LISTENING -> listOf(Color(0xFFFFE76A), Color(0xFFF0B900), Color(0xFF8A6500))
+                                    CallPhase.SPEAKING -> listOf(Color(0xFFFFE0A0), Color(0xFFE39A2D), Color(0xFF7A4A12))
+                                    CallPhase.THINKING -> listOf(Color(0xFFFFD86B), Color(0xFFC98900), Color(0xFF5C3E08))
+                                    else -> listOf(Color(0xFF5A4A2E), Color(0xFF33291A), Color(0xFF1C1710))
                                 },
                             ),
                         )
@@ -264,7 +268,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                             else -> Icons.Rounded.PhoneInTalk
                         },
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = if (phase == CallPhase.IDLE) Color.White else Color(0xFF2A2114),
                         modifier = Modifier.size(58.dp),
                     )
                 }
@@ -313,7 +317,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Rounded.Mic, "说话",
-                                    tint = if (phase == CallPhase.LISTENING) Color(0xFF1B2B57) else Color.White,
+                                    tint = if (phase == CallPhase.LISTENING) Color(0xFF3A2B05) else Color.White,
                                     modifier = Modifier.size(28.dp),
                                 )
                             }

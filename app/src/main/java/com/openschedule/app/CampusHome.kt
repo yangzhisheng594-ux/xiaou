@@ -82,7 +82,7 @@ internal fun pins(raw: String?): List<String> = (raw.orEmpty().split(',') + DEFA
 
 @Composable
 internal fun tone(index: Int): Color {
-    val hues = listOf(0xFF3273D9, 0xFF009978, 0xFF9460D6, 0xFFE58132, 0xFFD95378, 0xFF108DA9)
+    val hues = listOf(0xFF8A6500, 0xFF4F7260, 0xFFA65E32, 0xFF655A7C, 0xFF9A5B6E, 0xFF3F6E8A)
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.45f
     return lerp(Color(hues[index.mod(hues.size)]), if (dark) Color.White else Color.Black, if (dark) 0.42f else 0.12f)
 }
@@ -138,7 +138,7 @@ internal fun CampusHome(
     var tasks by remember { mutableStateOf(prefs.getString("tasks", "").orEmpty().lines().filter { it.isNotBlank() }) }
     fun saveTasks(next: List<String>) { tasks = next; prefs.edit().putString("tasks", tasks.joinToString("\n")).apply() }
     val back = { page = ""; keyword = "" }
-    BackHandler(page.isNotEmpty(), back)
+    BackHandler(page.isNotEmpty() || guide >= 0) { if (guide >= 0) guide = -1 else back() }
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val select: (CampusTool) -> Unit = { item -> launch(item.key) }
     val scroll = rememberScrollState()
@@ -161,7 +161,7 @@ internal fun CampusHome(
                         AssistChip({ select(item) }, { Text(item.title) })
                     }
                 }
-                FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth()) { Text("问小U") }
+                FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth(), enabled = keyword.isNotBlank()) { Text("问小U") }
                 val query = keyword.trim()
                 val results = tools.filter { (it.title + it.hint).contains(query, true) }
                 if (query.isNotEmpty()) ResourceResults(query, results.isEmpty(), announcements, show) { guide = it }

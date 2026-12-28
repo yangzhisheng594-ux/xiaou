@@ -108,74 +108,73 @@ object WidgetDataHelper {
     const val ACTION_HOTWATER_REFRESH = "com.openschedule.widget.ACTION_HOTWATER_REFRESH"
 
     internal val COURSE_ACCENT_BARS = intArrayOf(
-        0xFF2563EB.toInt(), // blue
-        0xFF16A34A.toInt(), // green
-        0xFFEA580C.toInt(), // orange
-        0xFFDB2777.toInt(), // pink
-        0xFF7C3AED.toInt(), // purple
-        0xFF0D9488.toInt(), // teal
-        0xFF65A30D.toInt(), // olive
-        0xFFE11D48.toInt(), // coral
-        0xFF475569.toInt(), // slate
-        0xFF9333EA.toInt(), // violet
-        0xFF4F46E5.toInt(), // indigo
-        0xFF15803D.toInt(), // lime
-        0xFFD97706.toInt(), // amber
-        0xFFDC2626.toInt(), // rose / exam crimson
-        0xFF0284C7.toInt(), // sky
-        0xFF059669.toInt(), // mint
-        0xFF6D28D9.toInt(), // lavender
-        0xFFC2410C.toInt(), // peach
-        0xFF4D7C0F.toInt(), // sage
-        0xFFC026D3.toInt(), // magenta
+        0xFFB8860B.toInt(), // butter / honey
+        0xFF6F8F4E.toInt(), // sage
+        0xFFC97B4A.toInt(), // peach
+        0xFF6B9BC0.toInt(), // sky
+        0xFFB96F82.toInt(), // rose
+        0xFF8B72C2.toInt(), // lilac
+        0xFFB08B5E.toInt(), // sand
+        0xFF5FA899.toInt(), // mint
+        0xFFC08A62.toInt(), // clay
+        0xFF7C86C7.toInt(), // periwinkle
+        0xFFB9A23C.toInt(), // flax
+        0xFF7E9B68.toInt(), // moss
+        0xFFD3956D.toInt(), // apricot
+        0xFF6F95B3.toInt(), // haze
+        0xFFB483A9.toInt(), // mauve
+        0xFF5AA694.toInt(), // jade
+        0xFF9187B8.toInt(), // lavender gray
+        0xFFC9925A.toInt(), // caramel
+        0xFF869A6D.toInt(), // olive mist
+        0xFFC9887D.toInt(), // blush clay
     )
 
     internal val COURSE_CARD_FILLS = intArrayOf(
-        0xFFDCE7FF.toInt(),
-        0xFFD8F5E5.toInt(),
-        0xFFFFE6CC.toInt(),
-        0xFFFBDDE8.toInt(),
-        0xFFE7DFFF.toInt(),
-        0xFFD9F2F5.toInt(),
-        0xFFECEFCF.toInt(),
-        0xFFFFE3D9.toInt(),
-        0xFFE4E7EC.toInt(),
-        0xFFF1E2FF.toInt(),
-        0xFFDDE9FF.toInt(),
-        0xFFE2F5D7.toInt(),
-        0xFFFFF2CC.toInt(),
-        0xFFFFD6DC.toInt(),
-        0xFFD6F0FF.toInt(),
-        0xFFD9F5EC.toInt(),
-        0xFFE8E1FF.toInt(),
-        0xFFFFE7D6.toInt(),
-        0xFFE3EBDD.toInt(),
-        0xFFF8DDF5.toInt(),
+        0xFFFFE9A6.toInt(),
+        0xFFDCEBCF.toInt(),
+        0xFFFFDCC7.toInt(),
+        0xFFD6E8F5.toInt(),
+        0xFFF7D9DE.toInt(),
+        0xFFE7DEF7.toInt(),
+        0xFFF2E3CF.toInt(),
+        0xFFD6EEE8.toInt(),
+        0xFFF5D6C2.toInt(),
+        0xFFDEE1F7.toInt(),
+        0xFFF0E6B8.toInt(),
+        0xFFE0EAD8.toInt(),
+        0xFFFFE0D0.toInt(),
+        0xFFD8E6F0.toInt(),
+        0xFFF0DDE8.toInt(),
+        0xFFCDE9E2.toInt(),
+        0xFFE6E1F3.toInt(),
+        0xFFF6DFC4.toInt(),
+        0xFFDFE6D2.toInt(),
+        0xFFF4D8D0.toInt(),
     )
 
     internal val COURSE_CARD_TEXTS = intArrayOf(
-        0xFF14306B.toInt(),
-        0xFF0C4A31.toInt(),
-        0xFF6B3A00.toInt(),
-        0xFF6B2143.toInt(),
-        0xFF3A2670.toInt(),
-        0xFF0E4A52.toInt(),
-        0xFF444A0F.toInt(),
-        0xFF662414.toInt(),
-        0xFF2A2F37.toInt(),
-        0xFF4B2A66.toInt(),
-        0xFF123A66.toInt(),
-        0xFF214A16.toInt(),
-        0xFF5C4300.toInt(),
-        0xFF881326.toInt(),
-        0xFF0D3D56.toInt(),
-        0xFF0A463A.toInt(),
-        0xFF34245E.toInt(),
-        0xFF663616.toInt(),
-        0xFF33432A.toInt(),
-        0xFF5E1C58.toInt(),
+        0xFF5C4500.toInt(),
+        0xFF31471F.toInt(),
+        0xFF6B3618.toInt(),
+        0xFF1F4560.toInt(),
+        0xFF6B2A35.toInt(),
+        0xFF3F2B63.toInt(),
+        0xFF5C4526.toInt(),
+        0xFF1F4D43.toInt(),
+        0xFF67361E.toInt(),
+        0xFF333A6C.toInt(),
+        0xFF544600.toInt(),
+        0xFF35452B.toInt(),
+        0xFF6E3B24.toInt(),
+        0xFF294860.toInt(),
+        0xFF5C2D4A.toInt(),
+        0xFF1A4A41.toInt(),
+        0xFF3C3160.toInt(),
+        0xFF64411C.toInt(),
+        0xFF39442B.toInt(),
+        0xFF6B3226.toInt(),
     )
-
     fun loadSnapshot(context: Context): WidgetSnapshot {
         val timetable = TimetableStore(context).active
         val today = LocalDate.now()
@@ -437,7 +436,6 @@ object WidgetUpdater {
     private const val COLOR_EXAM_RED_DARK = 0xFFF87171.toInt()
     private const val COLOR_ONGOING_GREEN = 0xFF16A34A.toInt()
     private const val COLOR_ONGOING_GREEN_DARK = 0xFF4ADE80.toInt()
-    private const val COLOR_PRIMARY_BLUE = 0xFF1F5EFF.toInt()
 
     private fun isDarkMode(context: Context): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -447,7 +445,7 @@ object WidgetUpdater {
         ContextCompat.getColor(context, R.color.widget_text_primary)
 
     private fun textMuted(context: Context): Int =
-        if (isDarkMode(context)) 0xFF94A3B8.toInt() else 0xFF8A94A6.toInt()
+        if (isDarkMode(context)) 0xFFB8A98A.toInt() else 0xFF7A6A4A.toInt()
 
     private fun primaryAccent(context: Context): Int =
         ContextCompat.getColor(context, R.color.widget_accent_blue)
@@ -875,11 +873,11 @@ object WidgetUpdater {
             strokeWidth = 1.5f
         }
         val todayColBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkMode) Color.parseColor("#1E60A5FA") else Color.parseColor("#121F5EFF")
+            color = if (darkMode) Color.parseColor("#1EFFD400") else Color.parseColor("#14B8860B")
             style = Paint.Style.FILL
         }
         val todayPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkMode) Color.parseColor("#3B82F6") else COLOR_PRIMARY_BLUE
+            color = if (darkMode) Color.parseColor("#FFD400") else Color.parseColor("#946200")
             style = Paint.Style.FILL
         }
         val dayTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -911,12 +909,12 @@ object WidgetUpdater {
                 canvas.drawRoundRect(pillRect, 14f, 14f, todayPillPaint)
             }
             dayTextPaint.color = when {
-                isToday -> Color.WHITE
+                isToday -> if (darkMode) Color.parseColor("#1F1B12") else Color.WHITE
                 darkMode -> Color.parseColor("#F1F5F9")
                 else -> Color.parseColor("#1E293B")
             }
             dateTextPaint.color = when {
-                isToday -> Color.parseColor("#DCE8FF")
+                isToday -> if (darkMode) Color.parseColor("#3A3220") else Color.parseColor("#FFE9A8")
                 darkMode -> Color.parseColor("#94A3B8")
                 else -> Color.parseColor("#64748B")
             }

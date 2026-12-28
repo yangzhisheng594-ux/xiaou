@@ -66,6 +66,7 @@ internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ModelSettings(s: AssistantState, close: () -> Unit) {
     val current = s.config
@@ -77,7 +78,7 @@ internal fun ModelSettings(s: AssistantState, close: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var removing by remember { mutableStateOf(false) }
     val reuse = current.key.isNotEmpty() && current.base == base.trim() && provider == current.provider
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Provider.entries.forEach { option ->
             FilterChip(provider == option, {
                 if (provider != option) { provider = option; base = option.base; name = option.defaultModel; secret = ""; error = "" }
