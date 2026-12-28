@@ -378,6 +378,12 @@ internal fun SchoolHome(
             ),
             listOf(1f, 1f, 1f), 88.dp,
         )
+        BentoRow(
+            listOf(
+                Bento("小游戏", Icons.Rounded.SportsEsports, Color(0xFF7C3AED), tag = "离线可玩", subtitle = "2048 · 记忆翻牌 · 反应挑战", watermark = 42.dp, action = { launch("games") }),
+            ),
+            listOf(1f), 88.dp,
+        )
     }
 }
 

@@ -448,6 +448,11 @@ fun AppShell(
             content = { Materials { openDestination("home") } },
         ),
         PluginDestination(
+            id = "games", label = "小游戏", iconKey = "list", defaultOrder = 8,
+            visibleByDefault = false,
+            content = { GamesScreen { openDestination("home") } },
+        ),
+        PluginDestination(
             id = "timetable", label = "课表", iconKey = "calendar", defaultOrder = 1,
             content = {
                 XiaouTimetablePage(

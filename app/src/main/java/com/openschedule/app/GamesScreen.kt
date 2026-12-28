@@ -1,0 +1,417 @@
+package com.openschedule.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+import kotlin.math.abs
+
+private fun gamePrefs(context: Context): SharedPreferences =
+    context.getSharedPreferences("xiaou_games", Context.MODE_PRIVATE)
+
+/** 小U 小游戏：离线可玩，记录只存本机，不接广告、不联网、不占额外资源。 */
+@Composable
+internal fun GamesScreen(onBack: () -> Unit) {
+    var game by rememberSaveable { mutableStateOf("") }
+    BackHandler(game.isNotEmpty()) { game = "" }
+    when (game) {
+        "2048" -> Game2048(onBack = { game = "" })
+        "memory" -> MemoryGame(onBack = { game = "" })
+        "reaction" -> ReactionGame(onBack = { game = "" })
+        else -> GamesHub(onBack = onBack, open = { game = it })
+    }
+}
+
+@Composable
+private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { gamePrefs(context) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CampusTitle("小游戏", onBack)
+        Text("课间几分钟，离线也能玩。最高记录只保存在这台手机上。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        GameCard("2048", "数字合并", Icons.Rounded.GridView, listOf(Color(0xFF4C8DFF), Color(0xFF2F5BE0)),
+            prefs.getInt("best_2048", 0).takeIf { it > 0 }?.let { "最高分 $it" } ?: "还没玩过") { open("2048") }
+        GameCard("记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, listOf(Color(0xFF22C55E), Color(0xFF0E9F6E)),
+            prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过") { open("memory") }
+        GameCard("反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
+            prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过") { open("reaction") }
+        Text("更多小游戏后续继续加；不想要直接忽略即可，不影响其他功能。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun GameCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                     colors: List<Color>, record: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(colors)).clickable(onClick = onClick)) {
+        Icon(icon, null, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 6.dp).size(88.dp), tint = Color.White.copy(alpha = 0.16f))
+        Column(Modifier.padding(18.dp)) {
+            Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = Color.White.copy(alpha = 0.86f), fontSize = 13.sp)
+            Spacer(Modifier.height(14.dp))
+            Surface(shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = 0.2f)) {
+                Text(record, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameShell(title: String, onBack: () -> Unit, subtitle: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CampusTitle(title, onBack, trailing = trailing)
+        if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        content()
+    }
+}
+
+/* ---------------- 2048 ---------------- */
+
+private fun new2048(): IntArray {
+    val board = IntArray(16)
+    repeat(2) { spawnTile(board) }
+    return board
+}
+
+private fun spawnTile(board: IntArray): Boolean {
+    val empty = board.indices.filter { board[it] == 0 }
+    if (empty.isEmpty()) return false
+    board[empty[Random.nextInt(empty.size)]] = if (Random.nextInt(10) == 0) 4 else 2
+    return true
+}
+
+private fun slideLine(line: List<Int>): Pair<List<Int>, Int> {
+    val nums = line.filter { it != 0 }.toMutableList()
+    var gained = 0
+    var i = 0
+    while (i < nums.size - 1) {
+        if (nums[i] == nums[i + 1]) {
+            nums[i] *= 2
+            gained += nums[i]
+            nums.removeAt(i + 1)
+        }
+        i++
+    }
+    while (nums.size < 4) nums.add(0)
+    return nums to gained
+}
+
+private enum class MoveDir { LEFT, RIGHT, UP, DOWN }
+
+private fun move2048(board: IntArray, dir: MoveDir): Pair<IntArray, Int> {
+    val out = board.copyOf()
+    var gained = 0
+    for (i in 0 until 4) {
+        val original = when (dir) {
+            MoveDir.LEFT -> List(4) { c -> board[i * 4 + c] }
+            MoveDir.RIGHT -> List(4) { c -> board[i * 4 + (3 - c)] }
+            MoveDir.UP -> List(4) { r -> board[r * 4 + i] }
+            MoveDir.DOWN -> List(4) { r -> board[(3 - r) * 4 + i] }
+        }
+        val (slid, g) = slideLine(original)
+        gained += g
+        for (k in 0 until 4) {
+            when (dir) {
+                MoveDir.LEFT -> out[i * 4 + k] = slid[k]
+                MoveDir.RIGHT -> out[i * 4 + (3 - k)] = slid[k]
+                MoveDir.UP -> out[k * 4 + i] = slid[k]
+                MoveDir.DOWN -> out[(3 - k) * 4 + i] = slid[k]
+            }
+        }
+    }
+    return out to gained
+}
+
+private fun canMove2048(board: IntArray): Boolean {
+    if (board.any { it == 0 }) return true
+    for (r in 0 until 4) for (c in 0 until 4) {
+        val v = board[r * 4 + c]
+        if (c < 3 && board[r * 4 + c + 1] == v) return true
+        if (r < 3 && board[(r + 1) * 4 + c] == v) return true
+    }
+    return false
+}
+
+private fun tileColor(v: Int): Color = when (v) {
+    0 -> Color(0xFFEDF1F7)
+    2 -> Color(0xFFF3F7FF)
+    4 -> Color(0xFFDCE9FF)
+    8 -> Color(0xFFA8C8FF)
+    16 -> Color(0xFF7FAAFF)
+    32 -> Color(0xFF5B8DF7)
+    64 -> Color(0xFF3F6FE8)
+    128 -> Color(0xFF36C7A5)
+    256 -> Color(0xFF2BAE8C)
+    512 -> Color(0xFFF0B23E)
+    1024 -> Color(0xFFED8D36)
+    else -> Color(0xFFE5484D)
+}
+
+@Composable
+private fun Game2048(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { gamePrefs(context) }
+    var board by remember { mutableStateOf(new2048()) }
+    var score by remember { mutableIntStateOf(0) }
+    var best by remember { mutableIntStateOf(prefs.getInt("best_2048", 0)) }
+    var reached by remember { mutableStateOf(board.any { it >= 2048 }) }
+    val over = !canMove2048(board)
+    val move: (MoveDir) -> Unit = { dir ->
+        if (!over) {
+            val (next, gained) = move2048(board, dir)
+            if (!next.contentEquals(board)) {
+                spawnTile(next)
+                board = next
+                score += gained
+                if (score > best) { best = score; prefs.edit().putInt("best_2048", best).apply() }
+                if (next.any { it >= 2048 }) reached = true
+            }
+        }
+    }
+    GameShell("2048", onBack, if (reached) "已达成 2048，可继续挑战更高分" else "滑动屏幕或点方向键合并相同数字",
+        trailing = {
+            TextButton({ board = new2048(); score = 0; reached = false }) { Text("新开一局") }
+        }) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatChip("得分", score.toString(), Modifier.weight(1f))
+            StatChip("最高", best.toString(), Modifier.weight(1f))
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFFD9E3F2))
+            .pointerInput(over) {
+                var dx = 0f; var dy = 0f
+                detectDragGestures(
+                    onDragStart = { dx = 0f; dy = 0f },
+                    onDragEnd = {
+                        if (abs(dx) > 50f || abs(dy) > 50f) {
+                            move(if (abs(dx) > abs(dy)) (if (dx > 0) MoveDir.RIGHT else MoveDir.LEFT) else (if (dy > 0) MoveDir.DOWN else MoveDir.UP))
+                        }
+                    },
+                ) { change, drag -> change.consume(); dx += drag.x; dy += drag.y }
+            }) {
+            val gap = 8.dp
+            Column(Modifier.fillMaxSize().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                for (r in 0 until 4) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        for (c in 0 until 4) {
+                            val v = board[r * 4 + c]
+                            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(tileColor(v)), contentAlignment = Alignment.Center) {
+                                if (v > 0) Text(v.toString(), fontSize = if (v >= 1024) 20.sp else 26.sp, fontWeight = FontWeight.Bold,
+                                    color = if (v <= 4) Color(0xFF2B3B55) else Color.White, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+            if (over) Box(Modifier.fillMaxSize().background(Color(0xCCFFFFFF)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("没有可合并的数字了", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Button({ board = new2048(); score = 0; reached = false }) { Text("再来一局") }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            TextButton({ move(MoveDir.LEFT) }) { Text("← 左", fontSize = 16.sp) }
+            TextButton({ move(MoveDir.UP) }) { Text("↑ 上", fontSize = 16.sp) }
+            TextButton({ move(MoveDir.DOWN) }) { Text("↓ 下", fontSize = 16.sp) }
+            TextButton({ move(MoveDir.RIGHT) }) { Text("右 →", fontSize = 16.sp) }
+        }
+    }
+}
+
+@Composable
+private fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+    }
+}
+
+/* ---------------- 记忆翻牌 ---------------- */
+
+private data class MemCard(val emoji: String, val matched: Boolean = false, val flipped: Boolean = false)
+
+private val MEM_EMOJIS = listOf("📚", "📝", "🎓", "☕", "🚲", "🏀", "🧪", "🌱")
+
+private fun newMemoryDeck(): List<MemCard> = (MEM_EMOJIS + MEM_EMOJIS).shuffled().map { MemCard(it) }
+
+@Composable
+private fun MemoryGame(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { gamePrefs(context) }
+    var deck by remember { mutableStateOf(newMemoryDeck()) }
+    var open by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var moves by remember { mutableIntStateOf(0) }
+    var seconds by remember { mutableIntStateOf(0) }
+    var started by remember { mutableStateOf(false) }
+    var best by remember { mutableIntStateOf(prefs.getInt("best_memory", 0)) }
+    val won = deck.all { it.matched }
+    LaunchedEffect(started, won) {
+        while (started && !won) { delay(1000); seconds++ }
+    }
+    LaunchedEffect(open) {
+        if (open.size == 2) {
+            val (a, b) = open
+            delay(650)
+            val match = deck[a].emoji == deck[b].emoji
+            deck = deck.mapIndexed { i, c ->
+                when {
+                    i == a || i == b -> c.copy(matched = match, flipped = match)
+                    else -> c
+                }
+            }
+            open = emptyList()
+        }
+    }
+    LaunchedEffect(won) {
+        if (won && moves > 0 && (best == 0 || moves < best)) {
+            best = moves
+            prefs.edit().putInt("best_memory", best).apply()
+        }
+    }
+    GameShell("记忆翻牌", onBack, "翻开两张相同图案就配对，步数越少越好",
+        trailing = { TextButton({
+            deck = newMemoryDeck(); open = emptyList(); moves = 0; seconds = 0; started = false
+        }) { Text("重开") } }) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatChip("步数", moves.toString(), Modifier.weight(1f))
+            StatChip("用时", "${seconds}s", Modifier.weight(1f))
+            StatChip("最少", if (best > 0) "${best}步" else "-", Modifier.weight(1f))
+        }
+        if (won) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFDCFCE7)) {
+                Text("全部配对完成！用了 $moves 步、$seconds 秒。", Modifier.fillMaxWidth().padding(12.dp), color = Color(0xFF166534), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (r in 0 until 4) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (c in 0 until 4) {
+                        val index = r * 4 + c
+                        val card = deck[index]
+                        val shown = card.matched || card.flipped || index in open
+                        Surface(
+                            onClick = {
+                                if (!won && index !in open && open.size < 2 && !card.matched) {
+                                    if (!started) started = true
+                                    val next = open + index
+                                    open = next
+                                    if (next.size == 2) moves++
+                                }
+                            },
+                            modifier = Modifier.weight(1f).aspectRatio(0.86f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = when {
+                                card.matched -> Color(0xFFDCFCE7)
+                                shown -> Color(0xFFEAF1FF)
+                                else -> Color(0xFF3F6FE8)
+                            },
+                            border = BorderStroke(1.dp, if (shown) Color(0xFFBFD3FF) else Color.Transparent),
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                if (shown) Text(card.emoji, fontSize = 30.sp)
+                                else Icon(Icons.Rounded.Style, null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ---------------- 反应挑战 ---------------- */
+
+@Composable
+private fun ReactionGame(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { gamePrefs(context) }
+    var phase by remember { mutableStateOf("idle") } // idle, wait, go, early, done
+    var readyAt by remember { mutableLongStateOf(0L) }
+    var result by remember { mutableIntStateOf(0) }
+    var best by remember { mutableIntStateOf(prefs.getInt("best_reaction", 0)) }
+    LaunchedEffect(phase) {
+        if (phase == "wait") {
+            delay(Random.nextLong(1500, 4500))
+            if (phase == "wait") { readyAt = System.currentTimeMillis(); phase = "go" }
+        }
+    }
+    val tap: () -> Unit = {
+        when (phase) {
+            "idle", "early", "done" -> phase = "wait"
+            "wait" -> phase = "early"
+            "go" -> {
+                result = (System.currentTimeMillis() - readyAt).toInt().coerceAtLeast(1)
+                if (best == 0 || result < best) { best = result; prefs.edit().putInt("best_reaction", best).apply() }
+                phase = "done"
+            }
+        }
+    }
+    GameShell("反应挑战", onBack, "点击开始，等屏幕变绿后立刻点一下；抢跑要重来") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatChip("最快", if (best > 0) "${best}ms" else "-", Modifier.weight(1f))
+            StatChip("本次", if (result > 0) "${result}ms" else "-", Modifier.weight(1f))
+        }
+        Box(
+            Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(0.9f).clip(RoundedCornerShape(24.dp))
+                .background(
+                    when (phase) {
+                        "go" -> Brush.linearGradient(listOf(Color(0xFF22C55E), Color(0xFF15803D)))
+                        "wait" -> Brush.linearGradient(listOf(Color(0xFF3B6EF5), Color(0xFF2448B8)))
+                        "early" -> Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFB91C1C)))
+                        else -> Brush.linearGradient(listOf(Color(0xFF8FA8D8), Color(0xFF5B78B5)))
+                    },
+                ).clickable(onClick = tap),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(20.dp)) {
+                Icon(when (phase) { "go" -> Icons.Rounded.TouchApp; "wait" -> Icons.Rounded.HourglassTop; "early" -> Icons.Rounded.Warning; else -> Icons.Rounded.Bolt }, null, tint = Color.White, modifier = Modifier.size(48.dp))
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    when (phase) {
+                        "wait" -> "等它变绿…"
+                        "go" -> "现在点！"
+                        "early" -> "抢跑了，点一下重来"
+                        "done" -> "$result ms · 点一下再来"
+                        else -> "点一下开始"
+                    },
+                    color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                )
+            }
+        }
+        Text("这是纯娱乐的小测试，不联网、不上传成绩。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
