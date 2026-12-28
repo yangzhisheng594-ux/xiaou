@@ -90,6 +90,7 @@ fun TimetableScreen(
     viewModel: TimetableViewModel,
     onOpenSettings: () -> Unit = {},
     onOpenAccountSettings: () -> Unit = {},
+    onImportApplied: () -> Unit = {},
     importInitially: Boolean = false,
 ) {
     val timetable by viewModel.timetable.collectAsStateWithLifecycle()
@@ -353,8 +354,14 @@ fun TimetableScreen(
     pendingImport?.let { preview ->
         ImportPreviewSheet(
             preview = preview,
-            onReplace = { viewModel.commitPendingImport(createNew = false) },
-            onCreateNew = { viewModel.commitPendingImport(createNew = true) },
+            onReplace = {
+                viewModel.commitPendingImport(createNew = false)
+                onImportApplied()
+            },
+            onCreateNew = {
+                viewModel.commitPendingImport(createNew = true)
+                onImportApplied()
+            },
             onDismiss = viewModel::dismissPendingImport,
         )
     }

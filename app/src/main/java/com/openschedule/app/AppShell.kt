@@ -479,6 +479,10 @@ fun AppShell(
                     importInitially = startImport,
                     onOpenSettings = { pluginSettingsId = "timetable" },
                     onOpenAccountSettings = { openDestination("settings") },
+                    onImportApplied = {
+                        startImport = false
+                        openDestination("timetable")
+                    },
                 )
             },
         ),
