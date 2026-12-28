@@ -137,6 +137,7 @@ fun SettingsScreen(
     updateViewModel: UpdateViewModel,
     campusAccountStore: CampusAccountStore? = null,
     onCampusAccountChanged: () -> Unit = {},
+    onCampusLoggedIn: () -> Unit = onCampusAccountChanged,
     assistantSettings: @Composable () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
 ) {
@@ -205,6 +206,7 @@ fun SettingsScreen(
                 CampusAccountSection(
                     store = campusAccountStore,
                     onChanged = onCampusAccountChanged,
+                    onLoggedIn = onCampusLoggedIn,
                 )
             }
             assistantSettings()
@@ -717,6 +719,7 @@ private fun ThemeChoice(
 private fun CampusAccountSection(
     store: CampusAccountStore,
     onChanged: () -> Unit,
+    onLoggedIn: () -> Unit = onChanged,
 ) {
     val account by store.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -810,7 +813,7 @@ private fun CampusAccountSection(
                                         is CampusLoginResult.Success -> {
                                             mfaSessionId = null
                                             statusText = "已刷新登录态（${res.displayName}）"
-                                            onChanged()
+                                            onLoggedIn()
                                         }
                                         is CampusLoginResult.MfaRequired -> {
                                             mfaSessionId = res.sessionId
@@ -901,7 +904,7 @@ private fun CampusAccountSection(
                                             mfaSessionId = null
                                             showReloginForm = false
                                             statusText = "登录成功：${res.displayName}"
-                                            onChanged()
+                                            onLoggedIn()
                                         }
                                         is CampusLoginResult.MfaRequired -> {
                                             mfaSessionId = res.sessionId
@@ -986,7 +989,7 @@ private fun CampusAccountSection(
                                         casSmsCode = ""
                                         showReloginForm = false
                                         statusText = "登录成功：${res.displayName}"
-                                        onChanged()
+                                        onLoggedIn()
                                     }
                                     is CampusLoginResult.MfaRequired -> {
                                         statusText = "请重新输入验证码"
@@ -1039,7 +1042,7 @@ private fun CampusAccountSection(
                                         mfaSessionId = null
                                         smsCode = ""
                                         statusText = "验证通过：${res.displayName}"
-                                        onChanged()
+                                        onLoggedIn()
                                     }
                                     is CampusLoginResult.MfaRequired -> statusText = "请重新输入验证码"
                                     is CampusLoginResult.Error -> statusText = "验证失败：${res.message}"

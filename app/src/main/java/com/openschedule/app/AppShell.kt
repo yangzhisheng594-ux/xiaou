@@ -354,6 +354,31 @@ fun AppShell(
 
     // The original widget canvas remains in feature/home. XiaoU uses the campus directory.
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
+    val campusAccount by graph.campusAccountStore.account.collectAsStateWithLifecycle()
+    val autoImportPrefs = remember(context) { context.getSharedPreferences("xiaou_auto_import", Context.MODE_PRIVATE) }
+    val autoImportTimetable: (Boolean, Boolean) -> Unit = { force, toastOnFailure ->
+        val acc = graph.campusAccountStore.account.value
+        if (acc.isConfigured && acc.isAuthorized) {
+            val (year, term) = CampusAccountStore.currentAcademicTerm()
+            val key = "attempt_${acc.username}_${year}_$term"
+            if (force || !autoImportPrefs.getBoolean(key, false)) {
+                autoImportPrefs.edit().putBoolean(key, true).apply()
+                uiScope.launch {
+                    val result = graph.campusAccountStore.importCurrentTimetableInto(graph.timetableStore)
+                    result.onSuccess { imported ->
+                        Toast.makeText(context, "已自动导入课表：${imported.courses.size} 门课", Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        if (toastOnFailure) {
+                            Toast.makeText(context, "登录成功，但课表自动导入失败：${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(campusAccount.username, campusAccount.isAuthorized) {
+        if (graph.timetableStore.active.courses.isEmpty()) autoImportTimetable(false, false)
+    }
     val campusStatus by graph.announcementStore.campusStatus.collectAsStateWithLifecycle()
     val refreshing by graph.announcementStore.refreshing.collectAsStateWithLifecycle()
     val timetable by graph.timetableStore.timetable.collectAsStateWithLifecycle()
@@ -565,6 +590,10 @@ fun AppShell(
                     campusAccountStore = graph.campusAccountStore,
                     onCampusAccountChanged = {
                         graph.nativePlugins.emitHostEvent(CampusAccountStore.EVENT_ACCOUNT_UPDATED)
+                    },
+                    onCampusLoggedIn = {
+                        graph.nativePlugins.emitHostEvent(CampusAccountStore.EVENT_ACCOUNT_UPDATED)
+                        autoImportTimetable(true, true)
                     },
                     onReplayOnboarding = { onboardingReplayOpen = true },
                     assistantSettings = { AssistantSettings(assistant, launchTool) },

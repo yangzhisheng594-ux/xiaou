@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -86,6 +87,7 @@ class CampusAccountStore(context: Context) {
     }.getOrDefault(ScoreSnapshot()))
     val scores = _scores.asStateFlow()
     private val scoreLock = kotlinx.coroutines.sync.Mutex()
+    private val autoImportLock = Mutex()
 
     @Synchronized
     private fun updateScores(transform: (ScoreSnapshot) -> ScoreSnapshot) {
@@ -712,6 +714,58 @@ class CampusAccountStore(context: Context) {
         }
     }
 
+    /** 登录成功后自动导入当前学期课表：写入课表库，已有空课表/同名课表直接替换，其它来源课表按课程去重合并。 */
+    suspend fun importCurrentTimetableInto(store: TimetableStore): Result<Timetable> = autoImportLock.withLock {
+        withContext(Dispatchers.IO) {
+        val acc = current
+        if (!acc.isConfigured) {
+            return@withContext Result.failure(IllegalStateException("请先登录华农统一账号"))
+        }
+        if (acc.portalToken.isBlank() && acc.password.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("验证码登录不含教务授权，请用「学号密码」登录一次以自动导入课表"),
+            )
+        }
+        val (year, term) = currentAcademicTerm()
+        val candidates = listOf(
+            year to term,
+            if (term == 1) (year - 1) to 2 else (year - 1) to 1,
+        )
+        var lastError: Throwable? = null
+        for ((y, t) in candidates) {
+            val result = fetchTimetableFromLion(y, t)
+            if (result.isSuccess) {
+                val fetched = result.getOrThrow()
+                val existing = store.active
+                val next = when {
+                    existing.courses.isEmpty() -> fetched
+                    existing.name == fetched.name -> fetched
+                    else -> existing.copy(
+                        courses = (existing.courses + fetched.courses)
+                            .distinctBy { courseSignature(it) },
+                        semesterStart = existing.semesterStart.ifBlank { fetched.semesterStart },
+                        totalWeeks = maxOf(existing.totalWeeks, fetched.totalWeeks),
+                    )
+                }
+                store.save(next)
+                return@withContext Result.success(fetched)
+            }
+            lastError = result.exceptionOrNull()
+        }
+        Result.failure(lastError ?: IllegalStateException("未查询到当前学期课表"))
+        }
+    }
+
+    private fun courseSignature(course: Course): String = listOf(
+        course.name.trim(),
+        course.day.toString(),
+        course.startPeriod.toString(),
+        course.endPeriod.toString(),
+        course.teacher.trim(),
+        course.location.trim(),
+        course.weeks.sorted().joinToString(","),
+    ).joinToString("|")
+
     /** 直接使用已登录的统一账号从智慧狮山拉取指定学年学期课表（无需打开浏览器手动选择）。 */
     suspend fun fetchTimetableFromLion(year: Int, term: Int): Result<Timetable> = withContext(Dispatchers.IO) {
         val acc = current
@@ -862,6 +916,13 @@ class CampusAccountStore(context: Context) {
     }
 
     companion object {
+        /** 当前学年学期：8–12 月为当年第 1 学期，2–7 月为上一学年第 2 学期，1 月为上一学年第 1 学期。 */
+        fun currentAcademicTerm(today: LocalDate = LocalDate.now()): Pair<Int, Int> = when (today.monthValue) {
+            8, 9, 10, 11, 12 -> today.year to 1
+            2, 3, 4, 5, 6, 7 -> (today.year - 1) to 2
+            else -> (today.year - 1) to 1
+        }
+
         /**
          * 一键导入课表时统一至少保留 20 周，防止仅按最后结课周（如第 16 周）截断而丢失后续考试周。
          */
