@@ -169,6 +169,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                 "skills" -> SkillSettings(s) { launch("home") }
                 "access" -> AccessSettings()
                 "automation" -> AutomationSettings()
+                "system" -> SystemDevSettings()
                 "device" -> DeviceSettings()
                 "role" -> AssistantRoleSettings()
                 "workspace" -> Workspace(graph)

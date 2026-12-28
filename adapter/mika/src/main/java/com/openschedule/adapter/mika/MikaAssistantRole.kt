@@ -2,8 +2,10 @@ package com.openschedule.adapter.mika
 
 import android.content.Context
 import android.content.Intent
+import com.openschedule.agent.AgentRuntimeStatus
 import com.openschedule.agent.DefaultAssistantRole
 import com.openschedule.agent.DeviceAccess
+import com.wangzan101.mika.XiaouRuntimeBridge
 import com.wangzan101.mika.assistant.AssistantRole
 
 object MikaAssistantRole : DefaultAssistantRole {
@@ -15,4 +17,12 @@ object MikaAssistantRole : DefaultAssistantRole {
 object MikaDeviceAccess : DeviceAccess {
     override suspend fun verifyShellIdentity(context: Context): Int? =
         checkShizukuIdentity(context.applicationContext)
+
+    override fun runtimeStatus(context: Context): AgentRuntimeStatus {
+        val s = XiaouRuntimeBridge.status(context.applicationContext)
+        return AgentRuntimeStatus(s.state, s.percent, s.detail, s.installed, s.totalBytes)
+    }
+
+    override fun startRuntimeDownload(context: Context): Boolean =
+        XiaouRuntimeBridge.start(context.applicationContext)
 }

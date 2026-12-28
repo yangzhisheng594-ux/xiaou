@@ -6,12 +6,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.openschedule.agent.AgentHost
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
@@ -100,6 +107,75 @@ internal fun DeviceSettings() {
     }
     TextButton({ state = connection(context); note = "状态已刷新。" }, enabled = !checking) { Text("检查连接") }
     if (note.isNotEmpty()) Text(note)
+}
+
+/** 系统与开发能力：复用 Mika 的终端/沙箱，运行环境按需下载，不塞进首次安装包。 */
+@Composable
+internal fun SystemDevSettings() {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val agent = remember { AgentHost.of(appContext) }
+    var status by remember { mutableStateOf(agent.device.runtimeStatus(appContext)) }
+    var starting by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            status = agent.device.runtimeStatus(appContext)
+            delay(700)
+        }
+    }
+    Text("系统与开发能力", style = MaterialTheme.typography.titleMedium)
+    Text("终端、文件、代码执行等系统与开发工具已接入小U，直接在对话里说任务即可；操作手机和提交/删除类动作仍会先让你确认。")
+    Text("终端沙箱运行环境按需下载，不占首次安装包；首次真正用到时也会自动开始下载。")
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                when (status.state) {
+                    "ready" -> "运行环境已就绪"
+                    "installing" -> "运行环境下载/安装中 ${status.percent}%"
+                    "broken" -> "运行环境安装中断"
+                    "unsupported" -> "当前设备不支持终端沙箱"
+                    else -> "运行环境未下载"
+                },
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            )
+            if (status.detail.isNotBlank()) Text(status.detail, style = MaterialTheme.typography.bodySmall)
+            if (status.state == "installing") {
+                LinearProgressIndicator(progress = { status.percent.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth())
+            }
+            if (status.state != "ready" && status.state != "unsupported") {
+                Button(
+                    onClick = {
+                        starting = true
+                        val ok = agent.device.startRuntimeDownload(appContext)
+                        if (!ok) starting = false
+                        status = agent.device.runtimeStatus(appContext)
+                    },
+                    enabled = !starting && status.state != "installing",
+                ) {
+                    Text(
+                        when {
+                            status.state == "installing" -> "正在处理…"
+                            status.state == "broken" -> "重新下载并修复"
+                            status.state == "missing" && status.detail.contains("未下载") && status.percent == 0 ->
+                                "下载运行环境（约 ${(status.totalBytes / 1024 / 1024).coerceAtLeast(1)}MB）"
+                            else -> "安装运行环境"
+                        },
+                    )
+                }
+            }
+            Text(
+                when (status.state) {
+                    "ready" -> "终端和系统工具现在可直接使用。"
+                    "installing" -> "保持小U 在前台或后台运行即可，下载完成后状态会自动更新。"
+                    "broken" -> "点击重新下载会从头校验并恢复运行环境。"
+                    "unsupported" -> "这台设备缺少 arm64-v8a，无法运行终端沙箱。"
+                    else -> "不下载也不影响聊天、课表、雨课堂和校园功能。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
