@@ -57,6 +57,7 @@ import com.openschedule.core.model.Course
 import com.openschedule.core.model.CourseSlot
 import com.openschedule.core.model.Timetable
 import com.openschedule.core.model.WeekMath
+import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.feature.timetable.CourseEditorSheet
 import kotlinx.coroutines.Dispatchers
@@ -522,12 +523,16 @@ private fun CourseDetailSheet(
             }
 
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                tabs.forEach { name ->
-                    val count = if (name == "全部") CourseFiles.CATEGORIES.sumOf { CourseFiles.count(context, course.id, it) } else CourseFiles.count(context, course.id, name)
-                    FilterChip(selected = tab == name, onClick = { tab = name }, label = { Text(if (name == "全部") "全部 ${count}" else "$name ${if (count > 0) count else ""}".trim()) })
-                }
+            val tabTitles = tabs.map { name ->
+                val count = if (name == "全部") CourseFiles.CATEGORIES.sumOf { CourseFiles.count(context, course.id, it) } else CourseFiles.count(context, course.id, name)
+                if (name == "全部") "全部 ${count}" else "$name${if (count > 0) " $count" else ""}"
             }
+            LiquidGlassTabBar(
+                titles = tabTitles,
+                selectedIndex = tabs.indexOf(tab).coerceAtLeast(0),
+                onSelect = { tab = tabs[it] },
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(6.dp))
             if (files.isEmpty()) {
                 Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {

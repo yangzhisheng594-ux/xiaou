@@ -117,6 +117,9 @@ import com.openschedule.core.model.MAX_NAV_SLOTS
 import com.openschedule.core.model.NavSlot
 import com.openschedule.core.model.ThemeMode
 import com.openschedule.core.ui.IconPickerDialog
+import com.openschedule.core.ui.LiquidGlassButton
+import com.openschedule.core.ui.LiquidGlassSlideToConfirm
+import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.NavIcons
 import com.openschedule.core.ui.ScreenHeader
@@ -751,7 +754,7 @@ private fun CampusAccountSection(
                 .padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("仅在此设备加密保存登录信息，退出账号即可清除。", style = MaterialTheme.typography.bodySmall)
+            Text("仅在此设备加密保存，退出账号即可清除。", style = MaterialTheme.typography.bodySmall)
             if (account.isConfigured && !showReloginForm) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -784,26 +787,29 @@ private fun CampusAccountSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(
-                        enabled = !loading,
-                        onClick = {
-                            store.clear()
-                            studentId = ""
-                            password = ""
-                            casPhone = ""
-                            casSmsCode = ""
-                            mfaSessionId = null
-                            showReloginForm = false
-                            statusText = "已退出校园账号"
-                            onChanged()
-                        },
-                    ) {
-                        Text("退出", color = MaterialTheme.colorScheme.error)
-                    }
                 }
+                LiquidGlassSlideToConfirm(
+                    label = "滑动退出校园账号",
+                    confirmedLabel = "已退出校园账号",
+                    enabled = !loading,
+                    accent = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 2.dp),
+                    onConfirm = {
+                        store.clear()
+                        studentId = ""
+                        password = ""
+                        casPhone = ""
+                        casSmsCode = ""
+                        mfaSessionId = null
+                        showReloginForm = false
+                        statusText = "已退出校园账号"
+                        onChanged()
+                    },
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (account.password.isNotBlank()) {
-                        Button(
+                        LiquidGlassButton(
+                            text = if (loading) "验证中..." else "刷新登录态",
                             enabled = !loading,
                             onClick = {
                                 loading = true
@@ -827,19 +833,16 @@ private fun CampusAccountSection(
                                     loading = false
                                 }
                             },
-                        ) {
-                            Text(if (loading) "验证中..." else "刷新登录态")
-                        }
+                        )
                     } else {
-                        Button(
+                        LiquidGlassButton(
+                            text = "验证码续签",
                             enabled = !loading,
                             onClick = {
                                 loginTab = 1
                                 showReloginForm = true
                             },
-                        ) {
-                            Text("验证码续签")
-                        }
+                        )
                     }
                     TextButton(
                         enabled = !loading,
@@ -852,23 +855,14 @@ private fun CampusAccountSection(
                     }
                 }
             } else {
-                Row(
+                LiquidGlassTabBar(
+                    titles = listOf("学号密码", "手机验证码"),
+                    selectedIndex = loginTab,
+                    onSelect = { loginTab = it; statusText = null },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilterChip(
-                        selected = loginTab == 0,
-                        onClick = { loginTab = 0; statusText = null },
-                        label = { Text("学号密码") },
-                    )
-                    FilterChip(
-                        selected = loginTab == 1,
-                        onClick = { loginTab = 1; statusText = null },
-                        label = { Text("手机验证码") },
-                    )
-                    if (showReloginForm) {
-                        Spacer(Modifier.weight(1f))
+                )
+                if (showReloginForm) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { showReloginForm = false }) {
                             Text("取消")
                         }
@@ -893,7 +887,8 @@ private fun CampusAccountSection(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                        LiquidGlassButton(
+                            text = if (loading) "登录中..." else "登录",
                             enabled = !loading && studentId.isNotBlank() && password.isNotBlank(),
                             onClick = {
                                 loading = true
@@ -918,9 +913,7 @@ private fun CampusAccountSection(
                                     loading = false
                                 }
                             },
-                        ) {
-                            Text(if (loading) "登录中..." else "登录")
-                        }
+                        )
                         TextButton(
                             enabled = !loading && studentId.isNotBlank() && password.isNotBlank(),
                             onClick = {

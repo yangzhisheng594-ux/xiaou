@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openschedule.core.data.CampusAccountStore
+import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.ScreenHeader
 import com.openschedule.core.ui.WebCaptureDialog
@@ -82,24 +83,38 @@ fun ScoresScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenHeader(title = "成绩")
 
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (campusAccountStore != null) {
-                    FilterChip(tab == 2, { tab = 2 }, { Text("教务成绩") })
-                }
-                FilterChip(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    label = { Text("GPA") },
-                )
-                FilterChip(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    label = { Text("体测") },
-                )
+            val tabTitles = if (campusAccountStore != null) {
+                listOf("教务成绩", "GPA", "体测")
+            } else {
+                listOf("GPA", "体测")
             }
+            val tabIndex = if (campusAccountStore != null) {
+                when (tab) {
+                    2 -> 0
+                    0 -> 1
+                    else -> 2
+                }
+            } else {
+                tab.coerceIn(0, 1)
+            }
+            LiquidGlassTabBar(
+                titles = tabTitles,
+                selectedIndex = tabIndex,
+                onSelect = { index ->
+                    tab = if (campusAccountStore != null) {
+                        when (index) {
+                            0 -> 2
+                            1 -> 0
+                            else -> 1
+                        }
+                    } else {
+                        index
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            )
 
             Column(
                 modifier = Modifier

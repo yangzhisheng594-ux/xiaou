@@ -8,6 +8,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -15,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,18 +55,28 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,6 +108,7 @@ import com.openschedule.core.plugin.PluginDestination
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import com.openschedule.core.ui.LiquidGlassSurface
 import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.core.ui.LocalFloatingNavSpace
@@ -1290,21 +1303,38 @@ private fun FloatingNav(
     val itemGap = 4.dp
     val isDark = LocalIsDarkTheme.current
     val accent = if (isDark) Color(0xFF2997FF) else Color(0xFF0071E3)
-    val idleColor = if (isDark) Color.White.copy(alpha = 0.64f) else Color(0xFF1D1D1F).copy(alpha = 0.60f)
+    val idleColor = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1D1D1F).copy(alpha = 0.58f)
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val selectedIndex = slots.indexOfFirst { it.id == activeId }
-    val targetOffset = if (selectedIndex >= 0) {
-        (itemWidth + itemGap) * selectedIndex.toFloat()
-    } else {
-        0.dp
-    }
-    val highlightOffset by animateDpAsState(
-        targetValue = targetOffset,
-        animationSpec = spring(
-            dampingRatio = 0.86f,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "navHighlight",
+    val stepPx = with(density) { (itemWidth + itemGap).toPx() }
+    val maxOffsetPx = stepPx * (slots.size - 1).coerceAtLeast(0)
+    val basePx = if (selectedIndex >= 0) stepPx * selectedIndex else 0f
+    var dragDp by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    // 拖过两端允许一点橡胶阻尼；拉出边界时透镜横向拉长，模拟液态玻璃被扯开的形变。
+    val rawPx = (basePx + dragDp).coerceIn(
+        -stepPx * 0.22f,
+        maxOffsetPx + stepPx * 0.22f,
     )
+    val lensOffset by animateDpAsState(
+        targetValue = with(density) { rawPx.toDp() },
+        animationSpec = spring(
+            dampingRatio = 0.74f,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "navLens",
+    )
+    val stretchDp = with(density) {
+        val overshoot = when {
+            rawPx < 0f -> -rawPx
+            rawPx > maxOffsetPx -> rawPx - maxOffsetPx
+            else -> 0f
+        }
+        (overshoot / density.density).coerceIn(0f, 16f).toFloat().dp
+    }
+    val navSurfaceAlpha = (0.55f + opacity.coerceIn(0f, 1f) * 0.25f).coerceIn(0.55f, 0.80f)
+    val pillShape = RoundedCornerShape(28.dp)
 
     Box(
         modifier = modifier
@@ -1314,36 +1344,90 @@ private fun FloatingNav(
     ) {
         LiquidGlassSurface(
             cornerRadius = 34.dp,
-            alpha = (opacity * 0.92f).coerceIn(0.72f, 0.92f),
-            shadowElevation = 10.dp,
+            alpha = navSurfaceAlpha,
+            shadowElevation = 12.dp,
             haze = haze,
         ) {
             Box(modifier = Modifier.padding(5.dp)) {
                 if (selectedIndex >= 0) {
-                    val pillShape = RoundedCornerShape(28.dp)
                     Box(
                         modifier = Modifier
-                            .offset(x = highlightOffset)
-                            .width(itemWidth)
-                            .height(54.dp)
+                            .offset(x = lensOffset - stretchDp / 2)
+                            .width(itemWidth + stretchDp)
+                            .height(56.dp)
+                            .clip(pillShape)
                             .background(
                                 Brush.verticalGradient(
                                     if (isDark) {
-                                        listOf(Color(0xFF2997FF).copy(alpha = 0.34f), Color(0xFF2997FF).copy(alpha = 0.16f))
+                                        listOf(
+                                            Color.White.copy(alpha = 0.24f),
+                                            accent.copy(alpha = 0.16f),
+                                            Color.White.copy(alpha = 0.06f),
+                                        )
                                     } else {
-                                        listOf(Color(0xFF0071E3).copy(alpha = 0.16f), Color(0xFF0071E3).copy(alpha = 0.06f))
+                                        listOf(
+                                            Color.White.copy(alpha = 0.90f),
+                                            Color.White.copy(alpha = 0.52f),
+                                            accent.copy(alpha = 0.07f),
+                                        )
                                     },
+                                ),
+                            )
+                            .border(
+                                0.9.dp,
+                                Brush.linearGradient(
+                                    0f to Color.White.copy(alpha = if (isDark) 0.48f else 0.98f),
+                                    0.45f to Color.White.copy(alpha = if (isDark) 0.10f else 0.30f),
+                                    1f to Color.White.copy(alpha = if (isDark) 0.26f else 0.64f),
                                 ),
                                 pillShape,
                             )
-                            .border(
-                                0.8.dp,
-                                if (isDark) Color(0xFF2997FF).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.85f),
-                                pillShape,
-                            ),
+                            .drawBehind {
+                                drawRect(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = if (isDark) 0.16f else 0.62f),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(size.width * 0.28f, -size.height * 0.08f),
+                                        radius = size.width * 0.82f,
+                                    ),
+                                )
+                            },
                     )
                 }
                 Row(
+                    modifier = Modifier
+                        .pointerInput(slots.map { it.id }, activeId) {
+                            if (slots.size <= 1) return@pointerInput
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    dragging = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                                onHorizontalDrag = { change, amount ->
+                                    change.consume()
+                                    dragDp = (dragDp + amount).coerceIn(
+                                        -basePx - stepPx * 1.15f,
+                                        (maxOffsetPx - basePx) + stepPx * 1.15f,
+                                    )
+                                },
+                                onDragEnd = {
+                                    val target = ((basePx + dragDp) / stepPx).roundToInt()
+                                        .coerceIn(0, slots.lastIndex)
+                                    dragDp = 0f
+                                    dragging = false
+                                    if (target != selectedIndex && slots.getOrNull(target) != null) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(slots[target].id)
+                                    }
+                                },
+                                onDragCancel = {
+                                    dragDp = 0f
+                                    dragging = false
+                                },
+                            )
+                        },
                     horizontalArrangement = Arrangement.spacedBy(itemGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1353,8 +1437,16 @@ private fun FloatingNav(
                         val selected = slot.id == activeId
                         val contentColor by animateColorAsState(
                             targetValue = if (selected) accent else idleColor,
-                            animationSpec = tween(durationMillis = 260),
+                            animationSpec = tween(durationMillis = 240),
                             label = "navContent",
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.08f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.58f,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                            label = "navIconScale",
                         )
                         val interactionSource = remember { MutableInteractionSource() }
                         Column(
@@ -1364,7 +1456,12 @@ private fun FloatingNav(
                                 .clickable(
                                     interactionSource = interactionSource,
                                     indication = null,
-                                ) { onSelect(slot.id) },
+                                ) {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(slot.id)
+                                    }
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -1378,7 +1475,12 @@ private fun FloatingNav(
                                         if (slot.id in badgedIds) append("，有可用更新")
                                     },
                                     tint = contentColor,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        },
                                 )
                                 if (slot.id in badgedIds) {
                                     Box(
@@ -1403,6 +1505,7 @@ private fun FloatingNav(
                                 text = slot.label.ifBlank { destination.label },
                                 fontSize = 11.sp,
                                 lineHeight = 13.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 color = contentColor,
                                 maxLines = 1,

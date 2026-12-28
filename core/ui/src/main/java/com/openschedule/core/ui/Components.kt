@@ -48,8 +48,9 @@ fun ScreenHeader(
         leading?.invoke()
         Text(
             text = title,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
@@ -61,10 +62,11 @@ fun ScreenHeader(
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        fontSize = 17.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.2.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp),
+        modifier = modifier.padding(start = 14.dp, top = 18.dp, bottom = 6.dp),
     )
 }
 

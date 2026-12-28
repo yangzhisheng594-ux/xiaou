@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.openschedule.core.data.Announcement
+import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.core.ui.LiquidGlassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -168,10 +169,12 @@ internal fun CampusHome(
             }
             "消息" -> {
                 CampusTitle("通知中心", back) { IconButton(refresh, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, "刷新公告") } }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilterChip(!todo, { todo = false }, { Text("公告") })
-                    FilterChip(todo, { todo = true }, { Text("待办 · ${tasks.size}") })
-                }
+                LiquidGlassTabBar(
+                    titles = listOf("公告", "待办 · ${tasks.size}"),
+                    selectedIndex = if (todo) 1 else 0,
+                    onSelect = { todo = it == 1 },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (todo) {
                     OutlinedTextField(keyword, { keyword = it.lineSequence().first().take(120) }, Modifier.fillMaxWidth(), singleLine = true,
                         placeholder = { Text("添加待办") }, trailingIcon = {

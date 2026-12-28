@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.openschedule.core.model.*
+import com.openschedule.core.ui.LiquidGlassTabBar
 import java.time.LocalDate
 
 internal data class LessonQuery(val date: LocalDate, val wholeWeek: Boolean = false)
@@ -86,11 +87,12 @@ internal fun CampusSchedule(table: Timetable, manage: () -> Unit, login: () -> U
         Spacer(Modifier.height(12.dp))
         CampusTitle(table.name) { TextButton(manage) { Text("导入与编辑") } }
         Text("${today.monthValue}月${today.dayOfMonth}日  ${WeekMath.dayLabel(today.dayOfWeek.value)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("今日", "第 $week 周", "学期").forEachIndexed { index, label ->
-                FilterChip(mode == index, { mode = index }, { Text(label) }, Modifier.weight(1f), shape = CircleShape)
-            }
-        }
+        LiquidGlassTabBar(
+            titles = listOf("今日", "第 $week 周", "学期"),
+            selectedIndex = mode,
+            onSelect = { mode = it },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        )
         if (mode == 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton({ week-- }, enabled = week > 1) { Text("上一周") }
             TextButton({ current?.let { week = it } }, enabled = current != null && current in 1..table.totalWeeks) { Text("本周") }

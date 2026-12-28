@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.CampusLoginResult
 import com.openschedule.core.ui.LiquidGlassSurface
+import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.core.ui.NavIcons
 import com.openschedule.feature.plugins.MarketDownload
 import com.openschedule.feature.plugins.MarketPlugin
@@ -545,15 +546,11 @@ private fun LoginGuideStep(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = loginTab == 0,
-                            onClick = { loginTab = 0; errorMsg = null; statusMsg = null },
-                            label = { Text("学号密码") },
-                        )
-                        FilterChip(
-                            selected = loginTab == 1,
-                            onClick = { loginTab = 1; errorMsg = null; statusMsg = null },
-                            label = { Text("手机验证码") },
+                        LiquidGlassTabBar(
+                            titles = listOf("学号密码", "手机验证码"),
+                            selectedIndex = loginTab,
+                            onSelect = { loginTab = it; errorMsg = null; statusMsg = null },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
