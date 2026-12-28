@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha05",
-  "title": "小U · 0.1.0-alpha05 液态玻璃 UI 预览",
-  "notes": "全应用升级 iOS 液态玻璃质感：底部导航选中透镜弹簧滑动、可左右拖动切页、拖过两端拉伸回弹；分段标签栏统一为玻璃透镜滑块；新增带弹簧回弹的滑动确认（校园账号退出）与液态玻璃主按钮；学堂首页按岱宗盒子经典布局重排为分组纸面卡与 2 列紧凑入口，图标与文字彻底分区不重叠；统一 Apple 风格字体层级与配色；修复卡片水印压字与排版松散。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha05",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha05/xiaou-0.1.0-alpha05.apk",
-  "sha256": "752d447a1fa519dc012077438f94d99b669ee3d367c3a27005e1e042a029b976",
+  "version": "0.1.0-alpha06",
+  "title": "小U · 0.1.0-alpha06 真折射液态玻璃",
+  "notes": "液态玻璃升级为真透镜折射：底部导航与分段标签栏的选中透镜会把底下图标/文字实时放大并回填到球面玻璃里（GraphicsLayer 记录 + 挖空防重影），加入顶部球面高光、右下冷色聚光、青/粉边缘色散与双层镜面描边；拖动/切页时透镜弹性挤压、回弹并带高光视差，整体玻璃外壳更清透。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha06",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha06/xiaou-0.1.0-alpha06.apk",
+  "sha256": "33565fc47448130e6e83d1d4ddcceb7c6e438cbe51fe67be26e6e3631ddf733e",
   "sizeBytes": 72320827
 }

@@ -46,12 +46,23 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +86,125 @@ private val AppleBlueLight = Color(0xFF0071E3)
 private val AppleBlueDark = Color(0xFF2997FF)
 
 /**
+ * 画液态透镜底部的透光层与球面高光，画在放大内容之下，避免把图标/文字洗白。
+ * [motionPx] 是透镜相对选中位的位移（像素），用来让高光随拖动产生视差晃动。
+ *
+ * 公开给 app 模块的底部导航复用，保证所有液态透镜的质感完全一致。
+ */
+fun DrawScope.drawLiquidGlassLensBackdrop(
+    isDark: Boolean,
+    accent: Color,
+    motionPx: Float = 0f,
+) {
+    val w = size.width
+    val h = size.height
+    val radius = h / 2f
+    val shift = motionPx.coerceIn(-w * 0.22f, w * 0.22f)
+
+    // 清透镜体：只铺极薄的透光层，底部透镜里的放大内容保持可见。
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            if (isDark) {
+                listOf(
+                    Color.White.copy(alpha = 0.13f),
+                    Color.White.copy(alpha = 0.025f),
+                    accent.copy(alpha = 0.05f),
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.06f),
+                    accent.copy(alpha = 0.03f),
+                )
+            },
+        ),
+        cornerRadius = CornerRadius(radius, radius),
+    )
+    // 顶部偏左的球面镜高光
+    drawRoundRect(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (isDark) 0.24f else 0.52f),
+                Color.White.copy(alpha = 0.10f),
+                Color.Transparent,
+            ),
+            center = Offset(w * 0.32f - shift * 0.85f, h * 0.0f),
+            radius = w * 0.60f,
+        ),
+        cornerRadius = CornerRadius(radius, radius),
+    )
+    // 右下冷色聚光
+    drawRoundRect(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color(0xFFD6ECFF).copy(alpha = if (isDark) 0.16f else 0.28f),
+                Color.Transparent,
+            ),
+            center = Offset(w * 0.78f - shift * 0.4f, h * 1.04f),
+            radius = w * 0.56f,
+        ),
+        cornerRadius = CornerRadius(radius, radius),
+    )
+}
+
+/**
+ * 画液态透镜的边缘色散、镜面描边与底部内阴影，叠在放大内容之上，制造玻璃厚度。
+ */
+fun DrawScope.drawLiquidGlassLensRim(
+    isDark: Boolean,
+) {
+    val w = size.width
+    val h = size.height
+    val radius = h / 2f
+    // 边缘色散：顶部偏青、底部偏暖粉，模拟真实玻璃折射出的彩边
+    val edgeInset = 0.8.dp.toPx()
+    val edgeRadius = (radius - edgeInset).coerceAtLeast(0f)
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            0f to Color(0xFF7FE3FF).copy(alpha = if (isDark) 0.26f else 0.20f),
+            0.35f to Color.White.copy(alpha = 0.10f),
+            0.65f to Color(0xFFFF9BD6).copy(alpha = if (isDark) 0.22f else 0.16f),
+            1f to Color(0xFF9BC8FF).copy(alpha = if (isDark) 0.18f else 0.12f),
+        ),
+        topLeft = Offset(edgeInset, edgeInset),
+        size = Size(w - edgeInset * 2, h - edgeInset * 2),
+        cornerRadius = CornerRadius(edgeRadius, edgeRadius),
+        style = Stroke(width = 1.15.dp.toPx()),
+    )
+    // 镜面描边：左上强高光，右下淡回光
+    val rimInset = 0.9.dp.toPx()
+    val rimRadius = (radius - rimInset).coerceAtLeast(0f)
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            0f to Color.White.copy(alpha = if (isDark) 0.70f else 0.98f),
+            0.30f to Color.White.copy(alpha = 0.34f),
+            0.62f to Color.White.copy(alpha = 0.08f),
+            1f to Color.White.copy(alpha = if (isDark) 0.36f else 0.54f),
+        ),
+        topLeft = Offset(rimInset, rimInset),
+        size = Size(w - rimInset * 2, h - rimInset * 2),
+        cornerRadius = CornerRadius(rimRadius, rimRadius),
+        style = Stroke(width = 1.1.dp.toPx()),
+    )
+    // 内沿底部暗边，制造球面厚度
+    val innerInset = 1.6.dp.toPx()
+    val innerRadius = (radius - innerInset).coerceAtLeast(0f)
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color.Transparent,
+                Color.Transparent,
+                Color.Black.copy(alpha = if (isDark) 0.22f else 0.08f),
+            ),
+        ),
+        topLeft = Offset(innerInset, innerInset),
+        size = Size(w - innerInset * 2, h - innerInset * 2),
+        cornerRadius = CornerRadius(innerRadius, innerRadius),
+        style = Stroke(width = 1.4.dp.toPx()),
+    )
+}
+
+/**
  * iOS 26 风格「液态玻璃」容器：背景真实透镜模糊 + 极低白罩 + 顶部镜面高光 + 底部焦散 + 双层高光描边。
  * [alpha] 只控制白罩浓度（0.5–0.95 之间变化很小），不会再把玻璃变成不透明白块。
  * 不传 [haze] 时退回半透明渐变玻璃底，仍能透出壁纸/背景色。
@@ -90,23 +220,23 @@ fun LiquidGlassSurface(
 ) {
     val isDark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(cornerRadius)
-    val tintAlpha = (0.06f + alpha.coerceIn(0f, 1f) * 0.20f).coerceIn(0.07f, 0.27f)
+    val tintAlpha = (0.025f + alpha.coerceIn(0f, 1f) * 0.10f).coerceIn(0.03f, 0.14f)
     val tintColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFAFAFC)
     val style = remember(isDark, tintAlpha) {
         HazeStyle(
             backgroundColor = Color.Transparent,
             tints = listOf(HazeTint(tintColor.copy(alpha = tintAlpha))),
-            blurRadius = 28.dp,
+            blurRadius = 22.dp,
             noiseFactor = 0f,
-            fallbackTint = HazeTint(tintColor.copy(alpha = if (isDark) 0.64f else 0.58f)),
+            fallbackTint = HazeTint(tintColor.copy(alpha = if (isDark) 0.58f else 0.52f)),
         )
     }
-    // 玻璃本体的透光渐变：左上偏亮，右下略暗，保证能看清背后的内容。
+    // 玻璃本体的透光渐变：更清透，靠高光和描边出厚度，不靠白罩。
     val glassFill = Brush.verticalGradient(
         if (isDark) {
-            listOf(Color.White.copy(alpha = 0.11f), Color.White.copy(alpha = 0.025f))
+            listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.02f))
         } else {
-            listOf(Color.White.copy(alpha = 0.46f), Color.White.copy(alpha = 0.14f))
+            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f))
         },
     )
     val rimBrush = if (isDark) {
@@ -178,6 +308,16 @@ fun LiquidGlassSurface(
             .border(0.9.dp, rimBrush, shape)
             .drawWithContent {
                 drawContent()
+                // 底部内阴影，给玻璃一点球面厚度
+                drawRect(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Transparent,
+                            Color.Black.copy(alpha = if (isDark) 0.16f else 0.055f),
+                        ),
+                    ),
+                )
                 // 内层玻璃折射边：贴着外框的一圈细白光
                 val inset = 1.4.dp.toPx()
                 val radius = (cornerRadius.toPx() - inset).coerceAtLeast(0f)
@@ -217,6 +357,7 @@ fun LiquidGlassTabBar(
     val safeIndex = selectedIndex.coerceIn(0, titles.lastIndex)
     var dragDp by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    val rowLayer = rememberGraphicsLayer()
 
     LiquidGlassSurface(
         modifier = modifier,
@@ -236,9 +377,9 @@ fun LiquidGlassTabBar(
                 if (titles.size > 1) -stepPx * 0.18f else 0f,
                 if (titles.size > 1) maxOffsetPx + stepPx * 0.18f else 0f,
             )
-            val lensX by animateDpAsState(
+            val lensMoveX by animateDpAsState(
                 targetValue = with(density) { rawPx.toDp() },
-                animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium),
+                animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium),
                 label = "tabLens",
             )
             val stretchDp = with(density) {
@@ -247,60 +388,41 @@ fun LiquidGlassTabBar(
                     rawPx > maxOffsetPx -> rawPx - maxOffsetPx
                     else -> 0f
                 }
-                (overshoot / density.density).coerceIn(0f, 14f).toFloat()
+                (overshoot / density.density).coerceIn(0f, 10f).toFloat()
             }.dp
             val lensHeight = 38.dp
+            val lensW = tabWidth + stretchDp
+            val lensLeft = lensMoveX - stretchDp / 2
             val pillShape = RoundedCornerShape(19.dp)
-
-            // 玻璃透镜画在文字 Row 之下：先放透镜，再放标签文字。
-            Box(
-                modifier = Modifier
-                    .offset(x = pad + lensX, y = pad)
-                    .width(tabWidth + stretchDp)
-                    .height(lensHeight)
-                    .shadow(
-                        elevation = 4.dp,
-                        shape = pillShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.3f else 0.06f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f),
-                    )
-                    .clip(pillShape)
-                    .background(
-                        Brush.verticalGradient(
-                            if (isDark) {
-                                listOf(Color.White.copy(alpha = 0.24f), accent.copy(alpha = 0.16f), Color.White.copy(alpha = 0.07f))
-                            } else {
-                                listOf(Color.White.copy(alpha = 0.92f), Color.White.copy(alpha = 0.58f), accent.copy(alpha = 0.08f))
-                            },
-                        ),
-                    )
-                    .border(
-                        0.9.dp,
-                        Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (isDark) 0.50f else 0.98f),
-                                Color.White.copy(alpha = if (isDark) 0.10f else 0.35f),
-                                Color.White.copy(alpha = if (isDark) 0.26f else 0.62f),
-                            ),
-                        ),
-                        pillShape,
-                    )
-                    .drawBehind {
-                        drawRect(
-                            Brush.radialGradient(
-                                listOf(Color.White.copy(alpha = if (isDark) 0.18f else 0.58f), Color.Transparent),
-                                center = Offset(size.width * 0.30f, -size.height * 0.1f),
-                                radius = size.width * 0.8f,
-                            ),
-                        )
-                    },
+            val bulge by animateFloatAsState(
+                targetValue = if (dragging) 1.04f else 1f,
+                animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+                label = "tabLensBulge",
             )
+            val motionPx = with(density) { lensMoveX.toPx() } - basePx
 
+            // 先记录标签 Row；正常绘制时把透镜区域挖空，由上层透镜放大回填，避免重影。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(pad)
+                    .drawWithContent {
+                        rowLayer.record { this@drawWithContent.drawContent() }
+                        val left = lensLeft.toPx()
+                        val width = lensW.toPx()
+                        val height = lensHeight.toPx()
+                        val cut = Path().apply {
+                            fillType = PathFillType.EvenOdd
+                            addRect(Rect(0f, 0f, size.width, size.height))
+                            addRoundRect(
+                                RoundRect(
+                                    Rect(left, 0f, left + width, height),
+                                    CornerRadius(height / 2f, height / 2f),
+                                ),
+                            )
+                        }
+                        clipPath(cut) { drawLayer(rowLayer) }
+                    }
                     .pointerInput(titles.size, safeIndex) {
                         if (titles.size <= 1) return@pointerInput
                         detectHorizontalDragGestures(
@@ -373,6 +495,37 @@ fun LiquidGlassTabBar(
                     }
                 }
             }
+
+            // 液态透镜：透明球面玻璃里放大并轻微折射底下的标签内容。
+            Box(
+                modifier = Modifier
+                    .offset(x = pad + lensLeft, y = pad)
+                    .width(lensW)
+                    .height(lensHeight)
+                    .graphicsLayer {
+                        scaleX = bulge
+                        scaleY = if (dragging) 0.97f else 1f
+                        transformOrigin = TransformOrigin.Center
+                    }
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = pillShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.10f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.16f),
+                    )
+                    .clip(pillShape)
+                    .drawBehind {
+                        drawLiquidGlassLensBackdrop(isDark, accent, motionPx)
+                        val left = lensLeft.toPx()
+                        translate(left = -left) {
+                            scale(1.08f, 1.08f, pivot = Offset(size.width / 2f, size.height / 2f)) {
+                                drawLayer(rowLayer)
+                            }
+                        }
+                        drawLiquidGlassLensRim(isDark)
+                    },
+            )
         }
     }
 }

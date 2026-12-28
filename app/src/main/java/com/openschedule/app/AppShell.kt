@@ -64,12 +64,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -111,6 +124,8 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 import com.openschedule.core.ui.LiquidGlassSurface
 import com.openschedule.core.ui.LiquidGlassTabBar
+import com.openschedule.core.ui.drawLiquidGlassLensBackdrop
+import com.openschedule.core.ui.drawLiquidGlassLensRim
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.LocalWallpaperActive
@@ -1312,6 +1327,7 @@ private fun FloatingNav(
     val basePx = if (selectedIndex >= 0) stepPx * selectedIndex else 0f
     var dragDp by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    val rowLayer = rememberGraphicsLayer()
     // 拖过两端允许一点橡胶阻尼；拉出边界时透镜横向拉长，模拟液态玻璃被扯开的形变。
     val rawPx = (basePx + dragDp).coerceIn(
         -stepPx * 0.22f,
@@ -1320,7 +1336,7 @@ private fun FloatingNav(
     val lensOffset by animateDpAsState(
         targetValue = with(density) { rawPx.toDp() },
         animationSpec = spring(
-            dampingRatio = 0.74f,
+            dampingRatio = 0.72f,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "navLens",
@@ -1334,7 +1350,19 @@ private fun FloatingNav(
         (overshoot / density.density).coerceIn(0f, 16f).toFloat().dp
     }
     val navSurfaceAlpha = (0.55f + opacity.coerceIn(0f, 1f) * 0.25f).coerceIn(0.55f, 0.80f)
-    val pillShape = RoundedCornerShape(28.dp)
+    val lensW = itemWidth + 10.dp
+    val lensH = 60.dp
+    val lensOverhang = (lensW - itemWidth) / 2
+    val lensShape = RoundedCornerShape(30.dp)
+    // 透镜中心跟着选中项中心走；越界拉伸时以选中项为中心向两边胀开。
+    val lensLeft = lensOffset - lensOverhang - stretchDp / 2
+    val lensTop = (-2).dp
+    val bulge by animateFloatAsState(
+        targetValue = if (dragging) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        label = "navLensBulge",
+    )
+    val motionPx = with(density) { lensOffset.toPx() } - basePx
 
     Box(
         modifier = modifier
@@ -1349,55 +1377,31 @@ private fun FloatingNav(
             haze = haze,
         ) {
             Box(modifier = Modifier.padding(5.dp)) {
-                if (selectedIndex >= 0) {
-                    Box(
-                        modifier = Modifier
-                            .offset(x = lensOffset - stretchDp / 2)
-                            .width(itemWidth + stretchDp)
-                            .height(56.dp)
-                            .clip(pillShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    if (isDark) {
-                                        listOf(
-                                            Color.White.copy(alpha = 0.24f),
-                                            accent.copy(alpha = 0.16f),
-                                            Color.White.copy(alpha = 0.06f),
-                                        )
-                                    } else {
-                                        listOf(
-                                            Color.White.copy(alpha = 0.90f),
-                                            Color.White.copy(alpha = 0.52f),
-                                            accent.copy(alpha = 0.07f),
-                                        )
-                                    },
-                                ),
-                            )
-                            .border(
-                                0.9.dp,
-                                Brush.linearGradient(
-                                    0f to Color.White.copy(alpha = if (isDark) 0.48f else 0.98f),
-                                    0.45f to Color.White.copy(alpha = if (isDark) 0.10f else 0.30f),
-                                    1f to Color.White.copy(alpha = if (isDark) 0.26f else 0.64f),
-                                ),
-                                pillShape,
-                            )
-                            .drawBehind {
-                                drawRect(
-                                    Brush.radialGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = if (isDark) 0.16f else 0.62f),
-                                            Color.Transparent,
-                                        ),
-                                        center = Offset(size.width * 0.28f, -size.height * 0.08f),
-                                        radius = size.width * 0.82f,
-                                    ),
-                                )
-                            },
-                    )
-                }
+                // 先记录导航内容；正常绘制时挖空透镜覆盖的区域，再由上层透镜放大回填。
                 Row(
                     modifier = Modifier
+                        .drawWithContent {
+                            rowLayer.record { this@drawWithContent.drawContent() }
+                            if (selectedIndex >= 0) {
+                                val left = lensLeft.toPx()
+                                val top = lensTop.toPx()
+                                val width = lensW.toPx()
+                                val height = lensH.toPx()
+                                val cut = Path().apply {
+                                    fillType = PathFillType.EvenOdd
+                                    addRect(Rect(0f, 0f, size.width, size.height))
+                                    addRoundRect(
+                                        RoundRect(
+                                            Rect(left, top, left + width, top + height),
+                                            CornerRadius(height / 2f, height / 2f),
+                                        ),
+                                    )
+                                }
+                                clipPath(cut) { drawLayer(rowLayer) }
+                            } else {
+                                drawLayer(rowLayer)
+                            }
+                        }
                         .pointerInput(slots.map { it.id }, activeId) {
                             if (slots.size <= 1) return@pointerInput
                             detectHorizontalDragGestures(
@@ -1514,6 +1518,39 @@ private fun FloatingNav(
                             )
                         }
                     }
+                }
+
+                if (selectedIndex >= 0) {
+                    // 液态透镜：球面高光 + 边缘色散 + 底下图标/文字放大折射，随拖动产生视差和弹性形变。
+                    Box(
+                        modifier = Modifier
+                            .offset(x = lensLeft, y = lensTop)
+                            .width(lensW)
+                            .height(lensH)
+                            .graphicsLayer {
+                                scaleX = bulge
+                                scaleY = if (dragging) 0.965f else 1f
+                                transformOrigin = TransformOrigin.Center
+                            }
+                            .shadow(
+                                elevation = 10.dp,
+                                shape = lensShape,
+                                clip = false,
+                                ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.12f),
+                                spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.20f),
+                            )
+                            .clip(lensShape)
+                            .drawBehind {
+                                drawLiquidGlassLensBackdrop(isDark, accent, motionPx)
+                                val left = lensLeft.toPx()
+                                translate(left = -left) {
+                                    scale(1.16f, 1.16f, pivot = Offset(size.width / 2f, size.height / 2f)) {
+                                        drawLayer(rowLayer)
+                                    }
+                                }
+                                drawLiquidGlassLensRim(isDark)
+                            },
+                    )
                 }
             }
         }

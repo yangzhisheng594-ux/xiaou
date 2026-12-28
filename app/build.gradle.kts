@@ -38,8 +38,8 @@ android {
         minSdk = 29
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 40
-        versionName = "0.1.0-alpha05"
+        versionCode = 41
+        versionName = "0.1.0-alpha06"
         // 瘦身：只打真机在用的 arm64，去掉 x86/x86_64/armeabi-v7a 三套 .so（约 -158MB）
         ndk {
             abiFilters += listOf("arm64-v8a")
