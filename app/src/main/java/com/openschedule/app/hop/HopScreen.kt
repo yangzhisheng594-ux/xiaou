@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Style
@@ -39,6 +41,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -112,9 +118,13 @@ internal fun HopScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("xiaou_games", Context.MODE_PRIVATE) }
+    val haptics = rememberGameHaptics()
+    val view = LocalView.current
     var game by remember { mutableStateOf(HopGame()) }
     var frame by remember { mutableIntStateOf(0) }
     var score by remember { mutableIntStateOf(0) }
+    var over by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
     val night = nightOf(score)
     val ink = if (night > 0.5f) Color.White else Color(0xFF2B2750)
     val panel = if (night > 0.5f) Color(0xFF232845) else Color.White
@@ -128,8 +138,6 @@ internal fun HopScreen(
     val landmarkIndex = (score / LANDMARK_EVERY) % landmarkCount
     var landmarkShownAt by remember { mutableFloatStateOf(0f) }
     var streak by remember { mutableIntStateOf(0) }
-    var over by remember { mutableStateOf(false) }
-    var paused by remember { mutableStateOf(false) }
     var best by remember { mutableIntStateOf(prefs.getInt(PREF_BEST, 0)) }
     var tip by remember { mutableStateOf(hint(game)) }
     var camX by remember { mutableFloatStateOf(game.focusX) }
@@ -137,6 +145,20 @@ internal fun HopScreen(
     val fx = remember(game) { HopFx() }
     val shownScore by animateIntAsState(score, tween(300), label = "score")
     val measurer = rememberTextMeasurer()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, game) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) game.cancelCharge() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(view, over) {
+        view.keepScreenOn = !over
+        onDispose { view.keepScreenOn = false }
+    }
+    LaunchedEffect(Unit) {
+        GameSound.init(context)
+        GameSound.prepare()
+    }
 
     fun restart() {
         game = HopGame()
@@ -181,58 +203,83 @@ internal fun HopScreen(
         var release = game.releaseSerial
         var stayBonus = game.stayBonusSerial
         var wasFalling = false
-        while (game.phase != HopPhase.OVER) {
-            withFrameNanos { now ->
-                val real = ((now - last) / 1e9f).coerceAtMost(0.05f)
-                val dt = if (paused || picking) 0f else real
-                last = now
-                game.update(dt)
-                fx.step(dt)
-                if (picking) fx.time += real
-                val k = (dt * 5f).coerceAtMost(1f)
-                camX += (game.focusX - camX) * k
-                camZ += (game.focusZ - camZ) * k
-                if (game.phase == HopPhase.CHARGING) fx.gather(game, random)
+        var wasCharging = false
+        var chargeStream = 0
+        try {
+            while (game.phase != HopPhase.OVER) {
+                withFrameNanos { now ->
+                    val real = ((now - last) / 1e9f).coerceAtMost(0.05f)
+                    val dt = if (paused || picking) 0f else real
+                    last = now
+                    game.update(dt)
+                    fx.step(dt)
+                    if (picking) fx.time += real
+                    val k = (dt * 5f).coerceAtMost(1f)
+                    camX += (game.focusX - camX) * k
+                    camZ += (game.focusZ - camZ) * k
+                    if (game.phase == HopPhase.CHARGING) fx.gather(game, random)
+                }
+                // 蓄力音跟着状态走：松手、切后台、打开选角色都会离开蓄力，统一在这里停
+                val charging = game.phase == HopPhase.CHARGING
+                if (charging != wasCharging) {
+                    GameSound.stop(chargeStream)
+                    chargeStream = if (charging) GameSound.play(Sfx.SLIDE_UP, 0.5f) else 0
+                }
+                wasCharging = charging
+                if (game.releaseSerial != release) {
+                    release = game.releaseSerial
+                    fx.bouncePad = game.launchPad
+                    fx.bounceAmp = game.launchCharge * MAX_PRESS
+                    fx.bounceT = 0f
+                    fx.gathered.clear()
+                }
+                if (game.stayBonusSerial != stayBonus) {
+                    stayBonus = game.stayBonusSerial
+                    score = game.score
+                    haptics.success()
+                    GameSound.play(Sfx.COIN)
+                    fx.popups += Popup("+${game.lastStayBonus}", game.px, 0.75f, game.pz, 0f, Color(0xFFF2A413))
+                }
+                if (game.landSerial != land) {
+                    land = game.landSerial
+                    fx.sinceLand = 0f
+                    val center = game.gainSerial != gain && game.lastWasCenter
+                    fx.dust(game.px, game.pz, random, if (center) 14 else 8)
+                    fx.ripples += Ripple(game.px, game.pz, 0f, 0f, center)
+                    haptics.tick()
+                    // 落正中「叮」，连击沿音阶往上爬；普通落地「啵嘤」一声
+                    if (center) GameSound.play(Sfx.CHIME, 0.9f, GameSound.scale(game.streak - 1))
+                    else GameSound.play(Sfx.BOING, 0.6f)
+                }
+                if (game.gainSerial != gain) {
+                    gain = game.gainSerial
+                    score = game.score
+                    streak = game.streak
+                    val gold = game.lastWasCenter || game.lastGain >= FORK_BONUS
+                    if (gold) haptics.success()
+                    fx.popups += Popup("+${game.lastGain}", game.px, 0.75f, game.pz, 0f, if (gold) Color(0xFFF2A413) else ink)
+                }
+                val falling = game.phase == HopPhase.FALLING
+                if (falling && !wasFalling) {
+                    streak = 0
+                    GameSound.stop(chargeStream)
+                    chargeStream = 0
+                    GameSound.play(Sfx.SLIDE_DOWN, 0.8f)
+                    if (game.current.fading) fx.debris(game.current, random)
+                }
+                wasFalling = falling
+                tip = hint(game)
+                frame++
             }
-            if (game.releaseSerial != release) {
-                release = game.releaseSerial
-                fx.bouncePad = game.launchPad
-                fx.bounceAmp = game.launchCharge * MAX_PRESS
-                fx.bounceT = 0f
-                fx.gathered.clear()
+            over = true
+            haptics.error()
+            GameSound.play(Sfx.SAD_TROMBONE, 0.8f)
+            if (game.score > 0) {
+                best = maxOf(best, game.score)
+                prefs.edit().putInt(PREF_BEST, best).apply()
             }
-            if (game.stayBonusSerial != stayBonus) {
-                stayBonus = game.stayBonusSerial
-                score = game.score
-                fx.popups += Popup("+${game.lastStayBonus}", game.px, 0.75f, game.pz, 0f, Color(0xFFF2A413))
-            }
-            if (game.landSerial != land) {
-                land = game.landSerial
-                fx.sinceLand = 0f
-                val center = game.gainSerial != gain && game.lastWasCenter
-                fx.dust(game.px, game.pz, random, if (center) 14 else 8)
-                fx.ripples += Ripple(game.px, game.pz, 0f, 0f, center)
-            }
-            if (game.gainSerial != gain) {
-                gain = game.gainSerial
-                score = game.score
-                streak = game.streak
-                val gold = game.lastWasCenter || game.lastGain >= FORK_BONUS
-                fx.popups += Popup("+${game.lastGain}", game.px, 0.75f, game.pz, 0f, if (gold) Color(0xFFF2A413) else ink)
-            }
-            val falling = game.phase == HopPhase.FALLING
-            if (falling && !wasFalling) {
-                streak = 0
-                if (game.current.fading) fx.debris(game.current, random)
-            }
-            wasFalling = falling
-            tip = hint(game)
-            frame++
-        }
-        over = true
-        if (game.score > 0) {
-            best = maxOf(best, game.score)
-            prefs.edit().putInt(PREF_BEST, best).apply()
+        } finally {
+            GameSound.stop(chargeStream)
         }
     }
 
@@ -314,9 +361,10 @@ internal fun HopScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)).clickable(
-                    remember { MutableInteractionSource() }, null, onClick = { leave() },
-                ),
+                Modifier.size(40.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)).clickable {
+                    haptics.tick()
+                    leave()
+                },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(if (inProgress) Icons.Rounded.Pause else Icons.AutoMirrored.Rounded.ArrowBack, if (inProgress) "暂停" else "返回", tint = ink, modifier = Modifier.size(22.dp))
@@ -329,6 +377,14 @@ internal fun HopScreen(
             }
             IconButton({ if (inProgress) { game.cancelCharge(); paused = true } else restart() }) {
                 Icon(Icons.Rounded.Refresh, "重新开始", tint = ink, modifier = Modifier.size(22.dp))
+            }
+            IconButton({ GameSound.toggle(); haptics.tick() }) {
+                Icon(
+                    if (GameSound.enabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                    if (GameSound.enabled) "关闭音效" else "打开音效",
+                    tint = ink,
+                    modifier = Modifier.size(22.dp),
+                )
             }
             TextButton({ game.cancelCharge(); picking = true }) {
                 Icon(Icons.Rounded.Style, null, tint = ink, modifier = Modifier.size(18.dp))
@@ -422,7 +478,7 @@ private fun HopSkinPicker(current: HopSkin, panel: Color, ink: Color, fx: HopFx,
                         Column(
                             Modifier.size(118.dp, 132.dp).clip(RoundedCornerShape(20.dp))
                                 .background(if (s == current) Color(0xFF6C63FF).copy(alpha = 0.15f) else ink.copy(alpha = 0.05f))
-                                .clickable(remember { MutableInteractionSource() }, null) { onPick(s) },
+                                .clickable { onPick(s) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Canvas(Modifier.size(104.dp)) {

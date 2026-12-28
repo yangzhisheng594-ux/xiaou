@@ -42,6 +42,11 @@ private fun gamePrefs(context: Context): SharedPreferences =
 /** 小U 小游戏：离线可玩，记录只存本机，不接广告、不联网、不占额外资源。 */
 @Composable
 internal fun GamesScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        com.openschedule.app.hop.GameSound.init(context)
+        com.openschedule.app.hop.GameSound.prepare()
+    }
     var game by rememberSaveable { mutableStateOf("") }
     BackHandler(game.isNotEmpty()) { game = "" }
     when (game) {
