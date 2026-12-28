@@ -80,6 +80,7 @@ import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.InstalledModule
 import com.openschedule.core.data.PluginModuleStore
 import com.openschedule.core.data.NativePluginRuntime
+import com.openschedule.yuketang.YuketangScreen
 import com.openschedule.core.data.PluginRuntime
 import com.openschedule.core.data.SettingsStore
 import com.openschedule.core.model.Course
@@ -338,6 +339,7 @@ fun AppShell(
     val openModuleScreen = openModuleId?.let { moduleScreens[it] }
 
     var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var yktOpen by rememberSaveable { mutableStateOf(false) }
     val openDestination: (String) -> Unit = { id ->
         browserUrl = null
         selectedId = id
@@ -383,7 +385,7 @@ fun AppShell(
             key.startsWith("hzau.") -> openNativeId = key
             key in listOf("enroll", "evaluate") -> browserUrl = STUDY_URL
             key == "portal" -> browserUrl = PORTAL_URL
-            key == "rain" -> browserUrl = "https://www.yuketang.cn/"
+            key == "rain" -> yktOpen = true
             key == "card" || key == "phone" || key.startsWith("service") -> {
                 Toast.makeText(context, "此服务维护中，暂未接入数据源", Toast.LENGTH_LONG).show()
             }
@@ -643,9 +645,12 @@ fun AppShell(
     BackHandler(
         enabled = pluginSettingsId == null &&
             navSlots.none { it.id == active.id } &&
-            openModuleId == null && openNativeId == null && browserUrl == null && active.id != "home",
+            openModuleId == null && openNativeId == null && browserUrl == null && !yktOpen && active.id != "home",
     ) {
         selectedId = if (active.id == "manage") "timetable" else "home"
+    }
+    BackHandler(enabled = yktOpen) {
+        yktOpen = false
     }
     BackHandler(enabled = wallpaperOpen) {
         wallpaperOpen = false
@@ -681,6 +686,7 @@ fun AppShell(
                         .padding(innerPadding),
                 ) {
                     when {
+                        yktOpen -> YuketangScreen { yktOpen = false }
                         browserUrl != null -> CampusBrowser(browserUrl!!) { browserUrl = null }
                         openNativeId != null -> {
                             val plugin = nativePlugins.firstOrNull { it.id == openNativeId }

@@ -37,6 +37,7 @@ include(":feature:plugins")
 include(":adapter:zhengfang")
 include(":plugin:hotwater")
 include(":plugin:scores")
+include(":plugin:yuketang")
 
 include(":adapter:zhengfang-external")
 include(":adapter:sample-external")
@@ -51,3 +52,4 @@ include(":plugin:hzau-library")
 include(":plugin:hzau-exams")
 include(":plugin:hzau-venues")
 include(":plugin:hzau-affairs")
+

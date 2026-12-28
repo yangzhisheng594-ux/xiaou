@@ -102,6 +102,7 @@ dependencies {
     implementation(project(":adapter:zhengfang"))
     implementation(project(":plugin:hotwater"))
     implementation(project(":plugin:scores"))
+    implementation(project(":plugin:yuketang"))
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
@@ -128,3 +129,4 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
 }
+
