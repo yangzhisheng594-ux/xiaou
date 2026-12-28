@@ -1,6 +1,7 @@
 package com.openschedule.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +27,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -55,6 +58,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
+import com.openschedule.R
 import com.openschedule.agent.AgentConfirmChoice
 import com.openschedule.agent.AgentHost
 import com.openschedule.agent.AgentPrompt
@@ -96,13 +100,13 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
             val d = with(LocalDensity.current) { s.size.dp.roundToPx() }
             val area = DockBounds(w, 0, 0, w, h, 0, w)
             val range = (w - d).coerceAtLeast(1)
-            // 液态玻璃悬浮球：蓝渐变 + 高光边
+            // 奶龙悬浮球：与 App 图标同款黄底 + 头像，白描边 + 暖色投影
             Box(
                 modifier = Modifier.offset { IntOffset((range * s.x).roundToInt(), DockMath.y(s.y, area, d)) }
-                    .size(s.size.dp).shadow(10.dp, CircleShape, ambientColor = Color(0x332F6BFF), spotColor = Color(0x332F6BFF))
+                    .size(s.size.dp).shadow(10.dp, CircleShape, ambientColor = Color(0x40B98A00), spotColor = Color(0x40B98A00))
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF6FA0FF), Color(0xFF2F6BFF))))
-                    .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                    .background(Color(0xFFFFD400))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.72f), CircleShape)
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
                         onLongClick = { if (!s.busy) speak() }, onClick = { s.ask() })
                     .pointerInput(area, d) {
@@ -115,10 +119,11 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    "小U", color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = (s.size * 0.30f).sp, maxLines = 1, softWrap = false,
-                    letterSpacing = 0.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                Image(
+                    painter = painterResource(R.drawable.nailong_avatar),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

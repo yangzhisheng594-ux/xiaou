@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha13",
-  "title": "小U · 0.1.0-alpha13 合成华农终局校门牌面",
-  "notes": "「合成华农 2048」终局牌改为华中农业大学校门插画（暖石色、透明底）配深绿底，取消原红色底与南湖图；合成 2048 音效动效、牌面由浅到深配色与种子缩放保持。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha13",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha13/xiaou-0.1.0-alpha13.apk",
-  "sha256": "9e8e9c8d1f1273f3d8f12308335e92cdaf0473428aeac3e408d1d0fa63a39b1b",
-  "sizeBytes": 72718616
+  "version": "0.1.0-alpha14",
+  "title": "小U · 0.1.0-alpha14 奶龙品牌图标与悬浮球",
+  "notes": "App 图标整体换成奶龙头像，自适应图标前景按安全区缩放、背景色改为品牌黄 #FFD400；应用内悬浮球从蓝色“小U”文字球改为同款奶龙头像圆球，配白描边与暖色投影；终局校门牌面与 2048 音效动效保留。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha14",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha14/xiaou-0.1.0-alpha14.apk",
+  "sha256": "f1619cdd5959ee266eda9e0a886a02509ac58ba443e19a79a4c1b4fd919b623b",
+  "sizeBytes": 72931664
 }
