@@ -10,9 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.wangzan101.mika.core.device.shell.ShizukuPlatformState
-import com.wangzan101.mika.assistant.AssistantRole
-import com.wangzan101.mika.cap.phone.shell.checkShizukuIdentity
+import com.openschedule.agent.AgentHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
@@ -20,19 +18,28 @@ import rikka.shizuku.Shizuku
 private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 private const val REQUEST = 341
 
-private fun connection(context: Context): ShizukuPlatformState {
+private data class ShizukuConnection(
+    val installed: Boolean,
+    val running: Boolean,
+    val permissionGranted: Boolean,
+) {
+    val ready: Boolean get() = running && permissionGranted
+}
+
+private fun connection(context: Context): ShizukuConnection {
     val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
     val installed = running || context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) != null
     val permissionGranted = running && runCatching {
         !Shizuku.isPreV11() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
-    return ShizukuPlatformState(installed, running, permissionGranted)
+    return ShizukuConnection(installed, running, permissionGranted)
 }
 
 @Composable
 internal fun DeviceSettings() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val agent = remember { AgentHost.of(context.applicationContext) }
     var checking by remember { mutableStateOf(false) }
     var state by remember { mutableStateOf(connection(context)) }
     var note by remember { mutableStateOf("") }
@@ -80,7 +87,7 @@ internal fun DeviceSettings() {
             note = "正在检查…"
             scope.launch {
                 try {
-                    note = when (checkShizukuIdentity(context.applicationContext)) {
+                    note = when (agent.device.verifyShellIdentity(context.applicationContext)) {
                         2000 -> "只读命令验证通过 · ADB"
                         0 -> "只读命令验证通过 · Root"
                         else -> "未验证服务身份，请检查客户端版本和连接。"
@@ -98,14 +105,15 @@ internal fun DeviceSettings() {
 @Composable
 internal fun AssistantRoleSettings() {
     val context = LocalContext.current
+    val role = remember { AgentHost.of(context.applicationContext).assistantRole }
     var selected by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
-        selected = AssistantRole.held(context)
+        selected = role.held(context)
         onPauseOrDispose { }
     }
     Text(if (selected) "小U是当前默认助理" else "由你选择默认助理", style = MaterialTheme.typography.titleMedium)
     Text("在系统设置中选择小U作为默认数字助理。设备支持时，从助理快捷键唤起可预览系统提供的当前屏幕截图。点击「在小U查看」后进入对话，仍须手动点「发送」才会把截图交给模型。电源键和截图支持因系统而异。普通问答不需要授权。")
-    Button({ runCatching { context.startActivity(AssistantRole.settingsIntent(context)) }.onFailure { failed = true } }) { Text("打开系统助理设置") }
+    Button({ runCatching { context.startActivity(role.settingsIntent(context)) }.onFailure { failed = true } }) { Text("打开系统助理设置") }
     if (failed) Text("请在系统设置中搜索「默认应用」。")
 }

@@ -1,6 +1,6 @@
 // Copyright 2026 wangzan101. Apache-2.0. Adapted from Mika ShizukuShellUserService
 // and ShizukuController for XiaoU. Only the fixed UID diagnostic is exposed.
-package com.wangzan101.mika.cap.phone.shell
+package com.openschedule.adapter.mika
 
 import android.content.ComponentName
 import android.content.Context
@@ -10,7 +10,6 @@ import android.os.IBinder
 import android.os.Parcel
 import android.os.Process
 import androidx.annotation.Keep
-import com.openschedule.BuildConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,7 +24,7 @@ private const val UID_CHECK = IBinder.FIRST_CALL_TRANSACTION
 
 @Keep
 class ShizukuIdentity(context: Context) : Binder() {
-    private val allowedUid = context.packageManager.getApplicationInfo(BuildConfig.APPLICATION_ID, 0).uid
+    private val allowedUid = context.packageManager.getApplicationInfo(context.packageName, 0).uid
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         val caller = getCallingUid()
@@ -53,7 +52,7 @@ class ShizukuIdentity(context: Context) : Binder() {
 
 internal suspend fun checkShizukuIdentity(context: Context): Int? = withTimeoutOrNull(6500) {
     val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, ShizukuIdentity::class.java.name))
-        .daemon(false).processNameSuffix("identity").version(BuildConfig.VERSION_CODE)
+        .daemon(false).processNameSuffix("identity").version(appVersionCode(context))
     val connected = CompletableDeferred<IBinder?>()
     val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { connected.complete(binder) }
@@ -74,3 +73,8 @@ internal suspend fun checkShizukuIdentity(context: Context): Int? = withTimeoutO
         }
     } finally { runCatching { Shizuku.unbindUserService(args, connection, true) } }
 }
+
+@Suppress("DEPRECATION")
+private fun appVersionCode(context: Context): Int = runCatching {
+    context.packageManager.getPackageInfo(context.packageName, 0).versionCode
+}.getOrDefault(0)

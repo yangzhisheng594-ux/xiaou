@@ -19,9 +19,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.openschedule.core.model.WeekMath
-import com.wangzan101.mika.cap.phone.display.DisplayFrameGeometry
-import com.wangzan101.mika.cap.phone.display.normalizeTouchCoord
-import com.wangzan101.mika.cap.phone.display.scaleTouchToDisplay
+import com.openschedule.app.support.DisplayFrame
+import com.openschedule.app.support.normalizeTouchCoord
+import com.openschedule.app.support.scaleTouchToDisplay
 import java.time.LocalDate
 
 @Composable
@@ -40,7 +40,7 @@ internal fun Workspace(graph: AppGraph) {
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 private class CampusDisplay(context: Context, private val graph: AppGraph, private val onPage: (String) -> Unit,
                             private val failed: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
-    private val geometry = DisplayFrameGeometry(720, 838, Surface.ROTATION_0)
+    private val geometry = DisplayFrame(720, 838, Surface.ROTATION_0)
     private var session: VirtualDisplay? = null
     private var panel: Presentation? = null
     private var target: Surface? = null

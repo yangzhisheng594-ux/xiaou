@@ -1,5 +1,5 @@
 // Copyright 2026 wangzan101. Apache-2.0. Adapted from Mika for XiaoU.
-package com.wangzan101.mika.assist
+package com.openschedule.app.assist
 
 import android.content.Intent
 import android.graphics.Bitmap

@@ -11,15 +11,14 @@ import android.widget.Toast
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import com.wangzan101.mika.cap.phone.a11y.breadthFirst
-import com.wangzan101.mika.cap.phone.a11y.passwordInput
-import com.wangzan101.mika.core.learn.memory.SensitiveFilter
+import com.openschedule.app.support.breadthFirst
+import com.openschedule.app.support.passwordInput
 
 internal data class CampusAction(val tag: String, val description: String, val input: String? = null)
 
-internal fun campusAction(q: String): CampusAction? {
+internal fun campusAction(q: String, sensitive: (String) -> String?): CampusAction? {
     val what = q.drop(2).trimStart(' ', '：', ':')
-    if (q.startsWith("输入") && what.length in 1..40 && SensitiveFilter.hit(what) == null && !what.contains('\n'))
+    if (q.startsWith("输入") && what.length in 1..40 && sensitive(what) == null && !what.contains('\n'))
         return CampusAction("campus_search_field", "将学堂搜索框替换为「$what」", what)
     if (!q.startsWith("点击")) return null
     if (what == "搜索") return CampusAction("campus_search", "打开学堂搜索")

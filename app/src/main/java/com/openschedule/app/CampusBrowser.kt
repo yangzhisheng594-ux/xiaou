@@ -28,7 +28,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.viewinterop.AndroidView
-import com.wangzan101.mika.browser.ChooserMimeTypes
+import com.openschedule.app.support.chooserMimeTypes
 
 // WebTab.kt and UserBrowser.kt, adapted from Mika (Apache-2.0, wangzan101).
 @SuppressLint("SetJavaScriptEnabled")
@@ -88,7 +88,7 @@ internal fun CampusBrowser(start: String, close: () -> Unit) {
                 webChromeClient = object : WebChromeClient() {
                     override fun onShowFileChooser(v: WebView, result: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                         callback?.onReceiveValue(null); callback = result
-                        val types = ChooserMimeTypes.of(params.acceptTypes.orEmpty().toList()) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+                        val types = chooserMimeTypes(params.acceptTypes.orEmpty().toList()) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
                         runCatching { chooser.launch(types.ifEmpty { listOf("*/*") }.toTypedArray()) }
                             .onFailure { result.onReceiveValue(null); callback = null; error = "无法打开文件选择器，请检查系统设置。" }
                         return true

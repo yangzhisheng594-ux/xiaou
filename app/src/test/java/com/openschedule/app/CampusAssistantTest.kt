@@ -1,7 +1,6 @@
 package com.openschedule.app
 
 import com.openschedule.core.model.*
-import com.wangzan101.mika.core.learn.memory.SensitiveFilter
 import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Test
@@ -34,11 +33,13 @@ class CampusAssistantTest {
         assertTrue(table.lessons(0).isEmpty() && table.lessons(4).isEmpty())
     }
 
+    private val sensitive: (String) -> String? = { if (it.contains("密码") || Regex("\\d{6,}").containsMatchIn(it)) "隐私" else null }
+
     @Test fun campusActionScopeIsExplicit() {
-        assertEquals("campus_hzau.freeroom", campusAction("点击空教室")?.tag)
-        assertEquals("campus_search_field", campusAction("输入高数")?.tag)
+        assertEquals("campus_hzau.freeroom", campusAction("点击空教室", sensitive)?.tag)
+        assertEquals("campus_search_field", campusAction("输入高数", sensitive)?.tag)
         listOf("点击付款", "点击登录", "输入密码是12345678", "点击发送", "点击插件管理", "输入").forEach {
-            assertNull(campusAction(it))
+            assertNull(campusAction(it, sensitive))
         }
     }
 
@@ -46,8 +47,6 @@ class CampusAssistantTest {
         val now = 2 * HISTORY_TTL
         val lines = listOf(now - HISTORY_TTL, now - 1, now, now + 1).map { ChatLine("user", "x", it) }
         assertEquals(lines.slice(1..2), retained(lines, now))
-        assertNull(SensitiveFilter.hit("我偏好早课"))
-        assertNotNull(SensitiveFilter.hit("我的密码是12345678"))
     }
 
     private fun config(p: Provider, url: String, name: String = "m") = ModelConfig(p, url, name, "test-only")

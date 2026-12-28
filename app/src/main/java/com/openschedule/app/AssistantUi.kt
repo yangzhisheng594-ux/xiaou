@@ -52,8 +52,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.SecureFlagPolicy
-import com.wangzan101.mika.capsule.CapsuleDocking
-import com.wangzan101.mika.capsule.DockArea
+import com.openschedule.app.support.DockMath
+import com.openschedule.app.support.DockBounds
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -86,11 +86,11 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
             val w = constraints.maxWidth
             val h = constraints.maxHeight
             val d = with(LocalDensity.current) { s.size.dp.roundToPx() }
-            val area = DockArea(w, 0, 0, w, h, 0, w)
+            val area = DockBounds(w, 0, 0, w, h, 0, w)
             val range = (w - d).coerceAtLeast(1)
             // 液态玻璃悬浮球：蓝渐变 + 高光边
             Box(
-                modifier = Modifier.offset { IntOffset((range * s.x).roundToInt(), CapsuleDocking.y(s.y, area, d)) }
+                modifier = Modifier.offset { IntOffset((range * s.x).roundToInt(), DockMath.y(s.y, area, d)) }
                     .size(s.size.dp).shadow(10.dp, CircleShape, ambientColor = Color(0x332F6BFF), spotColor = Color(0x332F6BFF))
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(Color(0xFF6FA0FF), Color(0xFF2F6BFF))))
@@ -100,9 +100,9 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     .pointerInput(area, d) {
                         detectDragGestures(onDragEnd = s::saveBall, onDragCancel = s::saveBall) { change, delta ->
                             change.consume()
-                            s.x = CapsuleDocking.dragX((range * s.x + delta.x).roundToInt(), area, d).toFloat() / range
-                            val next = CapsuleDocking.y(s.y, area, d) + delta.y.roundToInt()
-                            s.y = CapsuleDocking.fraction(CapsuleDocking.fitY(next, area, d), area, d)
+                            s.x = DockMath.dragX((range * s.x + delta.x).roundToInt(), area, d).toFloat() / range
+                            val next = DockMath.y(s.y, area, d) + delta.y.roundToInt()
+                            s.y = DockMath.fraction(DockMath.fitY(next, area, d), area, d)
                         }
                     },
                 contentAlignment = Alignment.Center,

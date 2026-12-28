@@ -21,54 +21,62 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.content.SharedPreferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.wangzan101.mika.core.learn.teach.*
+import com.openschedule.agent.SkillFlow
+import com.openschedule.agent.SkillTeaching
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.serialization.json.Json
-import java.util.UUID
+import kotlinx.coroutines.launch
 
 // Demonstrations contain only route IDs and labels, never web actions or form input.
 internal val learnable = sections.values.flatten().filterNot {
     it.key in setOf("phone", "card", "plugins") || it.key.startsWith("service")
 }.associateBy { it.key }
 
-internal class CampusSkills(private val prefs: SharedPreferences) {
-    var saved by mutableStateOf(runCatching { Json.decodeFromString<List<TeachSession>>(prefs.getString("skills", "[]")!!) }.getOrDefault(emptyList()))
+/** 学堂路线界面状态：录制数据来自 [SkillTeaching] 端口，回放游标留在界面层。 */
+internal class CampusSkills(private val port: SkillTeaching, scope: CoroutineScope) {
+    var saved by mutableStateOf(port.saved.value)
         private set
-    var recording by mutableStateOf<TeachSession?>(null)
-    var playing by mutableStateOf<TeachSession?>(null)
+    var recording by mutableStateOf(port.recording.value)
+        private set
+    var playing by mutableStateOf<SkillFlow?>(null)
     var position by mutableIntStateOf(0)
     var openedPosition = -1
-    var pace by mutableIntStateOf(prefs.getInt("pace", 0))
+    var pace by mutableIntStateOf(port.paceMs)
+        private set
+    val maxSteps: Int get() = port.maxSteps
+
+    init {
+        scope.launch { port.saved.collect { saved = it } }
+        scope.launch { port.recording.collect { recording = it } }
+    }
+
+    fun acceptsGoal(goal: String) = port.acceptsGoal(goal)
     fun start(name: String) {
         playing = null
-        recording = TeachSession(UUID.randomUUID().toString(), name.trim(), TeachPhase.Recording)
+        port.startRecording(name)
     }
     fun observe(key: String) {
-        val current = recording ?: return
         val item = learnable[key] ?: return
-        val event = TeachObservation(System.currentTimeMillis(), TeachEventKind.Click, "campus", null, null,
-            null, item.title, item.key, false, TEACH_MAIN_DISPLAY)
-        recording = TeachTrace.reduce(current, event, "assistant")
+        port.observeRoute(item.key, item.title)
     }
-    fun save(list: List<TeachSession>) {
-        prefs.edit().putString("skills", Json.encodeToString(list)).apply()
-        saved = list
-    }
-    fun play(item: TeachSession) { openedPosition = -1; position = 0; playing = item }
-    fun setSpeed(ms: Int) { pace = ms; prefs.edit().putInt("pace", ms).apply() }
+    fun removeStep(stepId: Int) = port.removeStep(stepId)
+    fun finishRecording() = port.saveRecording()
+    fun discardRecording() = port.discardRecording()
+    fun delete(item: SkillFlow) = port.deleteFlow(item.id)
+    fun play(item: SkillFlow) { openedPosition = -1; position = 0; playing = item }
+    fun setSpeed(ms: Int) { pace = ms; port.setPace(ms) }
 }
 
 @Composable
 internal fun SkillSettings(s: AssistantState, home: () -> Unit) {
     val skills = s.skills
     var goal by remember { mutableStateOf("") }
-    var delete by remember { mutableStateOf<TeachSession?>(null) }
-    Text("给流程取名，然后依次打开学堂里的功能。只记录入口顺序，最多 24 步。登录、付款、提交等操作由你在页面内完成。")
+    var delete by remember { mutableStateOf<SkillFlow?>(null) }
+    Text("给流程取名，然后依次打开学堂里的功能。只记录入口顺序，最多 ${skills.maxSteps} 步。登录、付款、提交等操作由你在页面内完成。")
     OutlinedTextField(goal, { goal = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("例如：上课前准备") }, singleLine = true)
-    val valid = teachGoalAccepted(goal) && skills.saved.none { it.goal == goal.trim() }
+    val valid = skills.acceptsGoal(goal) && skills.saved.none { it.goal == goal.trim() }
     Button({ skills.start(goal); s.panel = ""; home() }, enabled = valid && skills.recording == null) { Text("开始示范") }
     if (goal.isNotBlank() && !valid) Text("名称重复或可能含敏感信息，请换个名称。")
     Text("回放节奏", fontWeight = FontWeight.Bold)
@@ -79,14 +87,14 @@ internal fun SkillSettings(s: AssistantState, home: () -> Unit) {
     }
     skills.saved.forEach { item ->
         Text(item.goal, style = MaterialTheme.typography.titleMedium)
-        Text(item.steps.joinToString(" → ") { it.nodeName.orEmpty() })
+        Text(item.steps.joinToString(" → ") { it.label })
         Row {
             OutlinedButton({ skills.play(item); s.panel = "" }, enabled = skills.recording == null) { Text("回放") }
             TextButton({ delete = item }) { Text("删除") }
         }
     }
     delete?.let { item -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("删除「${item.goal}」？") },
-        confirmButton = { TextButton({ skills.save(skills.saved - item); delete = null }) { Text("删除") } },
+        confirmButton = { TextButton({ skills.delete(item); delete = null }) { Text("删除") } },
         dismissButton = { TextButton({ delete = null }) { Text("取消") } }) }
 }
 
@@ -102,7 +110,7 @@ internal fun SkillControls(s: AssistantState, launch: (String) -> Unit, modifier
     if (playing != null) {
         LaunchedEffect(playing.id, skills.position, state, s.panel) {
             if (state != Lifecycle.State.RESUMED || s.panel.isNotEmpty()) return@LaunchedEffect
-            val key = playing.steps.getOrNull(skills.position)?.viewId
+            val key = playing.steps.getOrNull(skills.position)?.key
             if (key == null || key !in learnable) { skills.playing = null; return@LaunchedEffect }
             if (skills.position != skills.openedPosition) {
                 latest(key)
@@ -114,7 +122,7 @@ internal fun SkillControls(s: AssistantState, launch: (String) -> Unit, modifier
     Surface(modifier.statusBarsPadding().padding(top = 4.dp), shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (recording != null) {
-                Text("示范中 · ${recording.steps.size}/24")
+                Text("示范中 · ${recording.steps.size}/${skills.maxSteps}")
                 TextButton({ review = true }) { Text("结束并检查", color = MaterialTheme.colorScheme.inversePrimary) }
             } else if (playing != null) {
                 Text("回放 ${skills.position + 1}/${playing.steps.size}")
@@ -126,17 +134,17 @@ internal fun SkillControls(s: AssistantState, launch: (String) -> Unit, modifier
     if (review && recording != null) AlertDialog(onDismissRequest = { review = false }, title = { Text(recording.goal) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (recording.steps.isEmpty()) Text("还没有步骤。请从学堂打开一个功能。")
-            if (recording.truncated) Text("达到上限，只保存前 24 步。")
+            if (recording.truncated) Text("达到上限，只保存前 ${skills.maxSteps} 步。")
             recording.steps.forEachIndexed { index, step ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${index + 1}. ${step.nodeName}", Modifier.weight(1f))
-                    IconButton({ skills.recording = TeachTrace.remove(recording, step.id) }) { Icon(Icons.Rounded.Close, "移除步骤") }
+                    Text("${index + 1}. ${step.label}", Modifier.weight(1f))
+                    IconButton({ skills.removeStep(step.id) }) { Icon(Icons.Rounded.Close, "移除步骤") }
                 }
             }
         }
     }, confirmButton = { TextButton({
-        skills.save(skills.saved + recording.copy(phase = TeachPhase.Saved)); skills.recording = null; s.panel = "skills"
+        skills.finishRecording(); review = false; s.panel = "skills"
     }, enabled = recording.steps.isNotEmpty()) { Text("保存") } }, dismissButton = {
-        Row { TextButton({ skills.recording = null }) { Text("放弃") }; TextButton({ review = false }) { Text("继续录制") } }
+        Row { TextButton({ skills.discardRecording(); review = false }) { Text("放弃") }; TextButton({ review = false }) { Text("继续录制") } }
     })
 }

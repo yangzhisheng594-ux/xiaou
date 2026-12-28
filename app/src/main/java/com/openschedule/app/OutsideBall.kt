@@ -19,8 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.wangzan101.mika.capsule.CapsuleDocking
-import com.wangzan101.mika.capsule.DockArea
+import com.openschedule.app.support.DockMath
+import com.openschedule.app.support.DockBounds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -51,13 +51,13 @@ internal class OutsideBall(private val app: OpenScheduleApp, private val prefs: 
         val width = metrics.widthPixels
         val height = metrics.heightPixels
         val size = (prefs.getInt("size", 54) * metrics.density).toInt()
-        val area = DockArea(width, 0, 0, width, height - size, 0, width)
+        val area = DockBounds(width, 0, 0, width, height - size, 0, width)
         val range = (width - size).coerceAtLeast(1)
         val params = WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (range * prefs.getFloat("outsideX", .96f)).toInt()
-            y = CapsuleDocking.y(prefs.getFloat("outsideY", .76f), area, size)
+            y = DockMath.y(prefs.getFloat("outsideY", .76f), area, size)
             title = "小U快捷入口"
         }
         val button = TextView(app).apply {
@@ -84,14 +84,14 @@ internal class OutsideBall(private val app: OpenScheduleApp, private val prefs: 
                     MotionEvent.ACTION_MOVE -> {
                         if (abs(dx) > slop || abs(dy) > slop) { moving = true; v.cancelLongPress(); v.isPressed = false }
                         if (moving) {
-                            params.x = CapsuleDocking.dragX(startX + dx.toInt(), area, size)
-                            params.y = CapsuleDocking.fitY(startY + dy.toInt(), area, size)
+                            params.x = DockMath.dragX(startX + dx.toInt(), area, size)
+                            params.y = DockMath.fitY(startY + dy.toInt(), area, size)
                             runCatching { wm.updateViewLayout(v, params) }
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (moving) {
                         prefs.edit().putFloat("outsideX", params.x.toFloat() / range)
-                            .putFloat("outsideY", CapsuleDocking.fraction(params.y, area, size)).apply()
+                            .putFloat("outsideY", DockMath.fraction(params.y, area, size)).apply()
                     }
                 }
                 moving

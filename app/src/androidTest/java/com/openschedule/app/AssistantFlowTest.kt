@@ -93,7 +93,7 @@ class AssistantFlowTest {
     }
 
     @Test fun identityProbeOnlyReturnsOwnUidInLocalProcess() {
-        val binder = com.wangzan101.mika.cap.phone.shell.ShizukuIdentity(ui.activity)
+        val binder = com.openschedule.adapter.mika.ShizukuIdentity(ui.activity)
         fun probe(token: String): Int {
             val data = android.os.Parcel.obtain()
             val result = android.os.Parcel.obtain()

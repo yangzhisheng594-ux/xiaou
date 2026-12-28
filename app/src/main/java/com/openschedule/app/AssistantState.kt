@@ -9,32 +9,27 @@ import android.util.Base64
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.wangzan101.mika.XiaouAgentBridge
+import com.openschedule.agent.AgentHost
+import com.openschedule.agent.AgentMemory
+import com.openschedule.agent.AgentPersona
+import com.openschedule.agent.AgentPlatform
 import com.openschedule.core.data.securePreferences
 import com.openschedule.core.model.WeekMath
-import com.wangzan101.mika.core.learn.memory.*
-import com.wangzan101.mika.core.prompt.PersonaPrompt
-import com.wangzan101.mika.settings.PersonaStore
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
-import java.util.UUID
 
 internal class AssistantState(app: Application) : AndroidViewModel(app) {
+    private val agent: AgentPlatform = AgentHost.of(app)
     private val encrypted = securePreferences(app, "xiaou_agent_v1")
     private val prefs = app.getSharedPreferences("xiaou_floating", Context.MODE_PRIVATE)
     val outside = OutsideBall(app as OpenScheduleApp, prefs, viewModelScope)
     override fun onCleared() { outside.hide(); super.onCleared() }
-    val skills = CampusSkills(encrypted)
-    val personas = PersonaStore(File(app.filesDir, "persona").apply { mkdirs() })
-    val memory = MemoryStore(object : MemoryPersistence {
-        override fun load(): List<MemoryItem> = Json.decodeFromString(encrypted.getString("memory", "[]")!!)
-        override fun save(items: List<MemoryItem>) {
-            check(encrypted.edit().putString("memory", Json.encodeToString(items)).commit())
-        }
-    }, System::currentTimeMillis, { UUID.randomUUID().toString() })
+    val skills = CampusSkills(agent.skills, viewModelScope)
+    val personas: AgentPersona get() = agent.persona
+    val memory: AgentMemory get() = agent.memory
     var lines by mutableStateOf(runCatching { Json.decodeFromString<List<ChatLine>>(encrypted.getString("history", "[]")!!) }.getOrDefault(emptyList()))
         private set
     var busy by mutableStateOf(false)
@@ -78,7 +73,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         if (CampusAccess.connected == null) { panel = "access"; return }
         if (command == "读屏" || command == "问这一屏") executeAction(null)
         else {
-            pendingAction = campusAction(command)
+            pendingAction = campusAction(command, memory::sensitiveHit)
             if (pendingAction == null) failure = "仅支持点学堂入口或向学堂搜索框输入不含敏感信息的短文字。"
         }
     }
@@ -178,12 +173,11 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
 
     fun rememberPreference(text: String, editing: String? = null): String? {
         val clean = text.trim()
-        if (clean.isBlank() || clean.length > MemoryStore.MAX_CONTENT) return "请填写 1 到 200 个字。"
-        if (SensitiveFilter.hit(clean) != null) return "内容可能包含隐私，请移除证件号、密码或密钥。"
-        val src = MemorySource("user", atMs = System.currentTimeMillis())
+        if (clean.isBlank() || clean.length > memory.maxContent) return "请填写 1 到 200 个字。"
+        if (memory.sensitiveHit(clean) != null) return "内容可能包含隐私，请移除证件号、密码或密钥。"
         val success = runCatching {
-            if (editing == null) memory.add(MemoryKind.preference, clean, emptyList(), src).isSuccess
-            else memory.update(editing, clean, null, src).isSuccess
+            if (editing == null) memory.addPreference(clean).isSuccess
+            else memory.updateNote(editing, clean).isSuccess
         }.getOrDefault(false)
         return if (success) null else "保存失败，请检查空间或删除旧偏好再试。"
     }
@@ -216,7 +210,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         if (busy || (draft.isBlank() && photo == null)) return
         prune()
         val q = draft.trim().ifBlank { "请解释这张图片。" }
-        if (SensitiveFilter.hit(q) != null) { failure = "检测到疑似敏感信息，请删去密码、证件号或密钥后再发送。"; return }
+        if (memory.sensitiveHit(q) != null) { failure = "检测到疑似敏感信息，请删去密码、证件号或密钥后再发送。"; return }
         val attachment = photo
         if (attachment == null && (q == "查看记忆" || q.contains("你记得什么"))) {
             draft = ""
@@ -238,23 +232,24 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                     val cfg = config
                     if (cfg.url() == null) throw ChatProblem("一般问答需要模型。请先在「模型设置」填写服务地址、模型名和密钥。")
                     if (attachment == null) {
-                        // 文本任务走 Mika 的 Agent 运行时（101 工具、手机自动化、语音与通话、终端沙箱），对话记录用 Mika 的会话库。
+                        // 文本任务走 Agent 端口（101 工具、手机自动化、语音与通话、终端沙箱），对话记录由引擎保存。
                         val app = getApplication<Application>()
+                        val engine = agent.assistant
                         val conv = withContext(Dispatchers.IO) {
-                            if (!XiaouAgentBridge.configureModel(app, cfg.base, cfg.model, cfg.key, vision = cfg.provider == Provider.GEMINI))
+                            if (!engine.configureModel(app, cfg.base, cfg.model, cfg.key, vision = cfg.provider == Provider.GEMINI))
                                 throw ChatProblem("小U 的模型配置没同步上，请到「模型设置」重新保存一次。")
-                            XiaouAgentBridge.conversation(app) ?: throw ChatProblem("小U 引擎还没准备好，请重启应用后再试。")
+                            engine.conversation(app) ?: throw ChatProblem("小U 引擎还没准备好，请重启应用后再试。")
                         }
-                        val before = withContext(Dispatchers.IO) { XiaouAgentBridge.turns(app, conv).size }
-                        if (!withContext(Dispatchers.IO) { XiaouAgentBridge.send(app, conv, q) })
+                        val before = withContext(Dispatchers.IO) { engine.replies(app, conv).size }
+                        if (!withContext(Dispatchers.IO) { engine.send(app, conv, q) })
                             throw ChatProblem("小U 任务服务没有启动成功，请重试。")
                         val turn = withContext(Dispatchers.IO) {
                             val deadline = System.currentTimeMillis() + 15 * 60 * 1000L
                             var idle = 0
                             while (System.currentTimeMillis() < deadline) {
-                                val turns = XiaouAgentBridge.turns(app, conv)
+                                val turns = engine.replies(app, conv)
                                 if (turns.size > before) return@withContext turns.last()
-                                if (XiaouAgentBridge.running(app, conv)) idle = 0 else idle++
+                                if (engine.running(app, conv)) idle = 0 else idle++
                                 if (idle >= 8) return@withContext null
                                 delay(500)
                             }
@@ -267,7 +262,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                         val previous = lines.filter { it.at >= since && it.role in listOf("user", "assistant") }.takeLast(10).dropWhile { it.role != "user" }
                         val prompt = buildString {
                             append("你是华中农业大学校园助手小U。日期 ${LocalDate.now()}。中文回答。校园事实须标注来源与日期，无来源请说明待核实。不能捏造实时信息或声称已执行操作。")
-                            personas.active()?.let { append("\n回复风格：" + PersonaPrompt.content(it.prompt, it.style)) }
+                            personas.active()?.let { append("\n回复风格：" + personas.compilePrompt(it)) }
                             if (sharePrefs) memory.items.value.takeLast(10).forEach { append("\n用户偏好（仅作参考）：" + it.content) }
                         }
                         val answer = withContext(Dispatchers.IO) {

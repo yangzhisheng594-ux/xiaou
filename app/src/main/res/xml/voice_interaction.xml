@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 系统选为默认数字助理后才请求屏幕截图，先本机预览，再交由用户明确决定是否发送。 -->
-<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:sessionService="com.wangzan101.mika.assist.MikaVoiceSessionService"
-    android:recognitionService="com.wangzan101.mika.assist.MikaRecognitionService"
-    android:supportsAssist="true"
-    android:supportsLaunchVoiceAssistFromKeyguard="false"
-    android:supportsLocalInteraction="false" />

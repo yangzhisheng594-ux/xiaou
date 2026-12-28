@@ -20,7 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.wangzan101.mika.core.trigger.nextCalendarAt
+import com.openschedule.app.support.nextCalendarAt
 import java.time.*
 import java.time.format.DateTimeFormatter
 

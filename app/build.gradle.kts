@@ -94,7 +94,11 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":mika-app"))
+    // 助手引擎（Mika）只经 :core:agent 端口访问，由 :adapter:mika 在内部实现；app 源码不引用任何 Mika 类。
+    // compileOnly 仅为 kotlinc 解析宿主基类继承链（MikaHostApplication : MikaApp），运行期由 :adapter:mika 携带。
+    implementation(project(":core:agent"))
+    implementation(project(":adapter:mika"))
+    compileOnly(project(":mika-app"))
     implementation(project(":core:model"))
     implementation(project(":core:data"))
     implementation(project(":core:ui"))

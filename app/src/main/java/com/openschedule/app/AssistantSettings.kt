@@ -28,7 +28,7 @@ import android.net.Uri
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import com.wangzan101.mika.core.learn.memory.MemoryItem
+import com.openschedule.agent.MemoryNote
 
 internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设置", "memory" to "记忆管理", "persona" to "回复风格", "ball" to "悬浮球",
     "skills" to "教小U", "access" to "无障碍辅助", "automation" to "权限与自动化",
@@ -111,7 +111,7 @@ internal fun MemorySettings(s: AssistantState) {
     var editing by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf<MemoryItem?>(null) }
+    var deleting by remember { mutableStateOf<MemoryNote?>(null) }
     Text("说「记住我喜欢分步说明」即可添加。偏好长期保留在本机，清空对话不会删除偏好。")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("向当前模型发送最近 10 条偏好", Modifier.weight(1f))

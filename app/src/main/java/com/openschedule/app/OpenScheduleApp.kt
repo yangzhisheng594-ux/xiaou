@@ -2,7 +2,11 @@ package com.openschedule.app
 
 import android.content.Context
 import com.openschedule.BuildConfig
+import com.openschedule.adapter.mika.MikaHostApplication
+import com.openschedule.adapter.mika.MikaPlatform
 import com.openschedule.adapter.zhengfang.ZhengfangImporter
+import com.openschedule.agent.AgentHost
+import com.openschedule.agent.AgentPlatform
 import com.openschedule.core.data.AnnouncementStore
 import com.openschedule.core.data.AppLog
 import com.openschedule.core.data.CampusAccountStore
@@ -18,13 +22,14 @@ import com.openschedule.core.model.TimetableImporter
 import com.openschedule.feature.home.WeatherStore
 import java.io.File
 
-class OpenScheduleApp : com.wangzan101.mika.MikaApp() {
+class OpenScheduleApp : MikaHostApplication() {
 
     lateinit var graph: AppGraph
         private set
 
     override fun onCreate() {
         super.onCreate()
+        AgentHost.install(MikaPlatform.create(this))
         AppLog.install(this)
         graph = AppGraph(this)
     }
@@ -37,6 +42,8 @@ class OpenScheduleApp : com.wangzan101.mika.MikaApp() {
  */
 class AppGraph(context: Context) {
 
+    /** 助手能力端口（由 :adapter:mika 实现）。 */
+    val agent: AgentPlatform = AgentHost.of(context)
     val timetableStore = TimetableStore(context)
     val settingsStore = SettingsStore(context)
     val weatherStore = WeatherStore(context)

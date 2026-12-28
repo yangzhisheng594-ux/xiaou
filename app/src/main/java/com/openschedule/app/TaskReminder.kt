@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import com.openschedule.R
-import com.wangzan101.mika.core.trigger.nextCalendarAt
+import com.openschedule.app.support.nextCalendarAt
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
