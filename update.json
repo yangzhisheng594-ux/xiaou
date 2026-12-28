@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha12",
-  "title": "小U · 0.1.0-alpha12 合成华农音效动效与牌面精修",
-  "notes": "「合成华农 2048」加入完整反馈层：滑动、合并升调音效、无效操作与失败提示、震动触感、牌面弹跳、得分跳动、结算渐入；牌面底色改为由浅到深递进，种子底色压深、种子插画缩小。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha12",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha12/xiaou-0.1.0-alpha12.apk",
-  "sha256": "2f8d6799ccfc35aa45d0acb07391989a15510210a313e4bedbb73030915a6bd3",
-  "sizeBytes": 72612053
+  "version": "0.1.0-alpha13",
+  "title": "小U · 0.1.0-alpha13 合成华农终局校门牌面",
+  "notes": "「合成华农 2048」终局牌改为华中农业大学校门插画（暖石色、透明底）配深绿底，取消原红色底与南湖图；合成 2048 音效动效、牌面由浅到深配色与种子缩放保持。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha13",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha13/xiaou-0.1.0-alpha13.apk",
+  "sha256": "9e8e9c8d1f1273f3d8f12308335e92cdaf0473428aeac3e408d1d0fa63a39b1b",
+  "sizeBytes": 72718616
 }

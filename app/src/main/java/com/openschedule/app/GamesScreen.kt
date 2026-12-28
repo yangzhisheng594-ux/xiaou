@@ -214,8 +214,8 @@ private fun tileColor(v: Int): Color = when (v) {
     256 -> Color(0xFF166D64)
     512 -> Color(0xFFC99A2B)
     1024 -> Color(0xFFB8711C)
-    2048 -> Color(0xFFA03D16)
-    else -> Color(0xFF6B222D)
+    2048 -> Color(0xFF0F4D3A)
+    else -> Color(0xFF0A3B2C)
 }
 
 private fun hzauTileLabel(v: Int): String = when (v) {
@@ -249,7 +249,6 @@ private fun hzauTileLandmark(v: Int): Int? = when (v) {
     256 -> 1
     512 -> 2
     1024 -> 5
-    in 2048..Int.MAX_VALUE -> 8
     else -> null
 }
 
@@ -264,6 +263,9 @@ private fun Game2048(onBack: () -> Unit) {
                 context.assets.open("tiles/$name").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
             }.getOrNull()
         }
+    }
+    val gate = remember {
+        runCatching { context.assets.open("tiles/gate.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
     }
     val prefs = remember { gamePrefs(context) }
     var board by remember { mutableStateOf(new2048()) }
@@ -369,6 +371,12 @@ private fun Game2048(onBack: () -> Unit) {
                                         val crop = hzauTileCrop(v)?.takeIf { it < crops.size }
                                         val landmark = hzauTileLandmark(v)?.takeIf { it < landmarks.size }
                                         when {
+                                            v >= 2048 && gate != null -> Image(
+                                                bitmap = gate,
+                                                contentDescription = hzauTileLabel(v),
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize().padding(6.dp),
+                                            )
                                             crop != null -> Image(
                                                 bitmap = crops[crop],
                                                 contentDescription = hzauTileLabel(v),
