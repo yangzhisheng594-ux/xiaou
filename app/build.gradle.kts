@@ -81,6 +81,24 @@ android {
 
     sourceSets["main"].assets.srcDir(rootProject.file("plugins"))
 
+    // 瘦身：砍掉小U用不到的两套能力，功能不受影响
+    // 1) Tesseract + uig 模型：仅维吾尔语界面 OCR 用，小U 中文校园场景用不到（约 9.4MB）
+    // 2) libjingle：仅 Skydive 网页实时操控用，小U 未接入 Skydive（约 11.8MB）
+    packaging {
+        jniLibs {
+            excludes += listOf(
+                "lib/arm64-v8a/libjingle_peerconnection_so.so",
+                "lib/arm64-v8a/libtesseract.so",
+                "lib/arm64-v8a/libleptonica.so",
+                "lib/arm64-v8a/libpngx.so",
+                "lib/arm64-v8a/libjpeg.so",
+            )
+        }
+    }
+    androidResources {
+        ignoreAssetsPatterns += "!uig.traineddata"
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
