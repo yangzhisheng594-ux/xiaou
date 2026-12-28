@@ -23,8 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -98,8 +96,6 @@ internal fun ModelSettings(s: AssistantState, close: () -> Unit) {
         else { s.configure(next); secret = ""; s.failure = ""; close() }
     }, Modifier.fillMaxWidth(), enabled = !s.busy) { Text("保存配置") }
     if (current.key.isNotBlank()) TextButton({ removing = true }, enabled = !s.busy) { Text("删除模型配置") }
-    TextButton({ runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))) }
-        .onFailure { error = "找不到可用的浏览器。" } }) { Text("去中转站购买额度（占位页，暂不可购）") }
     if (removing) AlertDialog(onDismissRequest = { removing = false }, title = { Text("删除本机密钥和配置？") },
         text = { Text("以后联网需要重新配置。历史对话仍可在本机查看。") },
         confirmButton = { TextButton({ s.configure(ModelConfig(Provider.OPENAI, Provider.OPENAI.base, Provider.OPENAI.defaultModel, "")); close() }) { Text("删除") } },

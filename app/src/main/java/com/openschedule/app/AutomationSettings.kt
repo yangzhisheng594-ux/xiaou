@@ -160,7 +160,7 @@ internal fun AutomationSettings() {
     if (sandboxStatus is SandboxInfo.Ready) {
         OutlinedButton({ automation.ensureSandbox(appContext, retryFailed = true); toast(context, "已检查运行环境") }) { Text("检查运行环境") }
     }
-    Text("终端命令由小U 的 Agent 在任务中调用 run_command、读写文件等工具使用，无需手动操作。网页自动化（Skydive）依赖外部账号，本版本未接入。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("终端命令由小U 的 Agent 在任务中调用 run_command、读写文件等工具使用，无需手动操作。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     Spacer(Modifier.height(4.dp))
     DeviceSettings()

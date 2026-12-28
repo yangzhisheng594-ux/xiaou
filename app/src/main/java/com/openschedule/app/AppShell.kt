@@ -414,9 +414,8 @@ fun AppShell(
             key in listOf("enroll", "evaluate") -> browserUrl = STUDY_URL
             key == "portal" -> browserUrl = PORTAL_URL
             key == "rain" -> yktOpen = true
-            key == "card" || key == "phone" || key.startsWith("service") -> {
-                Toast.makeText(context, "此服务维护中，暂未接入数据源", Toast.LENGTH_LONG).show()
-            }
+            key == "card" -> browserUrl = CARD_URL
+            key == "phone" -> browserUrl = PHONE_URL
             key in settings.disabledPlugins -> {
                 Toast.makeText(context, "已停用，可在插件管理中恢复", Toast.LENGTH_LONG).show()
                 openDestination("plugins")

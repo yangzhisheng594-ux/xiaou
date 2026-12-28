@@ -42,6 +42,8 @@ import java.time.LocalDate
 
 internal const val STUDY_URL = "https://jyjx.hzau.edu.cn/personal-center"
 internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/main.html"
+internal const val CARD_URL = "https://ykt.hzau.edu.cn/"
+internal const val PHONE_URL = "https://www.hzau.edu.cn/info/1036/11994.htm"
 internal data class CampusTool(val key: String, val title: String, val icon: ImageVector, val hint: String = "")
 internal val sections = linkedMapOf(
     "教务与课程" to listOf(
@@ -61,20 +63,16 @@ internal val sections = linkedMapOf(
         CampusTool("portal", "校园门户", Icons.Rounded.Language),
     ),
     "校园生活" to listOf(
-        CampusTool("card", "校园卡", Icons.Rounded.CreditCard, "一卡通 充值 付款码"),
+        CampusTool("card", "校园卡", Icons.Rounded.CreditCard, "一卡通 充值 挂失"),
         CampusTool("hzau.mobility", "校车", Icons.Rounded.DirectionsBus, "校巴 充电桩"),
         CampusTool("hzau.venues", "场馆预约", Icons.Rounded.SportsTennis),
         CampusTool("hzau.utilities", "水电缴费", Icons.Rounded.Bolt, "校园网 电费"),
         CampusTool("hzau.affairs", "请假报修", Icons.Rounded.Handyman, "后勤 社团"),
         CampusTool("hzau.health", "健康运动", Icons.AutoMirrored.Rounded.DirectionsRun, "体测 校园跑"),
         CampusTool("hotwater", "热水", Icons.Rounded.WaterDrop),
-        CampusTool("phone", "校园黄页", Icons.Rounded.Call, "电话"),
+        CampusTool("phone", "校园黄页", Icons.Rounded.Call, "常用电话"),
         CampusTool("plugins", "插件管理", Icons.Rounded.Extension),
     ),
-    "友友服务" to listOf("校园兼职", "买资料", "二手书", "跑腿", "驾校").mapIndexed { i, name ->
-        CampusTool("service$i", name, listOf(Icons.Rounded.Work, Icons.Rounded.Store, Icons.AutoMirrored.Rounded.MenuBook,
-            Icons.Rounded.LocalShipping, Icons.Rounded.DirectionsCar)[i], "维护中")
-    },
 )
 private val tools = sections.values.flatten()
 private const val DEFAULT_PINS = "card,hzau.freeroom,scores,hzau.mobility"
@@ -110,7 +108,6 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boo
                     if (item.key == "scores" && unreadScores) {
                         Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
                     }
-                    if (item.hint == "维护中" || item.key in listOf("phone", "card")) Text("维护中", Modifier.align(Alignment.BottomStart), fontSize = 11.sp)
                     Icon(item.icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
                 }
             }

@@ -32,7 +32,7 @@ import kotlin.math.sin
 
 enum class HopSkin(val id: String, val title: String) {
     PAWN("pawn", "棋子"),
-    PIDAI("pidai", "小岱"),
+    PIDAI("pidai", "小U团"),
     CAT("cat", "小猫"),
     ASTRONAUT("astronaut", "宇航员"),
     MJ("mj", "MJ"),

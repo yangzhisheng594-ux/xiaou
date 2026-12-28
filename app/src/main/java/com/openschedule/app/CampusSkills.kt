@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 
 // Demonstrations contain only route IDs and labels, never web actions or form input.
 internal val learnable = sections.values.flatten().filterNot {
-    it.key in setOf("phone", "card", "plugins") || it.key.startsWith("service")
+    it.key in setOf("phone", "card", "plugins")
 }.associateBy { it.key }
 
 /** 学堂路线界面状态：录制数据来自 [SkillTeaching] 端口，回放游标留在界面层。 */

@@ -39,7 +39,7 @@ import java.time.LocalTime
 /**
  * 「学堂」首页，视觉与信息排布对齐岱宗盒子首页：大问候语 + 右上角搜索/铃铛 +
  * 深色「我的日程」卡 + 常用功能 3 宫格 + 分组 bento 卡（教务与课程 / 资料与自习 /
- * 校园生活 / 工具与助手 / 课余）。所有入口都接 xiaou 现有真实能力，不接的照旧提示维护中。
+ * 校园生活 / 工具与助手 / 课余）。所有入口都接小U现有真实能力。
  */
 
 private val Ink = Color(0xFF15171A)
@@ -309,14 +309,14 @@ internal fun SchoolHome(
                 onClick = { if (featured != null) show(featured) else onMessages() },
             )
             BentoCard(
-                Bento("校园卡余额", Icons.Rounded.CreditCard, Color(0xFF16A34A), tag = "校园卡", subtitle = "一卡通 · 充值 · 付款码", watermark = 64.dp, action = { launch("card") }),
+                Bento("校园卡", Icons.Rounded.CreditCard, Color(0xFF16A34A), tag = "校园卡", subtitle = "余额 · 充值 · 挂失", watermark = 64.dp, action = { launch("card") }),
                 Modifier.weight(1f).height(172.dp),
             )
         }
         BentoRow(
             listOf(
                 Bento("学期进度", Icons.Rounded.CalendarMonth, Color(0xFFD946EF), tag = "校历", big = "第${week}周", subtitle = termLabel(anchor), watermark = 48.dp, action = { launch("hzau.calendar") }),
-                Bento("付款码", Icons.Rounded.QrCode2, Color(0xFF0D9488), tag = "校园卡", watermark = 48.dp, action = { launch("card") }),
+                Bento("校园卡大厅", Icons.Rounded.CreditCard, Color(0xFF0D9488), tag = "校园卡", watermark = 48.dp, action = { launch("card") }),
             ),
             listOf(1f, 1f), 96.dp,
         )
@@ -364,23 +364,7 @@ internal fun SchoolHome(
         SectionTitle("课余")
         BentoRow(
             listOf(
-                Bento("友友校园", Icons.Rounded.Store, Color(0xFFFB923C), tag = "校园服务", watermark = 52.dp, action = { launch("service0") }),
-                Bento("二手书", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFDB2777), watermark = 42.dp, action = { launch("service2") }),
-                Bento("跑腿", Icons.Rounded.LocalShipping, Color(0xFFEC4899), watermark = 42.dp, action = { launch("service3") }),
-            ),
-            listOf(1.3f, 1f, 1f), 92.dp,
-        )
-        BentoRow(
-            listOf(
-                Bento("校园兼职", Icons.Rounded.Work, Color(0xFFCA8A04), watermark = 42.dp, action = { launch("service0") }),
-                Bento("买资料", Icons.Rounded.Folder, Color(0xFFD97706), watermark = 42.dp, action = { launch("service1") }),
-                Bento("驾校", Icons.Rounded.DirectionsCar, Color(0xFFEA580C), watermark = 42.dp, action = { launch("service4") }),
-            ),
-            listOf(1f, 1f, 1f), 88.dp,
-        )
-        BentoRow(
-            listOf(
-                Bento("小游戏", Icons.Rounded.SportsEsports, Color(0xFF7C3AED), tag = "离线可玩", subtitle = "2048 · 记忆翻牌 · 反应挑战", watermark = 42.dp, action = { launch("games") }),
+                Bento("小游戏", Icons.Rounded.SportsEsports, Color(0xFF7C3AED), tag = "离线可玩", subtitle = "跳一跳 · 2048 · 记忆翻牌 · 反应挑战", watermark = 42.dp, action = { launch("games") }),
             ),
             listOf(1f), 88.dp,
         )
