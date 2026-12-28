@@ -106,6 +106,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
             Toast.makeText(context, "系统未提供语音输入，请安装语音服务或使用键盘。", Toast.LENGTH_LONG).show()
         }
     }
+    var focusChat by remember { mutableStateOf(false) }
     if (s.visible) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(6.dp).padding(bottom = 76.dp)) {
             val w = constraints.maxWidth
@@ -121,7 +122,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     .background(Color(0xFFFFD400))
                     .border(1.5.dp, Color.White.copy(alpha = 0.72f), CircleShape)
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
-                        onLongClick = { if (!s.busy) speak() }, onClick = { s.ask() })
+                        onLongClick = { if (!s.busy) speak() }, onClick = { focusChat = true; s.ask() })
                     .pointerInput(area, d) {
                         detectDragGestures(onDragEnd = s::saveBall, onDragCancel = s::saveBall) { change, delta ->
                             change.consume()
@@ -158,7 +159,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
         properties = ModalBottomSheetProperties(securePolicy = if (s.panel in setOf("model", "memory", "skills")) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
     ) {
         if (chat) AccessConfirmation(s)
-        if (chat) GlassAgentSheet {
+        if (chat) GlassAgentSheet(fillHeight = true) {
             Chat(s, {
                 val command = s.draft.trim()
                 val tool = learnable.values.firstOrNull { command == "打开" + it.title }
@@ -172,7 +173,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     command == "读屏" || command == "问这一屏" || command.startsWith("点击") || command.startsWith("输入") -> s.requestAccess(command)
                     else -> s.send(graph)
                 }
-            }, speak, { fromChat = true; s.panel = "model" }, call = { callOpen = true })
+            }, speak, { fromChat = true; s.panel = "model" }, call = { callOpen = true }, autoFocus = focusChat, onAutoFocusConsumed = { focusChat = false })
         } else GlassAgentSheet {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -201,7 +202,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
 
 /** 助手面板底：暖奶白纵向渐变 + 奶龙黄柔光 + 大圆角，和卡片/图标同一套纸面语言。 */
 @Composable
-private fun GlassAgentSheet(content: @Composable () -> Unit) {
+private fun GlassAgentSheet(fillHeight: Boolean = false, content: @Composable () -> Unit) {
     val dark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
     val bg = if (dark) listOf(Color(0xFF1B1915), Color(0xFF211D16), Color(0xFF191712))
@@ -210,6 +211,7 @@ private fun GlassAgentSheet(content: @Composable () -> Unit) {
     else listOf(Color.White.copy(alpha = 0.98f), Color(0xFFFFE6A6).copy(alpha = 0.45f))
     Column(
         Modifier.fillMaxWidth()
+            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             .shadow(18.dp, shape, ambientColor = Color(0x1FB98A00), spotColor = Color(0x24B98A00))
             .clip(shape)
             .background(Brush.verticalGradient(bg))
@@ -221,7 +223,11 @@ private fun GlassAgentSheet(content: @Composable () -> Unit) {
             Modifier.padding(top = 9.dp).size(width = 38.dp, height = 4.dp).clip(CircleShape)
                 .background(if (dark) Color(0x40FFFFFF) else Color(0x331C1B18)).align(Alignment.CenterHorizontally),
         )
-        content()
+        if (fillHeight) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        } else {
+            content()
+        }
     }
 }
 
@@ -273,7 +279,15 @@ private val EXTRA_ABILITIES = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configure: () -> Unit, call: () -> Unit) {
+private fun Chat(
+    s: AssistantState,
+    send: () -> Unit,
+    voice: () -> Unit,
+    configure: () -> Unit,
+    call: () -> Unit,
+    autoFocus: Boolean,
+    onAutoFocusConsumed: () -> Unit,
+) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) s.replacePhoto(it) }
     val list = rememberLazyListState()
     var askScreen by remember { mutableStateOf(false) }
@@ -282,10 +296,12 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
     val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(380)
+    LaunchedEffect(autoFocus) {
+        if (!autoFocus) return@LaunchedEffect
+        kotlinx.coroutines.yield()
         runCatching { focusRequester.requestFocus() }
         keyboard?.show()
+        onAutoFocusConsumed()
     }
     var speaker by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(Unit) { onDispose { speaker?.shutdown(); speaker = null } }
@@ -359,7 +375,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
     }
     val greeting = when (hour) { in 5..8 -> "早安"; in 9..11 -> "上午好"; in 12..13 -> "中午好"; in 14..17 -> "下午好"; else -> "晚上好" }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 10.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 10.dp)) {
         // 顶部：奶龙圆章 + 状态，右四个暖白圆钮（问这一屏 / 通话 / 模型设置 / 清空）
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
@@ -385,7 +401,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
         }
 
         if (s.lines.isEmpty()) {
-            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp).padding(top = 18.dp)) {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp).padding(top = 18.dp)) {
                 Text(greeting, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = agentInk())
                 Spacer(Modifier.height(5.dp))
                 Text("今天想让我帮你做点什么？", fontSize = 14.sp, color = agentMuted())
@@ -397,10 +413,12 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
                         .border(1.dp, Color.White.copy(alpha = 0.58f), RoundedCornerShape(26.dp))
                         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = configure),
                 ) {
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).size(150.dp).offset(x = 34.dp, y = 30.dp)
-                            .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Transparent))),
-                    )
+                    Box(Modifier.matchParentSize()) {
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).size(150.dp).offset(x = 34.dp, y = 30.dp)
+                                .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Transparent))),
+                        )
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(18.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -459,7 +477,7 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
             }
         } else {
             LazyColumn(
-                Modifier.fillMaxWidth().weight(1f, fill = false).padding(top = 10.dp), state = list,
+                Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp), state = list,
                 contentPadding = PaddingValues(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(s.lines) { line ->

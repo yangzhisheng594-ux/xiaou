@@ -33,13 +33,19 @@ internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设
     "workspace" to "校园小窗", "device" to "无线调试", "role" to "系统数字助理")
 
 @Composable
-internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
+internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit, quickOnly: Boolean = false) {
     val notes by s.memory.items.collectAsState()
     val active by s.personas.activeId.collectAsState()
-    Text("小U 助手", Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Text(if (quickOnly) "小U 助手" else "小U 助手与扩展", Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Column {
-            (panelNames + mapOf("portal" to "校园门户", "plugins" to "插件管理")).forEach { (id, label) ->
+            val rows = if (quickOnly) {
+                listOf("model" to "模型设置", "persona" to "回复风格")
+            } else {
+                panelNames.toList() + listOf("portal" to "校园门户", "plugins" to "插件管理")
+            }
+            rows.forEachIndexed { index, (id, label) ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().clickable { if (id in panelNames) s.panel = id else open(id) }
                     .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f))

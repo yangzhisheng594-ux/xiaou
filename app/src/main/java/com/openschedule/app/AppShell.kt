@@ -663,7 +663,8 @@ fun AppShell(
                         autoImportTimetable(true, true)
                     },
                     onReplayOnboarding = { onboardingReplayOpen = true },
-                    assistantSettings = { AssistantSettings(assistant, launchTool) },
+                    assistantQuickSettings = { AssistantSettings(assistant, launchTool, quickOnly = true) },
+                    assistantAdvancedSettings = { AssistantSettings(assistant, launchTool) },
                     brandHeader = { BrandProfileCard() },
                 )
             },

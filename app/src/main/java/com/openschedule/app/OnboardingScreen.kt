@@ -434,12 +434,8 @@ private fun LoginGuideStep(
     onLoggedIn: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var loginTab by rememberSaveable { mutableIntStateOf(0) } // 0 = 学号密码, 1 = 手机验证码
     var username by rememberSaveable { mutableStateOf(loggedInUsername) }
     var password by remember { mutableStateOf("") }
-    var casPhone by rememberSaveable { mutableStateOf("") }
-    var casSmsCode by remember { mutableStateOf("") }
-    var casSmsCooldown by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -447,13 +443,6 @@ private fun LoginGuideStep(
     var mfaPhone by remember { mutableStateOf("") }
     var smsCode by remember { mutableStateOf("") }
     var showSwitchForm by remember { mutableStateOf(false) }
-
-    LaunchedEffect(casSmsCooldown) {
-        if (casSmsCooldown > 0) {
-            delay(1_000)
-            casSmsCooldown -= 1
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -545,16 +534,6 @@ private fun LoginGuideStep(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LiquidGlassTabBar(
-                            titles = listOf("学号密码", "手机验证码"),
-                            selectedIndex = loginTab,
-                            onSelect = { loginTab = it; errorMsg = null; statusMsg = null },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    if (loginTab == 0) {
                     OutlinedTextField(
                         value = username,
                         onValueChange = {
@@ -685,115 +664,6 @@ private fun LoginGuideStep(
                                 text = if (mfaSessionId != null) "验证并登录" else "登录",
                                 fontWeight = FontWeight.SemiBold,
                             )
-                        }
-                    }
-                    } else {
-                        OutlinedTextField(
-                            value = casPhone,
-                            onValueChange = {
-                                casPhone = it.filter(Char::isDigit).take(11)
-                                errorMsg = null
-                            },
-                            label = { Text("手机号") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OutlinedTextField(
-                                value = casSmsCode,
-                                onValueChange = {
-                                    casSmsCode = it.filter(Char::isDigit).take(8)
-                                    errorMsg = null
-                                },
-                                label = { Text("短信验证码") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                            )
-                            FilledTonalButton(
-                                enabled = !loading && casPhone.length == 11 && casSmsCooldown == 0,
-                                onClick = {
-                                    loading = true
-                                    errorMsg = null
-                                    statusMsg = null
-                                    scope.launch {
-                                        val res = campusAccountStore.sendCasSmsCode(casPhone)
-                                        loading = false
-                                        res.fold(
-                                            onSuccess = {
-                                                casSmsCooldown = 60
-                                                statusMsg = it
-                                            },
-                                            onFailure = { errorMsg = it.message ?: "发送验证码失败" },
-                                        )
-                                    }
-                                },
-                            ) {
-                                Text(if (casSmsCooldown > 0) "${casSmsCooldown}s" else "获取验证码")
-                            }
-                        }
-
-                        errorMsg?.let { msg ->
-                            Text(
-                                text = msg,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        statusMsg?.let { msg ->
-                            Text(
-                                text = msg,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-
-                        Button(
-                            enabled = !loading && casPhone.length == 11 && casSmsCode.isNotBlank(),
-                            onClick = {
-                                loading = true
-                                errorMsg = null
-                                statusMsg = null
-                                scope.launch {
-                                    val res = campusAccountStore.loginWithCasSms(casPhone, casSmsCode)
-                                    loading = false
-                                    when (res) {
-                                        is CampusLoginResult.Success -> {
-                                            casSmsCode = ""
-                                            showSwitchForm = false
-                                            statusMsg = "登录成功：${res.displayName}"
-                                            onLoggedIn()
-                                        }
-                                        is CampusLoginResult.MfaRequired -> {
-                                            errorMsg = "请重新获取验证码"
-                                        }
-                                        is CampusLoginResult.Error -> {
-                                            errorMsg = res.message
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            if (loading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("验证中...")
-                            } else {
-                                Text("验证码登录", fontWeight = FontWeight.SemiBold)
-                            }
                         }
                     }
                 }

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -37,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Campaign
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -141,7 +144,8 @@ fun SettingsScreen(
     campusAccountStore: CampusAccountStore? = null,
     onCampusAccountChanged: () -> Unit = {},
     onCampusLoggedIn: () -> Unit = onCampusAccountChanged,
-    assistantSettings: @Composable () -> Unit = {},
+    assistantQuickSettings: @Composable () -> Unit = {},
+    assistantAdvancedSettings: @Composable () -> Unit = {},
     brandHeader: @Composable () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
 ) {
@@ -157,9 +161,12 @@ fun SettingsScreen(
     if (feedback) FeedbackDialog("小U $versionName 使用反馈") { feedback = false }
     var showWallpaper by remember { mutableStateOf(false) }
     var showAnnouncements by remember { mutableStateOf(false) }
+    var showAllSettings by remember { mutableStateOf(false) }
+    var showLoginSheet by remember { mutableStateOf(false) }
     var exportingLog by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+    val detailScrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
     val wallpaperStatus = when {
@@ -170,6 +177,8 @@ fun SettingsScreen(
         settings.appWallpaper != null -> "全局"
         else -> "未设置"
     }
+
+    BackHandler(enabled = showAllSettings) { showAllSettings = false }
 
     if (showWallpaper) {
         WallpaperSettingsScreen(
@@ -195,233 +204,273 @@ fun SettingsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            ScreenHeader(title = "我的")
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-            brandHeader()
-            if (campusAccountStore != null) {
-                CampusAccountSection(
-                    store = campusAccountStore,
-                    onChanged = onCampusAccountChanged,
-                    onLoggedIn = onCampusLoggedIn,
-                )
-            }
-            assistantSettings()
-            DesktopWidgetsSection()
-            SectionTitle("外观")
-            SettingsCard {
-                Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                    Text("主题", style = MaterialTheme.typography.bodyLarge)
-                    Spacer(Modifier.size(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ThemeChoice("系统", Icons.Filled.BrightnessAuto, settings.themeMode == ThemeMode.SYSTEM) {
-                            viewModel.update { it.copy(themeMode = ThemeMode.SYSTEM) }
-                        }
-                        ThemeChoice("浅色", Icons.Filled.LightMode, settings.themeMode == ThemeMode.LIGHT) {
-                            viewModel.update { it.copy(themeMode = ThemeMode.LIGHT) }
-                        }
-                        ThemeChoice("深色", Icons.Filled.DarkMode, settings.themeMode == ThemeMode.DARK) {
-                            viewModel.update { it.copy(themeMode = ThemeMode.DARK) }
-                        }
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showWallpaper = true }
-                        .padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Filled.Image,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = "壁纸",
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 10.dp),
-                    )
-                    Text(
-                        text = wallpaperStatus,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Icon(
-                        Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            SectionTitle("公告与引导")
-            SettingsCard {
-                AboutRow(
-                    icon = Icons.Filled.Campaign,
-                    title = "历史公告",
-                    value = when {
-                        announcementUnread > 0 -> "$announcementUnread 条未读"
-                        announcements.isNotEmpty() -> "全部已读"
-                        else -> "暂无"
-                    },
-                    onClick = { showAnnouncements = true },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AboutRow(
-                    icon = Icons.Filled.AutoAwesome,
-                    title = "新手引导",
-                    value = "功能介绍与初始化",
-                    onClick = onReplayOnboarding,
-                )
-            }
-
-            SectionTitle("反馈与日志")
-            SettingsCard {
-                AboutRow(
-                    icon = Icons.Filled.Feedback,
-                    title = "反馈",
-                    value = "选择分享方式",
-                    onClick = { feedback = true },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AboutRow(
-                    icon = Icons.Filled.Description,
-                    title = "导出日志",
-                    value = if (exportingLog) "正在导出" else null,
-                    onClick = {
-                        if (!exportingLog) {
-                            exportingLog = true
-                            scope.launch {
-                                val file = withContext(Dispatchers.IO) {
-                                    runCatching { AppLog.export(context) }.getOrNull()
-                                }
-                                if (file == null) {
-                                    exportingLog = false
-                                    snackbar.showSnackbar("日志导出失败")
-                                    return@launch
-                                }
-                                AppLog.i("Settings", "导出日志 ${file.name}")
-                                val uri = runCatching {
-                                    FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.fileprovider",
-                                        file,
-                                    )
-                                }.getOrNull()
-                                exportingLog = false
-                                if (uri == null) {
-                                    snackbar.showSnackbar("日志导出失败")
-                                    return@launch
-                                }
-                                val send = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    putExtra(Intent.EXTRA_SUBJECT, "小U运行日志")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                val opened = runCatching {
-                                    context.startActivity(Intent.createChooser(send, "分享日志"))
-                                }.isSuccess
-                                if (!opened) snackbar.showSnackbar("没有可用的分享应用")
-                            }
+        if (showAllSettings) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                ScreenHeader(
+                    title = "设置",
+                    leading = {
+                        IconButton(onClick = { showAllSettings = false }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
                     },
                 )
-            }
 
-            SectionTitle("关于")
-            SettingsCard {
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .weight(1f)
+                        .verticalScroll(detailScrollState)
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("小U", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "本项目基于开源大学（OpeningSchool）修改\n原作者 PanSomeone · AGPL-3.0\n部分助手组件来自 Mika · wangzan101 · Apache-2.0",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (campusAccountStore != null) {
+                        CampusAccountSettingsCard(
+                            store = campusAccountStore,
+                            onChanged = onCampusAccountChanged,
+                            onOpenLogin = { showLoginSheet = true },
                         )
                     }
-                    Text(
-                        text = "v$versionName",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AboutRow(
-                    icon = Icons.Filled.Person,
-                    title = "作者",
-                    value = AUTHOR,
-                    onClick = null,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AboutRow(
-                    icon = Icons.Filled.SystemUpdate,
-                    title = "检查更新",
-                    value = when (val state = updateState) {
-                        is UpdateState.Available -> state.info.version
-                        is UpdateState.Downloading -> "下载中"
-                        is UpdateState.Ready -> "待安装"
-                        is UpdateState.UpToDate -> "已是最新"
-                        else -> null
-                    },
-                    onClick = {
-                        showUpdate = true
-                        when (updateState) {
-                            is UpdateState.Idle,
-                            is UpdateState.UpToDate,
-                            is UpdateState.Failed,
-                            -> updateViewModel.check()
+                    assistantAdvancedSettings()
+                    DesktopWidgetsSection()
 
-                            else -> Unit
+                    SectionTitle("外观")
+                    SettingsCard {
+                        Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                            Text("主题", style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.size(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ThemeChoice("系统", Icons.Filled.BrightnessAuto, settings.themeMode == ThemeMode.SYSTEM) {
+                                    viewModel.update { it.copy(themeMode = ThemeMode.SYSTEM) }
+                                }
+                                ThemeChoice("浅色", Icons.Filled.LightMode, settings.themeMode == ThemeMode.LIGHT) {
+                                    viewModel.update { it.copy(themeMode = ThemeMode.LIGHT) }
+                                }
+                                ThemeChoice("深色", Icons.Filled.DarkMode, settings.themeMode == ThemeMode.DARK) {
+                                    viewModel.update { it.copy(themeMode = ThemeMode.DARK) }
+                                }
+                            }
                         }
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Extension,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = "自动更新插件",
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 10.dp),
-                    )
-                    Switch(
-                        checked = settings.autoUpdatePlugins,
-                        onCheckedChange = { enabled ->
-                            viewModel.update { it.copy(autoUpdatePlugins = enabled) }
-                        },
-                    )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showWallpaper = true }
+                                .padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Image,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = "壁纸",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 10.dp),
+                            )
+                            Text(
+                                text = wallpaperStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Icon(
+                                Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    SectionTitle("公告与引导")
+                    SettingsCard {
+                        AboutRow(
+                            icon = Icons.Filled.Campaign,
+                            title = "历史公告",
+                            value = when {
+                                announcementUnread > 0 -> "$announcementUnread 条未读"
+                                announcements.isNotEmpty() -> "全部已读"
+                                else -> "暂无"
+                            },
+                            onClick = { showAnnouncements = true },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        AboutRow(
+                            icon = Icons.Filled.AutoAwesome,
+                            title = "新手引导",
+                            value = "功能介绍与初始化",
+                            onClick = onReplayOnboarding,
+                        )
+                    }
+
+                    SectionTitle("反馈与日志")
+                    SettingsCard {
+                        AboutRow(
+                            icon = Icons.Filled.Feedback,
+                            title = "反馈",
+                            value = "选择分享方式",
+                            onClick = { feedback = true },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        AboutRow(
+                            icon = Icons.Filled.Description,
+                            title = "导出日志",
+                            value = if (exportingLog) "正在导出" else null,
+                            onClick = {
+                                if (!exportingLog) {
+                                    exportingLog = true
+                                    scope.launch {
+                                        val file = withContext(Dispatchers.IO) {
+                                            runCatching { AppLog.export(context) }.getOrNull()
+                                        }
+                                        if (file == null) {
+                                            exportingLog = false
+                                            snackbar.showSnackbar("日志导出失败")
+                                            return@launch
+                                        }
+                                        AppLog.i("Settings", "导出日志 ${file.name}")
+                                        val uri = runCatching {
+                                            FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.fileprovider",
+                                                file,
+                                            )
+                                        }.getOrNull()
+                                        exportingLog = false
+                                        if (uri == null) {
+                                            snackbar.showSnackbar("日志导出失败")
+                                            return@launch
+                                        }
+                                        val send = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            putExtra(Intent.EXTRA_SUBJECT, "小U运行日志")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        val opened = runCatching {
+                                            context.startActivity(Intent.createChooser(send, "分享日志"))
+                                        }.isSuccess
+                                        if (!opened) snackbar.showSnackbar("没有可用的分享应用")
+                                    }
+                                }
+                            },
+                        )
+                    }
+
+                    SectionTitle("关于")
+                    SettingsCard {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("小U", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "本项目基于开源大学（OpeningSchool）修改\n原作者 PanSomeone · AGPL-3.0\n部分助手组件来自 Mika · wangzan101 · Apache-2.0",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = "v$versionName",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        AboutRow(
+                            icon = Icons.Filled.Person,
+                            title = "作者",
+                            value = AUTHOR,
+                            onClick = null,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        AboutRow(
+                            icon = Icons.Filled.SystemUpdate,
+                            title = "检查更新",
+                            value = when (val state = updateState) {
+                                is UpdateState.Available -> state.info.version
+                                is UpdateState.Downloading -> "下载中"
+                                is UpdateState.Ready -> "待安装"
+                                is UpdateState.UpToDate -> "已是最新"
+                                else -> null
+                            },
+                            onClick = {
+                                showUpdate = true
+                                when (updateState) {
+                                    is UpdateState.Idle,
+                                    is UpdateState.UpToDate,
+                                    is UpdateState.Failed,
+                                    -> updateViewModel.check()
+
+                                    else -> Unit
+                                }
+                            },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Extension,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = "自动更新插件",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 10.dp),
+                            )
+                            Switch(
+                                checked = settings.autoUpdatePlugins,
+                                onCheckedChange = { enabled ->
+                                    viewModel.update { it.copy(autoUpdatePlugins = enabled) }
+                                },
+                            )
+                        }
+                    }
                 }
             }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                ScreenHeader(title = "我的")
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    brandHeader()
+                    if (campusAccountStore != null) {
+                        CampusAccountSection(
+                            store = campusAccountStore,
+                            onLoginRequest = { showLoginSheet = true },
+                        )
+                    }
+                    assistantQuickSettings()
+                    SectionTitle("更多")
+                    SettingsCard {
+                        SettingsEntryRow(
+                            icon = Icons.Filled.Settings,
+                            title = "全部设置",
+                            subtitle = "外观、账号与退出、小组件、日志与关于",
+                            onClick = { showAllSettings = true },
+                        )
+                    }
+                }
             }
         }
 
@@ -430,6 +479,15 @@ fun SettingsScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = LocalFloatingNavSpace.current + 16.dp),
+        )
+    }
+
+    if (showLoginSheet && campusAccountStore != null) {
+        CampusLoginSheet(
+            store = campusAccountStore,
+            onDismiss = { showLoginSheet = false },
+            onChanged = onCampusAccountChanged,
+            onLoggedIn = onCampusLoggedIn,
         )
     }
 
@@ -455,6 +513,46 @@ fun SettingsScreen(
         )
     }
 
+}
+
+@Composable
+private fun SettingsEntryRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 10.dp),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -712,347 +810,6 @@ private fun ThemeChoice(
         },
         label = { Text(label) },
     )
-}
-
-@Composable
-private fun CampusAccountSection(
-    store: CampusAccountStore,
-    onChanged: () -> Unit,
-    onLoggedIn: () -> Unit = onChanged,
-) {
-    val account by store.account.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var loginTab by remember { mutableStateOf(0) } // 0 = 学号密码, 1 = 手机验证码
-    var studentId by remember(account.username) { mutableStateOf(account.username) }
-    var password by remember(account.password) { mutableStateOf(account.password) }
-    var casPhone by remember(account.phone) { mutableStateOf(account.phone) }
-    var casSmsCode by remember { mutableStateOf("") }
-    var casSmsCooldown by remember { mutableStateOf(0) }
-    var showReloginForm by remember { mutableStateOf(false) }
-    var smsCode by remember { mutableStateOf("") }
-    var mfaSessionId by remember { mutableStateOf<String?>(null) }
-    var mfaPhone by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var statusText by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(casSmsCooldown) {
-        if (casSmsCooldown > 0) {
-            delay(1_000)
-            casSmsCooldown -= 1
-        }
-    }
-
-    SectionTitle("华农统一账号")
-    SettingsCard {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (account.isConfigured && !showReloginForm) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Filled.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 10.dp),
-                    ) {
-                        Text(
-                            text = account.displayName.ifBlank { account.username },
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        val authLabel = when {
-                            account.portalToken.isNotBlank() && account.casTgc.isNotBlank() -> " · 已授权"
-                            account.portalToken.isNotBlank() -> " · 已授权"
-                            account.casTgc.isNotBlank() -> " · 验证码已授权"
-                            else -> " · 待验证"
-                        }
-                        Text(
-                            text = "学号 ${account.username}$authLabel",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                LiquidGlassSlideToConfirm(
-                    label = "滑动退出校园账号",
-                    confirmedLabel = "已退出校园账号",
-                    enabled = !loading,
-                    accent = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 2.dp),
-                    onConfirm = {
-                        store.clear()
-                        studentId = ""
-                        password = ""
-                        casPhone = ""
-                        casSmsCode = ""
-                        mfaSessionId = null
-                        showReloginForm = false
-                        statusText = "已退出校园账号"
-                        onChanged()
-                    },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (account.password.isNotBlank()) {
-                        LiquidGlassButton(
-                            text = if (loading) "验证中..." else "刷新登录态",
-                            enabled = !loading,
-                            onClick = {
-                                loading = true
-                                statusText = "正在验证校园网登录..."
-                                scope.launch {
-                                    when (val res = store.loginAndVerify(account.username, account.password)) {
-                                        is CampusLoginResult.Success -> {
-                                            mfaSessionId = null
-                                            statusText = "已刷新登录态（${res.displayName}）"
-                                            onLoggedIn()
-                                        }
-                                        is CampusLoginResult.MfaRequired -> {
-                                            mfaSessionId = res.sessionId
-                                            mfaPhone = res.phone
-                                            statusText = "需短信验证（${res.phone}）"
-                                        }
-                                        is CampusLoginResult.Error -> {
-                                            statusText = "刷新失败：${res.message}"
-                                        }
-                                    }
-                                    loading = false
-                                }
-                            },
-                        )
-                    } else {
-                        LiquidGlassButton(
-                            text = "验证码续签",
-                            enabled = !loading,
-                            onClick = {
-                                loginTab = 1
-                                showReloginForm = true
-                            },
-                        )
-                    }
-                    TextButton(
-                        enabled = !loading,
-                        onClick = {
-                            loginTab = if (account.password.isNotBlank()) 1 else 0
-                            showReloginForm = true
-                        },
-                    ) {
-                        Text(if (account.password.isNotBlank()) "验证码登录" else "密码登录")
-                    }
-                }
-            } else {
-                LiquidGlassTabBar(
-                    titles = listOf("学号密码", "手机验证码"),
-                    selectedIndex = loginTab,
-                    onSelect = { loginTab = it; statusText = null },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (showReloginForm) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showReloginForm = false }) {
-                            Text("取消")
-                        }
-                    }
-                }
-
-                if (loginTab == 0) {
-                    OutlinedTextField(shape = RoundedCornerShape(12.dp), 
-                        value = studentId,
-                        onValueChange = { studentId = it },
-                        label = { Text("学号") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(shape = RoundedCornerShape(12.dp), 
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("统一身份认证密码") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LiquidGlassButton(
-                            text = if (loading) "登录中..." else "登录",
-                            enabled = !loading && studentId.isNotBlank() && password.isNotBlank(),
-                            onClick = {
-                                loading = true
-                                statusText = "正在登录..."
-                                scope.launch {
-                                    when (val res = store.loginAndVerify(studentId, password)) {
-                                        is CampusLoginResult.Success -> {
-                                            mfaSessionId = null
-                                            showReloginForm = false
-                                            statusText = "登录成功：${res.displayName}"
-                                            onLoggedIn()
-                                        }
-                                        is CampusLoginResult.MfaRequired -> {
-                                            mfaSessionId = res.sessionId
-                                            mfaPhone = res.phone
-                                            statusText = "触发短信验证（${res.phone}）"
-                                        }
-                                        is CampusLoginResult.Error -> {
-                                            statusText = "登录失败：${res.message}"
-                                        }
-                                    }
-                                    loading = false
-                                }
-                            },
-                        )
-                        TextButton(
-                            enabled = !loading && studentId.isNotBlank() && password.isNotBlank(),
-                            onClick = {
-                                store.save(username = studentId, password = password)
-                                showReloginForm = false
-                                statusText = "已保存账号"
-                                onChanged()
-                            },
-                        ) {
-                            Text("仅保存")
-                        }
-                    }
-                } else {
-                    OutlinedTextField(shape = RoundedCornerShape(12.dp), 
-                        value = casPhone,
-                        onValueChange = { casPhone = it.filter(Char::isDigit).take(11) },
-                        label = { Text("统一认证绑定手机号") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedTextField(shape = RoundedCornerShape(12.dp), 
-                            value = casSmsCode,
-                            onValueChange = { casSmsCode = it.filter(Char::isDigit).take(8) },
-                            label = { Text("短信验证码") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            enabled = !loading && casPhone.length == 11 && casSmsCooldown == 0,
-                            onClick = {
-                                loading = true
-                                statusText = "正在发送验证码..."
-                                scope.launch {
-                                    val r = store.sendCasSmsCode(casPhone)
-                                    r.fold(
-                                        onSuccess = { msg ->
-                                            casSmsCooldown = 60
-                                            statusText = msg
-                                        },
-                                        onFailure = { err ->
-                                            statusText = "发送失败：${err.message}"
-                                        },
-                                    )
-                                    loading = false
-                                }
-                            },
-                        ) {
-                            Text(if (casSmsCooldown > 0) "${casSmsCooldown}s" else "获取验证码")
-                        }
-                    }
-                    Button(
-                        enabled = !loading && casPhone.length == 11 && casSmsCode.isNotBlank(),
-                        onClick = {
-                            loading = true
-                            statusText = "正在验证登录..."
-                            scope.launch {
-                                when (val res = store.loginWithCasSms(casPhone, casSmsCode)) {
-                                    is CampusLoginResult.Success -> {
-                                        casSmsCode = ""
-                                        showReloginForm = false
-                                        statusText = "登录成功：${res.displayName}"
-                                        onLoggedIn()
-                                    }
-                                    is CampusLoginResult.MfaRequired -> {
-                                        statusText = "请重新输入验证码"
-                                    }
-                                    is CampusLoginResult.Error -> {
-                                        statusText = "登录失败：${res.message}"
-                                    }
-                                }
-                                loading = false
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (loading) "验证中..." else "验证码登录")
-                    }
-                }
-            }
-
-            if (mfaSessionId != null) {
-                OutlinedTextField(shape = RoundedCornerShape(12.dp), 
-                    value = smsCode,
-                    onValueChange = { smsCode = it },
-                    label = { Text("短信验证码（$mfaPhone）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        enabled = !loading,
-                        onClick = {
-                            val sid = mfaSessionId ?: return@TextButton
-                            loading = true
-                            scope.launch {
-                                val r = store.sendSmsCode(sid)
-                                statusText = if (r.isSuccess) "验证码已发送" else "发送失败：${r.exceptionOrNull()?.message}"
-                                loading = false
-                            }
-                        },
-                    ) {
-                        Text("发送验证码")
-                    }
-                    Button(
-                        enabled = !loading && smsCode.isNotBlank(),
-                        onClick = {
-                            val sid = mfaSessionId ?: return@Button
-                            loading = true
-                            scope.launch {
-                                when (val res = store.submitSmsCode(studentId, password, sid, smsCode)) {
-                                    is CampusLoginResult.Success -> {
-                                        mfaSessionId = null
-                                        smsCode = ""
-                                        statusText = "验证通过：${res.displayName}"
-                                        onLoggedIn()
-                                    }
-                                    is CampusLoginResult.MfaRequired -> statusText = "请重新输入验证码"
-                                    is CampusLoginResult.Error -> statusText = "验证失败：${res.message}"
-                                }
-                                loading = false
-                            }
-                        },
-                    ) {
-                        Text("提交验证")
-                    }
-                }
-            }
-
-            if (!statusText.isNullOrBlank()) {
-                Text(
-                    text = statusText.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-    }
 }
 
 private data class WidgetCatalogItem(

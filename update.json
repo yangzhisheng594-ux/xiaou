@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha17",
-  "title": "小U · 0.1.0-alpha17 模拟器验收补修与 104 项 Bug 修复",
-  "notes": "在 alpha16 品牌改版基础上补修模拟器实测发现的问题：首次启动“先逛学堂”正确进入学堂；修复“我的”品牌头卡与小游戏英雄卡被装饰光斑撑高；“小游戏”底栏选中态统一；小游戏内隐藏助手悬浮球不再遮挡 2048 棋盘；2048 棋盘与方块改为暖奶黄→蜜糖单调色阶、结束遮罩适配深色模式；小游戏图标与推箱子/记忆翻牌统一暖色品牌视觉；累计 104 项经确认修复。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha17",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha17/xiaou-0.1.0-alpha17.apk",
-  "sha256": "0a28b8c4a7a6e28190a07dbc11af5c28d28b0d494b284a9a168d049f1b427650",
-  "sizeBytes": 72894800
+  "version": "0.1.0-alpha18",
+  "title": "小U · 0.1.0-alpha18 我的页精简与悬浮球直达输入",
+  "notes": "精简「我的」页：仅保留账号摘要、模型设置/回复风格和「全部设置」入口；外观、账号与退出、小组件、助手高级功能、公告引导、反馈日志与关于全部收进设置子页。移除校园账号滑动退出，改为「设置 → 退出校园账号」普通按钮 + 确认框。移除不存在的手机验证码登录入口，仅保留学号密码登录。点击悬浮球直接打开对话并聚焦输入框，输入条固定在键盘上方，不再需要下滑寻找。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha18",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha18/xiaou-0.1.0-alpha18.apk",
+  "sha256": "19765737b62d278e61f183138441c49203fd9ad5c43bc93e93da575004f3e251",
+  "sizeBytes": 72862032
 }
