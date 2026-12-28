@@ -81,7 +81,6 @@ internal fun AccessSettings() {
     val context = LocalContext.current
     val service = CampusAccess.connected
     Text(if (service != null) "已连接 · 仅限小U" else "未开启 · 普通问答无需此权限")
-    Text("开启后可在学堂点悬浮球，输入「读屏」「点击搜索」或在搜索页说「输入空教室」。只识别学堂里已标记的功能入口，不读取网页、账号内容或其他应用。操作前会再次确认。")
     Button({ runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }.onFailure {
         Toast.makeText(context, "请打开系统设置里的无障碍服务", Toast.LENGTH_SHORT).show()
     } }) { Text("打开系统无障碍设置") }

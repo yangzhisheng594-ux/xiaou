@@ -28,7 +28,6 @@ import java.time.LocalDate
 internal fun Workspace(graph: AppGraph) {
     var failed by remember { mutableStateOf(false) }
     var current by remember { mutableStateOf("正在启动") }
-    Text("独立显示本机课表、指南与公告。点击下方页面切换，关闭后释放虚拟屏。仅支持小U内容。")
     if (failed) Text("系统无法创建虚拟屏，请从学堂直接打开对应功能。", color = MaterialTheme.colorScheme.error)
     else {
         Text("虚拟屏 · $current", style = MaterialTheme.typography.labelLarge)

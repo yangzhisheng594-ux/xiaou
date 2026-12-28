@@ -175,9 +175,9 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        YktTop("雨课堂", "小U 原生登录 · 微信授权 / 账号密码")
+        YktTop("雨课堂")
         Spacer(Modifier.height(16.dp))
-        Text("选择学校使用的雨课堂分区（选错区登录后看不到课）", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("雨课堂分区", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             YktRegion.entries.forEach { r ->
                 FilterChip(selected = region == r, onClick = { if (!busy) { onRegion(r); ticket = null; status = ""; error = "" } }, label = { Text(r.label) })
@@ -215,16 +215,12 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
             }
         }
         if (qr != null) {
-            Text(
-                "同一台手机也能授权：① 存二维码到相册 → ② 打开微信「扫一扫」→ 右上角「相册」选刚存的二维码 → 确认登录，小U 自动进入。",
-                Modifier.padding(top = 10.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = {
                         val bmp = qr ?: return@Button
                         val ok = saveQrToGallery(context, bmp)
-                        status = if (ok) "已存到相册（Pictures/小U）。打开微信 → 扫一扫 → 相册 → 选刚存的二维码 → 确认登录"
+                        status = if (ok) "已保存到相册"
                         else "保存失败，请检查相册权限"
                     },
                     modifier = Modifier.weight(1f),
@@ -235,14 +231,6 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
         if (status.isNotBlank()) Text(status, Modifier.padding(top = 12.dp), fontSize = 14.sp)
         if (error.isNotBlank()) Text(error, Modifier.padding(top = 12.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
         OutlinedButton(onClick = { webLogin = true }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text("用账号密码登录（内置网页）") }
-        Text(
-            "在雨课堂公众号「我的 → 设置 → 登录密码」设过密码的，可在小U 内置网页里切到「账号密码登录」；登录成功会自动取回会话。",
-            Modifier.padding(top = 6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            "登录后小U 只读取你的课程、课件、回放时间线、成绩和讨论区；不会代替你签到或答题。sessionid 只存在本机 App 私有目录。",
-            Modifier.padding(top = 12.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -254,7 +242,7 @@ private const val YKT_DESKTOP_UA =
 private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () -> Unit) {
     val context = LocalContext.current
     val store = remember { YktSessionStore(context) }
-    var status by remember { mutableStateOf("在页面右上角切到「账号密码登录」，输入手机号/邮箱 + 密码；登录成功后自动取回会话") }
+    var status by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
     BackHandler { onBack() }
     Column(Modifier.fillMaxSize()) {
@@ -412,7 +400,7 @@ private fun CourseListPane(
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
             }
             if (courses.orEmpty().isEmpty()) {
-                item { Text("没有查到课程。可确认一下选的分区是否正确，或该账号是否加入了班级。", Modifier.padding(20.dp)) }
+                item { Text("没有查到课程", Modifier.padding(20.dp)) }
             }
         }
     }
@@ -467,7 +455,7 @@ private fun ActivitiesTab(client: YktClient, region: YktRegion, course: YktCours
     LoadBlock(error, list == null, { reload++ }) {
         val data = list.orEmpty()
         if (data.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("这门课在雨课堂还没有课堂记录。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("暂无课堂记录", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(data, key = { it.id }) { a ->
@@ -519,7 +507,6 @@ private fun HomeworkTab(client: YktClient, course: YktCourse) {
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
             }
             item {
-                Text("作业在线作答与提交：接口尚未用真实账号验证，下一轮接入。", Modifier.padding(20.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -563,7 +550,6 @@ private fun DiscussionTab(client: YktClient, course: YktCourse) {
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
             }
             item {
-                Text("发帖 / 回复 / 点赞：下一轮接入。", Modifier.padding(20.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -678,7 +664,6 @@ private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane:
                     }
                 }
                 item {
-                    Text("回放视频播放地址（m3u8）未在只读接口里提供，暂只能看时间线；播放器接入放在下一轮。", Modifier.padding(20.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }

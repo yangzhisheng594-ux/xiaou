@@ -72,7 +72,6 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle("小游戏", onBack)
-        Text("课间几分钟，离线也能玩。最高记录只保存在这台手机上。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         GameCard("跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, listOf(Color(0xFF6C63FF), Color(0xFF3B3FA8)),
             prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过") { open("hop") }
         GameCard("合成华农", "2048 · 华农风物", Icons.Rounded.GridView, listOf(Color(0xFF2E9B6E), Color(0xFF145C4A)),
@@ -95,7 +94,6 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
             prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过") { open("memory") }
         GameCard("反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
             prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过") { open("reaction") }
-        Text("全部离线可玩，不联网、不看广告；成绩只保存在本机。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -117,11 +115,10 @@ private fun GameCard(title: String, subtitle: String, icon: androidx.compose.ui.
 }
 
 @Composable
-internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String = "", trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(title, onBack, trailing = trailing)
-        if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         content()
     }
 }
@@ -220,8 +217,8 @@ private fun hzauTileName(v: Int): String = when (v) {
     256 -> "南湖"
     512 -> "狮子山"
     1024 -> "主楼"
-    2048 -> "校训石"
-    else -> "华农大"
+    2048 -> "华中农业大学"
+    else -> "华中农业大学"
 }
 
 @Composable
@@ -245,7 +242,7 @@ private fun Game2048(onBack: () -> Unit) {
             }
         }
     }
-    GameShell("合成华农 2048", onBack, if (reached) "已合成校训石，可继续冲 4096「华农大」" else "滑动或点方向键合并相同风物，从种子一路合成到校训石",
+    GameShell("合成华农 2048", onBack, if (reached) "已合成「华中农业大学」" else "从种子一路合成到华中农业大学",
         trailing = {
             TextButton({ board = new2048(); score = 0; reached = false }) { Text("新开一局") }
         }) {
@@ -272,12 +269,14 @@ private fun Game2048(onBack: () -> Unit) {
                         for (c in 0 until 4) {
                             val v = board[r * 4 + c]
                             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(tileColor(v)), contentAlignment = Alignment.Center) {
-                                if (v > 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(v.toString(), fontSize = if (v >= 1024) 20.sp else 26.sp, fontWeight = FontWeight.Bold,
-                                        color = if (v <= 4) Color(0xFF2B3B55) else Color.White, maxLines = 1)
-                                    if (v >= 32) Text(hzauTileName(v), fontSize = 10.sp,
-                                        color = if (v <= 4) Color(0xFF2B3B55) else Color.White.copy(alpha = 0.88f), maxLines = 1)
-                                }
+                                if (v > 0) Text(
+                                    hzauTileName(v),
+                                    fontSize = when { v >= 2048 -> 12.sp; v >= 1024 -> 15.sp; else -> 20.sp },
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (v <= 4) Color(0xFF2B3B55) else Color.White,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                )
                             }
                         }
                     }
@@ -431,7 +430,7 @@ private fun ReactionGame(onBack: () -> Unit) {
             }
         }
     }
-    GameShell("反应挑战", onBack, "点击开始，等屏幕变绿后立刻点一下；抢跑要重来") {
+    GameShell("反应挑战", onBack, "") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatChip("最快", if (best > 0) "${best}ms" else "-", Modifier.weight(1f))
             StatChip("本次", if (result > 0) "${result}ms" else "-", Modifier.weight(1f))
@@ -463,6 +462,5 @@ private fun ReactionGame(onBack: () -> Unit) {
                 )
             }
         }
-        Text("这是纯娱乐的小测试，不联网、不上传成绩。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

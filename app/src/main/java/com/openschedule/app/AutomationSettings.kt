@@ -41,13 +41,13 @@ private fun permissionTitle(p: AccessKey): String = when (p) {
 }
 
 private fun permissionPurpose(p: AccessKey): String = when (p) {
-    AccessKey.ACCESSIBILITY -> "读屏、点击、输入等手机自动操作必开，小U 的自动化工具靠它执行。"
-    AccessKey.NOTIFICATIONS -> "任务进度、结果和定时提醒。"
-    AccessKey.BATTERY -> "后台不被清理，长任务不被系统掐断。"
-    AccessKey.EXACT_ALARM -> "定时任务准点触发。"
-    AccessKey.NOTIFICATION_ACCESS -> "读取通知类工具（通知摘要、提醒提取）需要。"
-    AccessKey.PHONE -> "电话、通话相关工具需要。"
-    AccessKey.CONTACTS -> "联系人相关工具需要。"
+    AccessKey.ACCESSIBILITY -> ""
+    AccessKey.NOTIFICATIONS -> ""
+    AccessKey.BATTERY -> ""
+    AccessKey.EXACT_ALARM -> ""
+    AccessKey.NOTIFICATION_ACCESS -> ""
+    AccessKey.PHONE -> ""
+    AccessKey.CONTACTS -> ""
 }
 
 private fun permissionState(item: AccessItem): String = when (item.key) {
@@ -88,7 +88,6 @@ internal fun AutomationSettings() {
     val missing = rows.count { it.level != AccessLevel.ON }
 
     Text("手机自动化", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-    Text(if (missing == 0) "自动化所需权限已齐。" else "还有 $missing 项没开。点一行去开启；开完返回本页会自动刷新。")
 
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Column {
@@ -135,7 +134,6 @@ internal fun AutomationSettings() {
             }
         }
     }
-    Text("若点了没跳转或请求框没出现，到系统「应用信息 → 权限」里手动开启。开启「无障碍 · 手机自动化」后，小U 的读屏、点击、输入等工具才能执行。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     Text("终端与沙箱", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     when (val sb = sandboxStatus) {
@@ -148,7 +146,6 @@ internal fun AutomationSettings() {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         SandboxInfo.NotInstalled -> {
-            Text("未安装。小U 的终端、Linux 沙箱和文件类工具需要随包的运行环境（解压约 240MB，只需一次）。")
             Button({ automation.ensureSandbox(appContext, retryFailed = true); toast(context, "已开始安装，可留在本页看进度") }) { Text("安装运行环境") }
         }
         is SandboxInfo.Broken -> {
@@ -160,7 +157,6 @@ internal fun AutomationSettings() {
     if (sandboxStatus is SandboxInfo.Ready) {
         OutlinedButton({ automation.ensureSandbox(appContext, retryFailed = true); toast(context, "已检查运行环境") }) { Text("检查运行环境") }
     }
-    Text("终端命令由小U 的 Agent 在任务中调用 run_command、读写文件等工具使用，无需手动操作。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     Spacer(Modifier.height(4.dp))
     DeviceSettings()

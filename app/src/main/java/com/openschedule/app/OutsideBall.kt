@@ -110,7 +110,6 @@ internal fun OutsideBallSetting(ball: OutsideBall) {
         if (!granted) ball.change(false)
         onPauseOrDispose { }
     }
-    Text("应用外快捷入口 · 后台进程存活时显示，点按返回小U，长按关闭。系统可能清理后台进程。")
     if (granted) FilterChip(ball.enabled, { ball.change(!ball.enabled) }, { Text(if (ball.enabled) "关闭应用外悬浮球" else "开启应用外悬浮球") })
     else TextButton({ runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) }
         .onFailure { Toast.makeText(context, "请在系统设置中允许小U显示在其他应用上层", Toast.LENGTH_LONG).show() }

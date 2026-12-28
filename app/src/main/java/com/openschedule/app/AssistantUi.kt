@@ -341,7 +341,6 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
                 Text(greeting, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = AgentInk)
                 Spacer(Modifier.height(6.dp))
                 Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.7f)) {
-                    Text("我的电量永远满格，随时等你开口。", Modifier.padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 13.sp, color = AgentMuted)
                 }
                 Spacer(Modifier.height(16.dp))
                 // 蓝色渐变 hero 卡（没配模型=接模型引导；配了=已经就绪）
@@ -487,7 +486,6 @@ private fun Chat(s: AssistantState, send: () -> Unit, voice: () -> Unit, configu
         }
     }
     if (askScreen) AlertDialog(onDismissRequest = { askScreen = false }, title = { Text("问这一屏") },
-        text = { Text("可在学堂本机识别可见入口。其他页面请手动选取已去除隐私的截图，点击发送才会把图片交给当前模型。") },
         confirmButton = { TextButton({
             askScreen = false
             runCatching { picker.launch("image/*") }.onFailure { s.failure = "找不到图片选择器" }

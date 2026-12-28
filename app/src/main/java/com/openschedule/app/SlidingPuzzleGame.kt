@@ -107,7 +107,6 @@ internal fun SlidingPuzzleGame(onBack: () -> Unit) {
     GameShell(
         title = "数字华容道",
         onBack = onBack,
-        subtitle = "点空格旁边的数字，或朝空格方向滑动；把 1 到 ${size * size - 1} 排好，右下角留空。",
         trailing = { TextButton(onClick = { reset() }) { Text("重开") } },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

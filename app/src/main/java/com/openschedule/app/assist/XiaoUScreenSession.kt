@@ -58,7 +58,6 @@ internal class XiaoUScreenSession(context: android.content.Context) : VoiceInter
             setPadding(dp(4), dp(2), dp(4), dp(5))
         })
         card.addView(TextView(context).apply {
-            text = "只发送你确认的内容。打开小U后，还需在对话中再点一次「发送」，截图才会交给所选模型。"
             textSize = 13f
             setTextColor(Color.rgb(74, 83, 101))
             setPadding(dp(4), dp(3), dp(4), dp(9))

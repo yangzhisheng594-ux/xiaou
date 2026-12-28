@@ -309,6 +309,5 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 drawText(layout, topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f))
             }
         }
-        Text("规则按标准中国象棋：马走日、象走田、炮隔子打、兵过河可横走，将帅不能照面。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

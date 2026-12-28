@@ -1054,9 +1054,6 @@ private fun NativePluginScreen(
             },
         )
         if (plugin?.id?.startsWith("hzau.") == true) {
-            Text("校外请先连接学校 aTrust。遇到 403 请切换到校园网后再试。" ,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (screens.size > 1) {
             LiquidGlassTabBar(
@@ -1107,12 +1104,6 @@ private fun NativePluginScreen(
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                         }
-                        Text(
-                            text = "可在上一页用开关停用/启用，或从插件市场重新下载。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
                         if (plugin?.status == NativePluginRuntime.Status.Error) {
                             Button(
                                 onClick = onRetry,
@@ -1172,7 +1163,7 @@ private fun ModuleScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "「$pluginId」没有提供页面。模块需要在运行时调用 ctx.ui.screen({...})。",
+                        text = "「$pluginId」没有提供页面。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),

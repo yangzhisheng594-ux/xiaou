@@ -411,7 +411,7 @@ fun PluginsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "未发现原生插件。安装插件 APK 或从插件市场添加模块后点按刷新。",
+                                    text = "未发现原生插件",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
@@ -601,12 +601,6 @@ private fun PluginInstalledRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = "点按进入",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 2.dp),
-            )
         }
         if (!batchMode) {
             if (plugin.hasSettings) {
@@ -710,12 +704,6 @@ private fun InstalledModuleRow(
                 color = statusColor,
             )
             if (openable) {
-                Text(
-                    text = "点按进入",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
             }
         }
         if (!batchMode) {
@@ -1346,12 +1334,6 @@ private fun OnlinePluginsSection(
                         Text("一键安装/升级", fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                     }
                 }
-                Text(
-                    text = "支持一键下载并自动校验安装或升级，无需二次点击",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
             }
 
             plugins.forEachIndexed { index, plugin ->

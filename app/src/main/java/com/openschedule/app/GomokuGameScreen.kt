@@ -234,10 +234,6 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Text(
-            if (aiMode) "点棋盘落子；悔棋会连同小U的应手一起退回。简单档适合新手，困难档会多算几步。" else "两人轮流点同一块棋盘，黑先白后。",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
     }
 }

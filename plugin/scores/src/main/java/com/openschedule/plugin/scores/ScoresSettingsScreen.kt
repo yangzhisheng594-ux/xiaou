@@ -91,12 +91,6 @@ fun ScoresSettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            Text(
-                text = "换算表需按教务处成绩单再核对一次；GPA＝Σ(学分×绩点)÷Σ学分",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp, start = 4.dp),
-            )
 
             SectionTitle("体测权重")
             SettingsCard {
@@ -108,12 +102,6 @@ fun ScoresSettingsScreen(onBack: () -> Unit) {
                 WeightRow("引体向上 / 仰卧起坐", 10)
                 WeightRow("1000 米 / 800 米", 20)
             }
-            Text(
-                text = "依据：华中农业大学《国家学生体质健康标准》实施办法；标准分 100，加分最多 20",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp, start = 4.dp),
-            )
 
             SectionTitle("数据")
             SettingsCard {

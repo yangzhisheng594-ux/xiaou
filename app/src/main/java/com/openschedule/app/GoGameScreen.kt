@@ -236,10 +236,6 @@ internal fun GoGameScreen(onBack: () -> Unit) {
             GoPhase.SCORING -> Button({ state.confirmScore(); version++ }, Modifier.fillMaxWidth()) { Text("确认数子") }
             GoPhase.FINISHED -> Button({ reset() }, Modifier.fillMaxWidth()) { Text("再来一局") }
         }
-        Text(
-            "点交叉点落子；提子、禁自杀、打劫和双虚手终局都按围棋规则执行。「数子」阶段点棋子可整块标记为死子。",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
     }
 }

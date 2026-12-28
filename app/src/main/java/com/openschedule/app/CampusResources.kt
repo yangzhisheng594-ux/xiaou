@@ -82,7 +82,6 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(guide?.title ?: "办事指南", close)
         if (guide == null) {
-            Text("办理前请以学校当期通知为准，下面的清单帮你提前准备材料和少跑一趟。", color = tone(3))
             guides.forEachIndexed { i, g -> ListItem(headlineContent = { Text(g.title) }, supportingContent = { Text(g.audience) },
                 trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { index = i }) }
         } else {
@@ -138,7 +137,7 @@ internal fun Materials(back: () -> Unit) {
                 listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label -> FilterChip(sort == i, { sort = i }, { Text(label) }) }
             }
             Text("${groups.size} 个文件夹")
-            if (catalog.isEmpty()) Text("暂时没有资料。可导入已有的网盘清单。")
+            if (catalog.isEmpty()) Text("暂时没有资料")
             ordered.chunked(if (grid) 2 else 1).forEachIndexed { i, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEachIndexed { j, group ->

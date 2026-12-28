@@ -202,6 +202,5 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                 }
             }
         }
-        Text("人机模式采用完整搜索，不会故意送分；想轻松玩可切双人同屏。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

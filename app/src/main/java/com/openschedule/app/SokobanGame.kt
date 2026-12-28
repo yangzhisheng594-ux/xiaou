@@ -183,7 +183,6 @@ internal fun SokobanGame(onBack: () -> Unit) {
     GameShell(
         title = "推箱子",
         onBack = onBack,
-        subtitle = "把箱子推到金色目标点上；只能推、不能拉，点方向键或滑动棋盘移动。",
         trailing = {
             TextButton(onClick = {
                 val next = if (levelIndex < SOK_LEVELS.lastIndex) levelIndex + 1 else 0

@@ -158,7 +158,6 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
     GameShell(
         title = "扫雷",
         onBack = onBack,
-        subtitle = "第一次点开保证安全；数字表示周围 8 格的雷数。长按或切到插旗模式标雷。",
         trailing = { TextButton(onClick = { reset() }) { Text("重开") } },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -336,11 +335,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
                     Button(onClick = { reset() }) { Text("重开") }
                 }
             }
-            else -> Text(
-                "点格子翻开；长按格子标旗。数字 1–8 是周围雷数。",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            else -> Unit
         }
     }
 }

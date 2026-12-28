@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha07",
-  "title": "小U · 0.1.0-alpha07 真采样折射液态玻璃",
-  "notes": "底部导航改用真实页面背景采样：用 RenderNode 录制底下的页面/壁纸内容，AGSL 着色器做中心清透、整圈内沿折射畸变与色散；底座低白罩+深模糊，选中胶囊单独低模糊高透并经尾滴融合+弹簧回弹落位，按压时折射更深、色散更明显；去掉彩色描边与白雾奶白感，分段标签栏同步清透化；修复切换页面/打开课程详情时 RenderNode 自引用递归导致的原生闪退，加强四周折射畸变、色散与镜面边。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha07",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha07/xiaou-0.1.0-alpha07.apk",
-  "sha256": "dd49f9f7aeade678decf112d77ec0db853180b43d59ee68ad744f5e78cd5c0b7",
-  "sizeBytes": 72353595
+  "version": "0.1.0-alpha09",
+  "title": "小U · 0.1.0-alpha09 主题牌面与文案清理",
+  "notes": "底部导航继续使用真实页面背景采样与四周内沿折射/色散液态玻璃，保持切页不闪退；恢复小游戏卡片副标题，清理二级/三级页面和游戏内的说明书式长文案；「合成华农 2048」牌面改为种子→嫩芽→叶片→幼苗→稻穗→柑橘→银杏→南湖→狮子山→主楼→华中农业大学。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha09",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha09/xiaou-0.1.0-alpha09.apk",
+  "sha256": "fd88317a9107b22a2070fbc1a1612d31fd527e94cb93b42dfe0706739a3c9bb4",
+  "sizeBytes": 72337211
 }

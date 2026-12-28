@@ -95,12 +95,11 @@ internal fun MaterialImport(visible: Boolean, hasFiles: Boolean, changed: (List<
         OutlinedButton({ pick.launch(arrayOf("application/json", "text/plain")) }) { Text("导入清单") }
         if (hasFiles) TextButton({ preview = emptyList() }) { Text("清除导入") }
     }
-    Text("选择 UTF-8 JSON 数组（最多 1 MB、2000 条），每条需含 subject、name 和百度网盘 url。可选 code、date、bytes。仅在本机保存。", style = MaterialTheme.typography.bodySmall)
     preview?.let { rows ->
         val clear = rows.isEmpty()
         AlertDialog(onDismissRequest = { preview = null }, title = { Text(if (clear) "清除导入的清单？" else "替换本机资料清单？") },
-            text = { Text(if (clear) "清除后恢复内置目录，不会删除网盘文件。" else
-                "${rows.distinctBy { it.subject }.size} 个科目，${rows.size} 条资料。首条为「${rows.first().name}」。链接格式已检查，分享有效期请在网盘确认。") },
+            text = { Text(if (clear) "清除后恢复内置目录" else
+                "${rows.distinctBy { it.subject }.size} 个科目，${rows.size} 条资料。") },
             confirmButton = { TextButton({
                 preview = null
                 busy = true

@@ -285,12 +285,6 @@ fun WallpaperSettingsScreen(
                         }
                     }
                 }
-                Text(
-                    text = "页面壁纸优先于全局壁纸；启用壁纸时课表内部背景会暂时隐藏",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, start = 4.dp),
-                )
             }
         }
 

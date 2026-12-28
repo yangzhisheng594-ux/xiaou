@@ -18,9 +18,7 @@ internal fun CampusGrades(store: CampusAccountStore, login: () -> Unit) {
     val account by store.account.collectAsStateWithLifecycle()
     val snapshot by store.scores.collectAsStateWithLifecycle()
     if (!account.isConfigured) {
-        Text("登录后可查询各学期成绩，包括等级制课程。")
         Button(login) { Text("去登录华农账号") }
-        Text("也可以在 GPA 页手动添加课程。", style = MaterialTheme.typography.bodySmall)
         return
     }
     val scope = rememberCoroutineScope()
@@ -48,12 +46,9 @@ internal fun CampusGrades(store: CampusAccountStore, login: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text("成绩更新红点")
-            Text("进入学堂时检查，每 6 小时最多一次。仅应用内提示。", style = MaterialTheme.typography.bodySmall)
         }
         Switch(snapshot.enabled, store::enableScoreChecks, enabled = snapshot.checkedAt != 0L || snapshot.enabled)
     }
-    Text(if (snapshot.checkedAt == 0L) "首次查询后可开启更新提醒。" else "成绩已加密保存在本机，退出账号后清除。GPA 页单独计算。",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (snapshot.checkedAt > 0 && snapshot.rows.isEmpty()) Text("教务系统尚无成绩记录。")
     val terms = remember(snapshot.rows) { snapshot.rows.groupBy { it.term }.toSortedMap(reverseOrder()) }
     terms.forEach { (term, rows) ->

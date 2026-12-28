@@ -186,7 +186,7 @@ internal fun CampusHome(
                     tasks.forEach { task -> key(task) { TaskItem(task) { saveTasks(tasks - task) } } }
                 } else {
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(campusStatus.ifBlank { "网络不可用时保留最近一次公告。" }, style = MaterialTheme.typography.bodySmall)
+                    Text(campusStatus, style = MaterialTheme.typography.bodySmall)
                     announcements.forEach { item -> ListItem(
                         headlineContent = { Text(item.title, fontWeight = if (item.id in readIds) FontWeight.Normal else FontWeight.Bold) },
                         supportingContent = { Text((if (item.sourceUrl.isEmpty()) "小U" else "华农官网") + " · " + item.date) }, modifier = Modifier.clickable { show(item) }) }
@@ -194,7 +194,6 @@ internal fun CampusHome(
             }
             "编辑" -> {
                 CampusTitle("常用功能", back)
-                Text("选择四个入口，按勾选顺序排列。")
                 var draft by remember { mutableStateOf(pinned) }
                 Button({ pinned = draft; prefs.edit().putString("pins", draft.joinToString(",")).apply(); back() },
                     enabled = draft.size == 4) { Text("保存（${draft.size}/4）") }
@@ -235,7 +234,7 @@ private fun ResourceResults(query: String, noTools: Boolean, announcements: List
     val links = remember(materials, query) { materials.orEmpty().filter { it.matches(query) } }
     if (error) Text("无法读取本机资料，请到资料库重新导入清单。")
     if (noTools && articles.isEmpty() && notices.isEmpty() && links.isEmpty() && materials != null) {
-        Text("没有匹配的内容，可以换个词或问小U。")
+        Text("没有匹配的内容")
     }
     if (articles.isNotEmpty()) {
         Text("办事指南", fontWeight = FontWeight.Bold)
@@ -252,7 +251,6 @@ private fun ResourceResults(query: String, noTools: Boolean, announcements: List
     if (links.isNotEmpty()) {
         Text("本机资料 · ${links.size} 条", fontWeight = FontWeight.Bold)
         links.take(5).forEach { MaterialRow(it) }
-        if (links.size > 5) Text("仅列出前 5 条，输入更完整的名称可缩小范围。")
     }
     if (!noTools) Text("校园服务", fontWeight = FontWeight.Bold)
 }

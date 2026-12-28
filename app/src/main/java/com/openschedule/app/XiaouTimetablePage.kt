@@ -368,7 +368,6 @@ private fun EmptyTimetable(onOpenImport: () -> Unit, onAdd: () -> Unit, onLogin:
         Spacer(Modifier.height(10.dp))
         Text("还没有课程", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F2329))
         Spacer(Modifier.height(4.dp))
-        Text("登录华农账号从教务导入，或手动添加一门课。", fontSize = 12.sp, color = Color(0xFF8A9099), textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(

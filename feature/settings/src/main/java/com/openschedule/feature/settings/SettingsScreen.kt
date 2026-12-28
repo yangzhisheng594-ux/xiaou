@@ -545,11 +545,6 @@ private fun UpdateSheet(
                         Text("下载更新")
                     }
                     TextButton(onClick = onIgnore) { Text("忽略更新（48 小时）") }
-                    Text(
-                        text = "忽略后设置图标上的红点会隐藏 48 小时；出现更新的版本仍会提示。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     TextButton(onClick = onCheck) { Text("重新检查") }
                     TextButton(onClick = onOpenRelease) { Text("在浏览器查看") }
                 }
@@ -681,7 +676,6 @@ fun FeedbackDialog(subject: String, close: () -> Unit) {
         title = { Text(subject) },
         text = {
             Column {
-                Text("请描述问题和建议，去掉学号、密码等个人信息。下一步可选择分享给谁。")
                 OutlinedTextField(message, { message = it.take(1500) }, shape = RoundedCornerShape(12.dp), minLines = 3, maxLines = 7,
                     label = { Text("问题描述") })
                 if (error) Text("未找到可用的分享应用。", color = MaterialTheme.colorScheme.error)
@@ -754,7 +748,6 @@ private fun CampusAccountSection(
                 .padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("仅在此设备加密保存，退出账号即可清除。", style = MaterialTheme.typography.bodySmall)
             if (account.isConfigured && !showReloginForm) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

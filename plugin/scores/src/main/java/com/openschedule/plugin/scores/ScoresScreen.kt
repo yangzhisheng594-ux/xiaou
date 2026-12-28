@@ -228,12 +228,6 @@ private fun GpaTab(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    text = "点右上角「一键同步」直连统一账号获取成绩，或手动添加",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
         }
     } else {
@@ -335,12 +329,6 @@ private fun GpaTab(
             }
         }
 
-        Text(
-            text = "勾选会计入 GPA；不需要的课程取消勾选即可",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-        )
         Button(
             onClick = { showResult = true },
             enabled = included.isNotEmpty(),
@@ -351,12 +339,6 @@ private fun GpaTab(
         ) {
             Text("计算 GPA", fontWeight = FontWeight.SemiBold)
         }
-        Text(
-            text = "按学分加权，换算表见插件设置",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp, start = 4.dp, bottom = 4.dp),
-        )
     }
 
     if (adding || editing != null) {
@@ -553,12 +535,6 @@ private fun GpaResultSheet(
                     modifier = Modifier.padding(top = 12.dp, start = 4.dp),
                 )
             }
-            Text(
-                text = "GPA＝Σ(学分×绩点)÷Σ学分；换算表见插件设置",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-            )
         }
     }
 }
@@ -882,12 +858,6 @@ private fun PeTab(
         }
     }
 
-    Text(
-        text = "标准分按 15/15/20/10/10/10/20% 加权；毕业总评＝大四 50% + 前三年平均 50%",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp, start = 4.dp, bottom = 4.dp),
-    )
 }
 
 @Composable
