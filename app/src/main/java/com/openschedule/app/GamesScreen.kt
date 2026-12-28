@@ -2,8 +2,10 @@ package com.openschedule.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -206,24 +210,52 @@ private fun tileColor(v: Int): Color = when (v) {
     else -> Color(0xFF8C2F39)
 }
 
-private fun hzauTileName(v: Int): String = when (v) {
+private fun hzauTileLabel(v: Int): String = when (v) {
     2 -> "种子"
     4 -> "嫩芽"
     8 -> "叶片"
     16 -> "幼苗"
     32 -> "稻穗"
-    64 -> "柑橘"
-    128 -> "银杏"
-    256 -> "南湖"
-    512 -> "狮子山"
-    1024 -> "主楼"
-    2048 -> "华中农业大学"
+    64 -> "银杏"
+    128 -> "图书馆"
+    256 -> "西大门"
+    512 -> "主楼"
+    1024 -> "校训石"
     else -> "华中农业大学"
+}
+
+private val TILE_CROP_FILES = listOf("seed.png", "sprout.png", "leaf.png", "seedling.png", "rice.png", "ginkgo.png")
+
+private fun hzauTileCrop(v: Int): Int? = when (v) {
+    2 -> 0
+    4 -> 1
+    8 -> 2
+    16 -> 3
+    32 -> 4
+    64 -> 5
+    else -> null
+}
+
+private fun hzauTileLandmark(v: Int): Int? = when (v) {
+    128 -> 0
+    256 -> 1
+    512 -> 2
+    1024 -> 5
+    in 2048..Int.MAX_VALUE -> 8
+    else -> null
 }
 
 @Composable
 private fun Game2048(onBack: () -> Unit) {
     val context = LocalContext.current
+    val landmarks = rememberHopLandmarks(context)
+    val crops = remember {
+        TILE_CROP_FILES.mapNotNull { name ->
+            runCatching {
+                context.assets.open("tiles/$name").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+            }.getOrNull()
+        }
+    }
     val prefs = remember { gamePrefs(context) }
     var board by remember { mutableStateOf(new2048()) }
     var score by remember { mutableIntStateOf(0) }
@@ -269,14 +301,30 @@ private fun Game2048(onBack: () -> Unit) {
                         for (c in 0 until 4) {
                             val v = board[r * 4 + c]
                             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(tileColor(v)), contentAlignment = Alignment.Center) {
-                                if (v > 0) Text(
-                                    hzauTileName(v),
-                                    fontSize = when { v >= 2048 -> 12.sp; v >= 1024 -> 15.sp; else -> 20.sp },
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (v <= 4) Color(0xFF2B3B55) else Color.White,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                )
+                                if (v > 0) {
+                                    val crop = hzauTileCrop(v)?.takeIf { it < crops.size }
+                                    val landmark = hzauTileLandmark(v)?.takeIf { it < landmarks.size }
+                                    when {
+                                        crop != null -> Image(
+                                            bitmap = crops[crop],
+                                            contentDescription = hzauTileLabel(v),
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize().padding(8.dp),
+                                        )
+                                        landmark != null -> Image(
+                                            bitmap = landmarks[landmark],
+                                            contentDescription = hzauTileLabel(v),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        v >= 2048 -> Icon(
+                                            imageVector = Icons.Rounded.School,
+                                            contentDescription = hzauTileLabel(v),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(58.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

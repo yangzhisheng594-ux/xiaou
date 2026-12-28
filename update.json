@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha09",
-  "title": "小U · 0.1.0-alpha09 主题牌面与文案清理",
-  "notes": "底部导航继续使用真实页面背景采样与四周内沿折射/色散液态玻璃，保持切页不闪退；恢复小游戏卡片副标题，清理二级/三级页面和游戏内的说明书式长文案；「合成华农 2048」牌面改为种子→嫩芽→叶片→幼苗→稻穗→柑橘→银杏→南湖→狮子山→主楼→华中农业大学。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha09",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha09/xiaou-0.1.0-alpha09.apk",
-  "sha256": "fd88317a9107b22a2070fbc1a1612d31fd527e94cb93b42dfe0706739a3c9bb4",
-  "sizeBytes": 72337211
+  "version": "0.1.0-alpha11",
+  "title": "小U · 0.1.0-alpha11 合成华农图片牌面",
+  "notes": "底部导航继续使用真实页面背景采样与四周内沿折射/色散液态玻璃，切页不闪退；恢复小游戏卡片副标题，清理二级/三级页面和游戏内说明书式长文案；「合成华农 2048」牌面改为透明底作物插画与华农地标图片：种子→嫩芽→叶片→幼苗→稻穗→银杏→图书馆→西大门→主楼→校训石→南湖·狮子山。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha11",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha11/xiaou-0.1.0-alpha11.apk",
+  "sha256": "f469905ae78c55cd79689eadc52e2553a734800ee1b26d5b06cb94c0ba4f2c7c",
+  "sizeBytes": 72612053
 }
