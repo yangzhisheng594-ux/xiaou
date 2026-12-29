@@ -33,6 +33,7 @@ import com.openschedule.plugin.hotwater.HotWaterWidgetSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -498,7 +499,7 @@ object WidgetUpdater {
         }
     }
 
-    fun refreshAll(context: Context) {
+    fun refreshAll(context: Context, refreshBusy: Boolean = false) {
         val appContext = context.applicationContext
         val mgr = AppWidgetManager.getInstance(appContext)
         val snapshot = safeSnapshot(appContext)
@@ -507,22 +508,49 @@ object WidgetUpdater {
             if (ids.isEmpty()) return@forEach
             ids.forEach { id ->
                 runCatching {
-                    val views = renderForClass(appContext, cls, snapshot)
+                    val views = renderForClass(appContext, cls, snapshot, refreshBusy)
                     if (views != null) mgr.updateAppWidget(id, views)
                 }
             }
         }
     }
 
-    private fun renderForClass(context: Context, cls: Class<*>, snapshot: WidgetSnapshot): RemoteViews? =
+    /** 只切换刷新按钮的图标/转圈，不重画整张课表位图。 */
+    fun setScheduleRefreshBusy(context: Context, busy: Boolean) {
+        val appContext = context.applicationContext
+        val mgr = AppWidgetManager.getInstance(appContext)
+        fun update(cls: Class<*>, layout: Int, iconId: Int, spinnerId: Int) {
+            val ids = runCatching { mgr.getAppWidgetIds(ComponentName(appContext, cls)) }.getOrNull()
+            if (ids == null || ids.isEmpty()) return
+            ids.forEach { id ->
+                runCatching {
+                    val views = RemoteViews(appContext.packageName, layout)
+                    views.setViewVisibility(iconId, if (busy) View.GONE else View.VISIBLE)
+                    views.setViewVisibility(spinnerId, if (busy) View.VISIBLE else View.GONE)
+                    mgr.partiallyUpdateAppWidget(id, views)
+                }
+            }
+        }
+        update(SplitDashboardWidgetProvider::class.java, R.layout.widget_split_dashboard, R.id.btn_refresh_icon, R.id.btn_refresh_spinner)
+        update(DailyListWidgetProvider::class.java, R.layout.widget_daily_list, R.id.daily_refresh_icon, R.id.daily_refresh_spinner)
+        update(FullDay4x2WidgetProvider::class.java, R.layout.widget_full_day_4x2, R.id.full4x2_refresh_icon, R.id.full4x2_refresh_spinner)
+        update(WeeklyGridWidgetProvider::class.java, R.layout.widget_weekly_grid, R.id.weekly_refresh_icon, R.id.weekly_refresh_spinner)
+    }
+
+    private fun renderForClass(
+        context: Context,
+        cls: Class<*>,
+        snapshot: WidgetSnapshot,
+        refreshBusy: Boolean = false,
+    ): RemoteViews? =
         when (cls) {
             NextCourseWidgetProvider::class.java -> renderNextCourse(context, snapshot)
             CompactTodayWidgetProvider::class.java -> renderCompactToday(context, snapshot)
             TwoDayScheduleWidgetProvider::class.java -> renderTwoDay(context, snapshot)
-            FullDay4x2WidgetProvider::class.java -> renderFullDay4x2(context, snapshot)
-            SplitDashboardWidgetProvider::class.java -> renderSplitDashboard(context, snapshot)
-            DailyListWidgetProvider::class.java -> renderDailyList(context, snapshot)
-            WeeklyGridWidgetProvider::class.java -> renderWeeklyGrid(context, snapshot)
+            FullDay4x2WidgetProvider::class.java -> renderFullDay4x2(context, snapshot, refreshBusy)
+            SplitDashboardWidgetProvider::class.java -> renderSplitDashboard(context, snapshot, refreshBusy)
+            DailyListWidgetProvider::class.java -> renderDailyList(context, snapshot, refreshBusy)
+            WeeklyGridWidgetProvider::class.java -> renderWeeklyGrid(context, snapshot, refreshBusy)
             CampusLiveWidgetProvider::class.java -> renderCampusLive(context, snapshot)
             HotWaterWidgetProvider::class.java -> renderHotWater(context, snapshot)
             CampusBarWidgetProvider::class.java -> renderCampusBar(context, snapshot)
@@ -679,10 +707,16 @@ object WidgetUpdater {
         }
     }
 
-    fun renderSplitDashboard(context: Context, s: WidgetSnapshot): RemoteViews =
+    private fun RemoteViews.bindRefreshState(iconId: Int, spinnerId: Int, busy: Boolean) {
+        setViewVisibility(iconId, if (busy) View.GONE else View.VISIBLE)
+        setViewVisibility(spinnerId, if (busy) View.VISIBLE else View.GONE)
+    }
+
+    fun renderSplitDashboard(context: Context, s: WidgetSnapshot, refreshBusy: Boolean = false): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_split_dashboard).apply {
             setOnClickPendingIntent(R.id.widget_root, WidgetDataHelper.launchAppIntent(context, "home", 13))
             setOnClickPendingIntent(R.id.btn_refresh, WidgetDataHelper.refreshBroadcastIntent(context))
+            bindRefreshState(R.id.btn_refresh_icon, R.id.btn_refresh_spinner, refreshBusy)
             setTextViewText(R.id.left_header, s.weekLabel)
             val leftList = s.todayRemaining.ifEmpty { s.todayAll }
             val tIds = listOf(R.id.left_c1, R.id.left_c2, R.id.left_c3)
@@ -720,10 +754,11 @@ object WidgetUpdater {
             setTextViewText(R.id.tile_run_val, s.campus.runCountText)
         }
 
-    fun renderDailyList(context: Context, s: WidgetSnapshot): RemoteViews =
+    fun renderDailyList(context: Context, s: WidgetSnapshot, refreshBusy: Boolean = false): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_daily_list).apply {
             setOnClickPendingIntent(R.id.widget_root, WidgetDataHelper.launchAppIntent(context, "timetable", 14))
             setOnClickPendingIntent(R.id.daily_refresh, WidgetDataHelper.refreshBroadcastIntent(context))
+            bindRefreshState(R.id.daily_refresh_icon, R.id.daily_refresh_spinner, refreshBusy)
             setTextViewText(R.id.daily_header, s.dateHeader)
             setTextViewText(R.id.daily_week_badge, s.weekPill)
             val rows = listOf(R.id.d_row_1, R.id.d_row_2, R.id.d_row_3, R.id.d_row_4, R.id.d_row_5, R.id.d_row_6)
@@ -773,10 +808,11 @@ object WidgetUpdater {
             }
         }
 
-    fun renderFullDay4x2(context: Context, s: WidgetSnapshot): RemoteViews =
+    fun renderFullDay4x2(context: Context, s: WidgetSnapshot, refreshBusy: Boolean = false): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_full_day_4x2).apply {
             setOnClickPendingIntent(R.id.widget_root, WidgetDataHelper.launchAppIntent(context, "timetable", 15))
             setOnClickPendingIntent(R.id.full4x2_refresh, WidgetDataHelper.refreshBroadcastIntent(context))
+            bindRefreshState(R.id.full4x2_refresh_icon, R.id.full4x2_refresh_spinner, refreshBusy)
             setTextViewText(R.id.full4x2_header, s.dateHeader)
             val list = s.todayAll
             setTextViewText(
@@ -833,10 +869,11 @@ object WidgetUpdater {
     /**
      * 拾光课表风格 4×4 本周课表网格（支持深色/浅色自适应与同时间并排展示）：
      */
-    fun renderWeeklyGrid(context: Context, s: WidgetSnapshot): RemoteViews =
+    fun renderWeeklyGrid(context: Context, s: WidgetSnapshot, refreshBusy: Boolean = false): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_weekly_grid).apply {
             setOnClickPendingIntent(R.id.widget_root, WidgetDataHelper.launchAppIntent(context, "timetable", 16))
             setOnClickPendingIntent(R.id.weekly_refresh, WidgetDataHelper.refreshBroadcastIntent(context))
+            bindRefreshState(R.id.weekly_refresh_icon, R.id.weekly_refresh_spinner, refreshBusy)
             setTextViewText(R.id.weekly_date, s.dateHeader)
             setTextViewText(R.id.weekly_week_badge, s.weekPill)
             val bmp = drawWeeklyGridBitmap(s.timetable, s.currentWeek, s.today, isDarkMode(context))
@@ -1231,8 +1268,27 @@ abstract class BaseScheduleWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == WidgetDataHelper.ACTION_REFRESH_ALL) {
-            WidgetUpdater.refreshAll(context)
+            val appContext = context.applicationContext
+            val pending = goAsync()
+            WidgetUpdater.setScheduleRefreshBusy(appContext, true)
+            refreshScope.launch {
+                val started = android.os.SystemClock.uptimeMillis()
+                try {
+                    WidgetUpdater.refreshAll(appContext, refreshBusy = true)
+                    val elapsed = android.os.SystemClock.uptimeMillis() - started
+                    if (elapsed < 450L) delay(450L - elapsed)
+                } finally {
+                    Handler(Looper.getMainLooper()).post {
+                        runCatching { WidgetUpdater.setScheduleRefreshBusy(appContext, false) }
+                        runCatching { pending.finish() }
+                    }
+                }
+            }
         }
+    }
+
+    private companion object {
+        val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }
 

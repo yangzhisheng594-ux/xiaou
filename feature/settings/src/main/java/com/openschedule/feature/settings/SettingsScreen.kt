@@ -10,12 +10,19 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -203,7 +210,20 @@ fun SettingsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (showAllSettings) {
+        AnimatedContent(
+            targetState = showAllSettings,
+            transitionSpec = {
+                if (targetState) {
+                    (fadeIn(tween(190)) + scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.95f)) togetherWith
+                        (fadeOut(tween(120)) + scaleOut(tween(180), targetScale = 1.02f))
+                } else {
+                    (fadeIn(tween(190)) + scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.94f)) togetherWith
+                        (fadeOut(tween(130)) + scaleOut(tween(190), targetScale = 0.94f))
+                }
+            },
+            label = "settingsAllTransition",
+        ) { allSettings ->
+        if (allSettings) {
             Column(modifier = Modifier.fillMaxSize()) {
                 ScreenHeader(
                     title = "设置",
@@ -450,6 +470,7 @@ fun SettingsScreen(
                 onLoggedIn = onCampusLoggedIn,
                 onOpenLoginSheet = { showLoginSheet = true },
             )
+        }
         }
 
         SnackbarHost(

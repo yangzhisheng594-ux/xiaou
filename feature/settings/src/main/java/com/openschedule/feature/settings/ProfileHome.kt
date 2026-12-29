@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,7 +74,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -126,6 +128,35 @@ private val DarkFieldBg = Color(0xFF2C2C2E)
 private val TintOrange = Color(0xFFFFA726)
 private val TintBlue = Color(0xFF42A5F5)
 private val TintPurple = Color(0xFF7E57C2)
+
+/** 岱宗盒子 ScanIcon：四个取景角 + 中间一条扫描线，线宽 2、圆角端点。 */
+private val DzhScanIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Scan",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(3f, 8f); verticalLineTo(6f)
+            arcToRelative(3f, 3f, 0f, false, true, 3f, -3f); horizontalLineToRelative(2f)
+            moveTo(16f, 3f); horizontalLineToRelative(2f)
+            arcToRelative(3f, 3f, 0f, false, true, 3f, 3f); verticalLineToRelative(2f)
+            moveTo(21f, 16f); verticalLineToRelative(2f)
+            arcToRelative(3f, 3f, 0f, false, true, -3f, 3f); horizontalLineToRelative(-2f)
+            moveTo(8f, 21f); horizontalLineTo(6f)
+            arcToRelative(3f, 3f, 0f, false, true, -3f, -3f); verticalLineToRelative(-2f)
+            moveTo(7f, 12f); horizontalLineTo(17f)
+        }
+    }.build()
+}
 
 @Composable
 private fun rememberAccount(store: CampusAccountStore?): CampusAccount {
@@ -203,14 +234,11 @@ internal fun ProfileHome(
                 verticalArrangement = Arrangement.spacedBy(PROFILE_GAP_DP.dp),
             ) {
                 val loggedIn = account.isConfigured
+                val hero = if (loggedIn) splitProfileDisplay(account) else ("小U" to "登录以使用全部功能")
                 ProfileHeroCard(
                     loggedIn = loggedIn,
-                    name = if (loggedIn) account.displayName.ifBlank { account.username.ifBlank { "小U" } } else "小U",
-                    subtitle = if (loggedIn) {
-                        account.username.ifBlank { "已登录" }
-                    } else {
-                        "登录以使用全部功能"
-                    },
+                    name = hero.first,
+                    subtitle = hero.second,
                     tags = if (loggedIn) {
                         listOf("华中农业大学", accountStatus(account))
                     } else {
@@ -256,17 +284,6 @@ internal fun ProfileHome(
                         )
                     }
                 } else {
-                    ProfileMenuGroup(cardBg = cardBg) {
-                        DzhMenuRow(
-                            icon = Icons.Outlined.Settings,
-                            tint = TintPurple,
-                            title = "全部设置",
-                            subtitle = "外观、账号与退出、小组件、日志与关于",
-                            ink = ink,
-                            muted = muted,
-                            onClick = onOpenSettings,
-                        )
-                    }
                     ProfileMenuGroup(cardBg = cardBg) {
                         DzhMenuRow(
                             icon = Icons.Filled.Lightbulb,
@@ -339,6 +356,7 @@ internal fun ProfileHome(
     }
 
     if (showAccountDetail && account.isConfigured) {
+        val detail = splitProfileDisplay(account)
         AlertDialog(
             onDismissRequest = { showAccountDetail = false },
             containerColor = cardBg,
@@ -346,11 +364,18 @@ internal fun ProfileHome(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = account.displayName.ifBlank { "未填写姓名" },
+                        text = detail.first.ifBlank { "未填写姓名" },
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = ink,
                     )
+                    if (detail.second.isNotBlank()) {
+                        Text(
+                            text = "专业 ${detail.second}",
+                            fontSize = 14.sp,
+                            color = muted,
+                        )
+                    }
                     Text(
                         text = "学号 ${account.username}",
                         fontSize = 14.sp,
@@ -400,6 +425,17 @@ private fun accountStatus(account: CampusAccount): String = when {
     else -> "待验证"
 }
 
+/** Hero 卡外显只放姓名 + 专业；学号留在点进详情后再展示。 */
+private fun splitProfileDisplay(account: CampusAccount): Pair<String, String> {
+    val raw = account.displayName.trim()
+    val parts = raw.split("·", "・", "•", "|", "｜").map { it.trim() }.filter { it.isNotEmpty() }
+    return when {
+        parts.size >= 2 -> parts.first() to parts.drop(1).joinToString(" · ")
+        raw.isNotEmpty() -> raw to "已登录"
+        else -> "小U" to "已登录"
+    }
+}
+
 @Composable
 private fun ProfileTopBar(
     dark: Boolean,
@@ -425,7 +461,7 @@ private fun ProfileTopBar(
         )
         DzhGlassIconButton(onClick = onScan, description = "扫一扫", dark = dark) {
             Icon(
-                imageVector = Icons.Outlined.QrCodeScanner,
+                imageVector = DzhScanIcon,
                 contentDescription = "扫一扫",
                 tint = ink,
                 modifier = Modifier.size(24.dp),

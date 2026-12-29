@@ -795,6 +795,14 @@ fun AppShell(
                     .background(shellBg),
             ) {
             if (!campusImmersive) WallpaperBackground(wallpaperFile)
+            if (active.id == "settings") {
+                // 岱宗「我的」页整页 #F0F1F2（深色纯黑）铺到状态栏下面，避免顶部留一条白带
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(if (LocalIsDarkTheme.current) Color.Black else Color(0xFFF0F1F2)),
+                )
+            }
             CompositionLocalProvider(
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             ) {
@@ -810,14 +818,29 @@ fun AppShell(
                     pluginSettingsId != null -> "pluginSettings:$pluginSettingsId"
                     else -> "dest:${active.id}"
                 }
-                // 页面打开/返回缩放动效：新页 0.92 → 1 回弹并淡入，替代无过渡的硬切。
-                val pageScale = remember(pageKey) { Animatable(0.92f) }
-                val pageAlpha = remember(pageKey) { Animatable(0f) }
-                LaunchedEffect(pageKey) {
-                    pageScale.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+                // 只有进入二级页/返回时才缩放；底部 tab 之间直接切换，不整页缩放（避免课表页抖动）。
+                val pageDepth = when {
+                    yktOpen || browserUrl != null || openNativeId != null || openModuleId != null ||
+                        wallpaperOpen || pluginSettingsId != null -> 2
+                    active.id != "home" && active.id != "timetable" && active.id != "settings" -> 1
+                    else -> 0
+                }
+                val transitionTracker = remember { PageTransitionTracker() }
+                val transitionDirection = transitionTracker.directionFor(pageKey, pageDepth)
+                val pageScale = remember(pageKey) {
+                    Animatable(if (transitionDirection > 0) 0.94f else if (transitionDirection < 0) 0.96f else 1f)
+                }
+                val pageAlpha = remember(pageKey) {
+                    Animatable(if (transitionDirection > 0) 0f else if (transitionDirection < 0) 0.78f else 1f)
                 }
                 LaunchedEffect(pageKey) {
-                    pageAlpha.animateTo(1f, tween(170, easing = FastOutSlowInEasing))
+                    if (transitionDirection > 0) {
+                        launch { pageScale.animateTo(1f, tween(230, easing = FastOutSlowInEasing)) }
+                        launch { pageAlpha.animateTo(1f, tween(170, easing = FastOutSlowInEasing)) }
+                    } else if (transitionDirection < 0) {
+                        launch { pageScale.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
+                        launch { pageAlpha.animateTo(1f, tween(180, easing = FastOutSlowInEasing)) }
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -1798,4 +1821,23 @@ private fun parseHmMinutes(hm: String): Int? {
     val h = parts[0].toIntOrNull() ?: return null
     val m = parts[1].toIntOrNull() ?: return null
     return h * 60 + m
+}
+
+/** 记录上一次页面与层级，判断本次是进入二级页(+1)、返回(-1)还是同层切换(0)。 */
+private class PageTransitionTracker {
+    private var key: String? = null
+    private var depth: Int = 0
+
+    fun directionFor(nextKey: String, nextDepth: Int): Int {
+        if (key == null) {
+            key = nextKey
+            depth = nextDepth
+            return 0
+        }
+        if (key == nextKey) return 0
+        val previousDepth = depth
+        key = nextKey
+        depth = nextDepth
+        return nextDepth.compareTo(previousDepth)
+    }
 }

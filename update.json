@@ -1,9 +1,9 @@
 {
   "version": "0.1.0-alpha36",
   "title": "小U · 0.1.0-alpha36 「我的」页按岱宗盒子源码重做",
-  "notes": "1. 对照岱宗盒子 ProfileTab/ProfileComponents/ExpressiveSurface/MeshBackground/TopAppBarButton 源码重做「我的」页：40sp 大标题、40dp 白玻璃圆钮（扫一扫/设置）、24dp 圆角 Hero 卡 + HeroMesh 3x3 光晕、头像换小U Logo；2. 未登录直接展示统一身份认证卡：学号 + 密码 + 登录按钮，去掉手机号字样，支持短信验证；登录后展示账号卡、全部设置、退出登录；3. 「小贴士」「反馈中心」按同款 24dp 白卡分组重做，并补上小贴士与反馈页；4. 保留扫一扫入口（先说明用途，扫码识别后续接入）。鸣谢：岱宗盒子 XJTUToolbox（GPL-3.0）。",
+  "notes": "1. 对照岱宗盒子 ProfileTab/ProfileComponents/ExpressiveSurface/MeshBackground/TopAppBarButton 源码重做「我的」页：40sp 大标题、40dp 白玻璃圆钮（扫一扫/设置）、24dp 圆角 Hero 卡 + HeroMesh 3x3 光晕、头像换小U Logo；2. 未登录直接展示统一身份认证卡：学号 + 密码 + 登录按钮，去掉手机号字样，支持短信验证；3. 登录后 Hero 卡直接显示姓名 + 专业、学号仅在点进详情后显示；删除重复的「全部设置」，设置只保留右上角齿轮；下方只留小贴士、反馈中心、退出登录；4. 扫一扫图标改为岱宗盒子同款四角扫描线，状态栏底色与页面无缝衔接；5. 「小贴士」「反馈中心」按同款 24dp 白卡分组重做，并补上小贴士与反馈页；6. 页面动效修正：底部 tab 切换不再整页缩放（修复课表页抖动），进入二级页/返回与设置页切换使用缩放淡入过渡；7. 桌面课表小组件删除「刷新」文字，改为刷新图标；点击刷新时显示转圈指示器并改后台刷新，避免组件卡顿/抖动。鸣谢：岱宗盒子 XJTUToolbox（GPL-3.0）。",
   "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha36",
   "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha36/xiaou-0.1.0-alpha36.apk",
-  "sha256": "1e41687e8066fe85ba478090053882113392a23bea76ed734e52defda6011c0e",
-  "sizeBytes": 72800848
+  "sha256": "9267fcda985a516c6ee080ed14f8275b69805aeef9f8ed973422d65fccefd7cc",
+  "sizeBytes": 72800904
 }
