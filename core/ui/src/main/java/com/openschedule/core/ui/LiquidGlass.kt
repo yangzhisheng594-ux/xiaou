@@ -1,5 +1,6 @@
 package com.openschedule.core.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -32,11 +33,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -79,6 +84,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -221,6 +227,7 @@ fun LiquidGlassSurface(
     content: @Composable () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
+    val accent = LocalBrandAccent.current
     val backdrop = LocalLiquidBackdrop.current
     val renderer = remember { LiquidLensRenderer() }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -258,76 +265,76 @@ fun LiquidGlassSurface(
             .clip(shape)
             .onGloballyPositioned { coords = it }
             .drawBehind {
+                val w = size.width
+                val h = size.height
                 val radiusPx = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
-                val live = false
-                if (live) {
-                    drawLiquidGlass(
-                        backdrop = backdrop,
-                        renderer = renderer,
-                        owner = coords,
-                        x = 0f,
-                        y = 0f,
-                        w = size.width,
-                        h = size.height,
-                        radiusPx = radiusPx,
-                        style = style,
-                        tintAlpha = if (isDark) 0.30f + 0.10f * opacity else 0.04f + 0.09f * opacity,
-                        rimAlpha = if (isDark) 0.72f else 0.90f,
-                        fallbackAlpha = if (isDark) 0.48f else 0.38f,
-                        surfaceTint = if (isDark) Color(0xFF141416) else Color.White,
-                        fallbackColor = if (isDark) Color(0xFF1C1F25) else Color.White,
-                    )
-                } else {
-                    // 背景源录制中（页面内玻璃）或未提供 backdrop：清透无白雾玻璃，只留反光、冷色焦散与镜面高光边。
-                    val w = size.width
-                    val h = size.height
+                val a = (0.56f + 0.36f * opacity).coerceIn(0f, 1f)
+                if (isDark) {
                     drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            if (isDark) {
-                                listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))
-                            } else {
-                                listOf(Color.White.copy(alpha = 0.20f + 0.10f * opacity), Color.White.copy(alpha = 0.03f))
-                            },
+                        brush = Brush.linearGradient(
+                            0f to Color(0xFF2A2E37).copy(alpha = 0.86f * a),
+                            0.55f to Color(0xFF1D2028).copy(alpha = 0.76f * a),
+                            1f to Color(0xFF15181E).copy(alpha = 0.80f * a),
+                            start = Offset(0f, 0f),
+                            end = Offset(0f, h),
                         ),
                         cornerRadius = CornerRadius(radiusPx, radiusPx),
                     )
                     drawRoundRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = if (isDark) 0.16f else 0.42f), Color.Transparent),
-                            center = Offset(w * 0.24f, -h * 0.12f),
-                            radius = maxOf(w * 0.62f, h * 1.15f),
+                            colors = listOf(Color.White.copy(alpha = 0.12f * a), Color.Transparent),
+                            center = Offset(w * 0.16f, 0f),
+                            radius = w * 0.95f,
                         ),
                         cornerRadius = CornerRadius(radiusPx, radiusPx),
                     )
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, XiaouBlue.copy(alpha = if (isDark) 0.05f else 0.08f)),
-                            startY = h * 0.55f,
-                            endY = h,
-                        ),
-                        cornerRadius = CornerRadius(radiusPx, radiusPx),
-                    )
+                } else {
                     drawRoundRect(
                         brush = Brush.linearGradient(
-                            0f to Color.White.copy(alpha = 0.92f),
-                            0.28f to Color.White.copy(alpha = 0.30f),
-                            0.66f to Color.Black.copy(alpha = 0.04f),
-                            1f to Color.Black.copy(alpha = 0.10f),
+                            0f to Color.White.copy(alpha = 0.92f * a),
+                            0.52f to Color(0xFFF7FAFF).copy(alpha = 0.78f * a),
+                            1f to Color(0xFFE7EFFA).copy(alpha = 0.66f * a),
+                            start = Offset(0f, 0f),
+                            end = Offset(0f, h),
                         ),
                         cornerRadius = CornerRadius(radiusPx, radiusPx),
-                        style = Stroke(width = 1.1.dp.toPx()),
                     )
-                    val inset = 1.5.dp.toPx()
                     drawRoundRect(
-                        color = Color.White.copy(alpha = if (isDark) 0.12f else 0.42f),
-                        topLeft = Offset(inset, inset),
-                        size = Size(w - inset * 2, h - inset * 2),
-                        cornerRadius = CornerRadius((radiusPx - inset).coerceAtLeast(0f), (radiusPx - inset).coerceAtLeast(0f)),
-                        style = Stroke(width = 0.7.dp.toPx()),
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.72f * a), Color.Transparent),
+                            center = Offset(w * 0.16f, 0f),
+                            radius = w * 0.95f,
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
                     )
                 }
-            },
-    ) {
+                drawRoundRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = (if (isDark) 0.14f else 0.075f) * a), Color.Transparent),
+                        center = Offset(w * 0.92f, h * 1.02f),
+                        radius = w * 0.82f,
+                    ),
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = (if (isDark) 0.20f else 0.032f) * a)),
+                        startY = h * 0.58f,
+                        endY = h,
+                    ),
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                )
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        0f to Color.White.copy(alpha = if (isDark) 0.26f else 0.86f),
+                        0.36f to Color.White.copy(alpha = if (isDark) 0.05f else 0.24f),
+                        0.72f to accent.copy(alpha = if (isDark) 0.10f else 0.08f),
+                        1f to Color.Black.copy(alpha = if (isDark) 0.24f else 0.055f),
+                    ),
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    style = Stroke(width = 0.9.dp.toPx()),
+                )
+            },    ) {
         content()
     }
 }
@@ -354,9 +361,15 @@ fun LiquidGlassTabBar(
     val idle = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1D1D1F).copy(alpha = 0.56f)
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val safeIndex = selectedIndex.coerceIn(0, titles.lastIndex)
-    var dragDp by remember { mutableFloatStateOf(0f) }
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestSafe by rememberUpdatedState(safeIndex)
+    var tokenPos by remember { mutableFloatStateOf(safeIndex.toFloat()) }
+    var velocityPx by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    var knownSelected by remember { mutableIntStateOf(safeIndex) }
+    var motionJob by remember { mutableStateOf<Job?>(null) }
 
     LiquidGlassSurface(
         modifier = modifier,
@@ -369,68 +382,98 @@ fun LiquidGlassTabBar(
             val pad = 4.dp
             val gap = 4.dp
             val tabWidth = (maxWidth - pad * 2 - gap * (titles.size - 1)) / titles.size
+            val tabWidthPx = with(density) { tabWidth.toPx() }
             val stepPx = with(density) { (tabWidth + gap).toPx() }
-            val maxOffsetPx = stepPx * titles.lastIndex
-            val basePx = stepPx * safeIndex
-            val rawPx = (basePx + dragDp).coerceIn(
-                if (titles.size > 1) -stepPx * 0.18f else 0f,
-                if (titles.size > 1) maxOffsetPx + stepPx * 0.18f else 0f,
-            )
-            val lensMoveX by animateDpAsState(
-                targetValue = with(density) { rawPx.toDp() },
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium),
-                label = "tabLens",
-            )
-            val stretchDp = with(density) {
-                val overshoot = when {
-                    rawPx < 0f -> -rawPx
-                    rawPx > maxOffsetPx -> rawPx - maxOffsetPx
-                    else -> 0f
-                }
-                (overshoot / density.density).coerceIn(0f, 10f).toFloat()
-            }.dp
             val lensHeight = 38.dp
-            val lensW = tabWidth + stretchDp
-            val lensLeft = lensMoveX - stretchDp / 2
             val pillShape = RoundedCornerShape(19.dp)
             val bulge by animateFloatAsState(
-                targetValue = if (dragging) 1.04f else 1f,
+                targetValue = if (dragging) 1.035f else 1f,
                 animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
                 label = "tabLensBulge",
             )
-            val motionPx = with(density) { lensMoveX.toPx() } - basePx
 
-            // 先记录标签 Row；正常绘制时把透镜区域挖空，由上层透镜放大回填，避免重影。
+            fun animateTokenTo(target: Int) {
+                motionJob?.cancel()
+                val start = tokenPos
+                if (abs(start - target) < 0.001f) {
+                    tokenPos = target.toFloat()
+                    velocityPx = 0f
+                    return
+                }
+                motionJob = scope.launch {
+                    var prev = start
+                    Animatable(start).animateTo(
+                        targetValue = target.toFloat(),
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+                    ) {
+                        val d = value - prev
+                        velocityPx = d * stepPx
+                        prev = value
+                        tokenPos = value
+                    }
+                    tokenPos = target.toFloat()
+                    velocityPx = 0f
+                }
+            }
+
+            LaunchedEffect(safeIndex) {
+                if (safeIndex == knownSelected) return@LaunchedEffect
+                knownSelected = safeIndex
+                if (!dragging) animateTokenTo(safeIndex)
+            }
+
+            val moving = dragging || abs(velocityPx) > 0.35f
+            val stretchPx = if (moving) {
+                (abs(velocityPx) / stepPx * tabWidthPx * 0.22f)
+                    .coerceIn(0f, with(density) { 9.dp.toPx() })
+            } else 0f
+            val stretchDp = with(density) { stretchPx.toDp() }
+            val lensW = tabWidth + stretchDp
+            val lensLeft = pad + with(density) { (tokenPos * stepPx).toDp() } - stretchDp / 2
+            val motionPx = tokenPos * stepPx - safeIndex * stepPx
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(pad)
-                    .pointerInput(titles.size, safeIndex) {
+                    .pointerInput(titles.size, stepPx, safeIndex) {
                         if (titles.size <= 1) return@pointerInput
+                        var dragStartPos = 0f
+                        var dragTotal = 0f
                         detectHorizontalDragGestures(
                             onDragStart = {
+                                motionJob?.cancel()
                                 dragging = true
+                                dragStartPos = tokenPos
+                                dragTotal = 0f
+                                velocityPx = 0f
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             },
                             onHorizontalDrag = { change, amount ->
                                 change.consume()
-                                dragDp = (dragDp + amount).coerceIn(
-                                    -stepPx * 1.25f,
-                                    (maxOffsetPx - basePx) + stepPx * 1.25f,
-                                )
+                                dragTotal += amount
+                                val raw = dragStartPos + dragTotal / stepPx
+                                tokenPos = when {
+                                    raw < 0f -> (-raw * 0.24f).coerceAtMost(0.30f).let { -it }
+                                    raw > titles.lastIndex -> titles.lastIndex + ((raw - titles.lastIndex) * 0.24f).coerceAtMost(0.30f)
+                                    else -> raw
+                                }
+                                velocityPx = velocityPx * 0.62f + amount * 0.38f
                             },
                             onDragEnd = {
-                                val target = ((basePx + dragDp) / stepPx).roundToInt().coerceIn(0, titles.lastIndex)
-                                dragDp = 0f
                                 dragging = false
-                                if (target != safeIndex) {
+                                val target = tokenPos.roundToInt().coerceIn(0, titles.lastIndex)
+                                val current = latestSafe
+                                knownSelected = target
+                                if (target != current) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(target)
+                                    latestOnSelect(target)
                                 }
+                                animateTokenTo(target)
                             },
                             onDragCancel = {
-                                dragDp = 0f
                                 dragging = false
+                                animateTokenTo(latestSafe)
                             },
                         )
                     },
@@ -438,12 +481,8 @@ fun LiquidGlassTabBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 titles.forEachIndexed { i, title ->
-                    val selected = i == safeIndex
-                    val scale by animateFloatAsState(
-                        targetValue = if (selected) 1f else if (dragging) 0.98f else 1f,
-                        animationSpec = spring(dampingRatio = 0.66f, stiffness = Spring.StiffnessMediumLow),
-                        label = "tabScale",
-                    )
+                    val proximity = (1f - abs(tokenPos - i).coerceIn(0f, 1.45f)).coerceIn(0f, 1f)
+                    val scale = 1f + 0.045f * proximity
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -455,7 +494,7 @@ fun LiquidGlassTabBar(
                             ) {
                                 if (i != safeIndex) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(i)
+                                    latestOnSelect(i)
                                 }
                             }
                             .graphicsLayer {
@@ -469,24 +508,24 @@ fun LiquidGlassTabBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (proximity > 0.5f) FontWeight.SemiBold else FontWeight.Medium,
                                 letterSpacing = (-0.1).sp,
                             ),
-                            color = if (selected) accent else idle,
+                            color = lerp(idle, accent, proximity),
                         )
                     }
                 }
             }
 
-            // 液态透镜：透明球面玻璃里放大并轻微折射底下的标签内容。
+            // 液态透镜：透明球面玻璃里放大并轻微折射底下的标签内容，随手指直接移动。
             Box(
                 modifier = Modifier
-                    .offset(x = pad + lensLeft, y = pad)
+                    .offset(x = lensLeft, y = pad)
                     .width(lensW)
                     .height(lensHeight)
                     .graphicsLayer {
                         scaleX = bulge
-                        scaleY = if (dragging) 0.97f else 1f
+                        scaleY = if (dragging) 0.96f else 1f - 0.05f * (stretchPx / with(density) { 9.dp.toPx() })
                         transformOrigin = TransformOrigin.Center
                     }
                     .shadow(
@@ -505,7 +544,6 @@ fun LiquidGlassTabBar(
         }
     }
 }
-
 /**
  * 液态玻璃滑动确认：按住玻璃滑块向右拖到底触发，提前松手会弹簧回弹。
  * 放在危险/不可逆操作前替代点按按钮，减少误触。

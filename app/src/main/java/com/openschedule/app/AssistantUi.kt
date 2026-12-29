@@ -1,5 +1,7 @@
 package com.openschedule.app
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,12 +22,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -161,16 +166,31 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
             val d = with(LocalDensity.current) { s.size.dp.roundToPx() }
             val area = DockBounds(w, 0, 0, w, h, 0, w)
             val range = (w - d).coerceAtLeast(1)
-            // 悬浮球：新 Logo 完整构图直接做成圆形，不加白描边，只留轻投影
+            var ballDragging by remember { mutableStateOf(false) }
+            val ballScale by animateFloatAsState(
+                targetValue = if (ballDragging) 1.06f else 1f,
+                animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+                label = "assistantBallScale",
+            )
+            // 悬浮球：新 Logo 完整构图直接做成圆形，不加白描边；拖动时轻微放大回弹，叠一层很淡的顶部镜面高光
             Box(
                 modifier = Modifier.offset { IntOffset((range * s.x).roundToInt(), DockMath.y(s.y, area, d)) }
-                    .size(s.size.dp).shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
+                    .size(s.size.dp)
+                    .graphicsLayer {
+                        scaleX = ballScale
+                        scaleY = ballScale
+                    }
+                    .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
                     .clip(CircleShape)
                     .background(XiaouBlue)
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
                         onLongClick = { if (!s.busy) speak() }, onClick = { focusChat = true; s.ask() })
                     .pointerInput(area, d) {
-                        detectDragGestures(onDragEnd = s::saveBall, onDragCancel = s::saveBall) { change, delta ->
+                        detectDragGestures(
+                            onDragStart = { ballDragging = true },
+                            onDragEnd = { ballDragging = false; s.saveBall() },
+                            onDragCancel = { ballDragging = false; s.saveBall() },
+                        ) { change, delta ->
                             change.consume()
                             s.x = DockMath.dragX((range * s.x + delta.x).roundToInt(), area, d).toFloat() / range
                             val next = DockMath.y(s.y, area, d) + delta.y.roundToInt()
@@ -184,6 +204,19 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
+                                    center = Offset(size.width * 0.26f, size.height * 0.16f),
+                                    radius = size.width * 0.62f,
+                                )
+                            )
+                        }
                 )
             }
         }

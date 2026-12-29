@@ -38,30 +38,12 @@ fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
-    val isDark = LocalIsDarkTheme.current
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            0.7.dp,
-            if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f),
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = if (isDark) 0.dp else 4.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.035f),
-                spotColor = Color.Black.copy(alpha = 0.07f),
-            ),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            content = content,
-        )
-    }
+    LiquidGlassCard(
+        modifier = modifier,
+        cornerRadius = 22.dp,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        content = content,
+    )
 }
 
 @Composable

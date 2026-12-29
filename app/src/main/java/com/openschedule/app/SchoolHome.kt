@@ -45,12 +45,16 @@ import com.openschedule.R
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.model.Timetable
 import com.openschedule.core.model.WeekMath
+import com.openschedule.core.ui.LiquidGlassCard
+import com.openschedule.core.ui.LiquidGlassIconButton
 import com.openschedule.core.ui.LocalBrandAccent
 import com.openschedule.core.ui.XiaouAccent
 import com.openschedule.core.ui.XiaouBlue
 import com.openschedule.core.ui.XiaouInk
 import com.openschedule.core.ui.XiaouLine
 import com.openschedule.core.ui.XiaouMuted
+import com.openschedule.core.ui.liquidGlassFill
+import com.openschedule.core.ui.rememberLiquidPressScale
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -76,74 +80,14 @@ private fun greetingFor(hour: Int): String = when {
 
 @Composable
 private fun GlassRoundButton(icon: ImageVector, label: String, badge: Boolean = false, onClick: () -> Unit) {
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.45f
-    val haptic = LocalHapticFeedback.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else 1f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium),
-        label = "glassRoundScale",
+    LiquidGlassIconButton(
+        icon = icon,
+        contentDescription = label,
+        onClick = onClick,
+        size = 48.dp,
+        iconSize = 21.dp,
+        badge = badge,
     )
-    val shape = CircleShape
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(
-                elevation = 7.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.28f else 0.04f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.32f else 0.08f),
-            )
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    if (dark) {
-                        listOf(Color(0xFF1B1F26), Color(0xFF171A20))
-                    } else {
-                        listOf(Color.White, Color(0xFFFAFBFD))
-                    },
-                ),
-            )
-            .border(
-                0.9.dp,
-                if (dark) Color.White.copy(alpha = 0.12f) else XiaouLine,
-                shape,
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = androidx.compose.ui.semantics.Role.Button,
-                onClickLabel = label,
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            label,
-            Modifier.size(21.dp),
-            tint = if (dark) Color(0xFFF2F2F7) else Ink,
-        )
-        if (badge) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 11.dp)
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFFF3B30))
-                    .border(1.2.dp, if (dark) Color(0xFF1C1C1E) else Color.White, CircleShape),
-            )
-        }
-    }
 }
 
 private data class Entry(
@@ -168,30 +112,10 @@ private fun PaperCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.45f
-    val shape = RoundedCornerShape(24.dp)
-    val fill = if (dark) MaterialTheme.colorScheme.surfaceContainer else Color.White
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp)
-            .then(
-                if (dark) Modifier else Modifier.shadow(
-                    elevation = 4.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.03f),
-                    spotColor = Color.Black.copy(alpha = 0.06f),
-                ),
-            )
-            .clip(shape)
-            .background(fill)
-            .border(
-                0.7.dp,
-                if (dark) Color.White.copy(alpha = 0.08f) else XiaouLine.copy(alpha = 0.85f),
-                shape,
-            )
-            .padding(13.dp),
+    LiquidGlassCard(
+        modifier = modifier.padding(bottom = 12.dp),
+        cornerRadius = 24.dp,
+        contentPadding = PaddingValues(13.dp),
         content = content,
     )
 }
@@ -226,18 +150,27 @@ private fun CategoryHeader(title: String, accent: Color) {
 @Composable
 private fun IndexTile(entry: Entry, accent: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
-    val tileFill = MaterialTheme.colorScheme.surfaceContainerLow
     val titleInk = MaterialTheme.colorScheme.onSurface
     val subInk = MaterialTheme.colorScheme.onSurfaceVariant
     val iconInk = LocalBrandAccent.current
     val iconBg = MaterialTheme.colorScheme.secondaryContainer
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberLiquidPressScale(interaction, pressedScale = 0.96f)
     Row(
         modifier = modifier
             .height(58.dp)
-            .clip(shape)
-            .background(tileFill)
-            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = entry.title, onClick = entry.action)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .liquidGlassFill(shape, alpha = 0.84f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = entry.title,
+                onClick = entry.action,
+            )
             .padding(horizontal = 9.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -310,17 +243,26 @@ private fun IndexSection(title: String, accent: Color, entries: List<Entry>) {
 @Composable
 private fun QuickTile(entry: QuickEntry, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(18.dp)
-    val tileFill = MaterialTheme.colorScheme.surfaceContainerLow
     val titleInk = MaterialTheme.colorScheme.onSurface
     val iconInk = LocalBrandAccent.current
     val iconBg = MaterialTheme.colorScheme.secondaryContainer
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberLiquidPressScale(interaction, pressedScale = 0.95f)
     Column(
         modifier = modifier
             .height(80.dp)
-            .clip(shape)
-            .background(tileFill)
-            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = entry.title, onClick = entry.action)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .liquidGlassFill(shape, alpha = 0.84f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = entry.title,
+                onClick = entry.action,
+            )
             .padding(horizontal = 6.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -438,10 +380,16 @@ internal fun SchoolHome(
         // 我的日程 hero：白底卡片 + 极淡品牌蓝柔光 + 新 Logo，和整体白底墨黑语言一致
         val heroShape = RoundedCornerShape(26.dp)
         val heroDark = MaterialTheme.colorScheme.background.luminance() < 0.45f
+        val heroInteraction = remember { MutableInteractionSource() }
+        val heroPress = rememberLiquidPressScale(heroInteraction, pressedScale = 0.985f)
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(148.dp)
+                .graphicsLayer {
+                    scaleX = heroPress
+                    scaleY = heroPress
+                }
                 .shadow(
                     elevation = 5.dp,
                     shape = heroShape,
@@ -450,9 +398,13 @@ internal fun SchoolHome(
                     spotColor = Color.Black.copy(alpha = if (heroDark) 0.24f else 0.07f),
                 )
                 .clip(heroShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, heroShape)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenTimetable),
+                .liquidGlassFill(heroShape, alpha = 0.96f)
+                .clickable(
+                    interactionSource = heroInteraction,
+                    indication = null,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClick = onOpenTimetable,
+                ),
         ) {
             Box(Modifier.matchParentSize()) {
                 Box(

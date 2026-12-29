@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +49,8 @@ import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouAccentSoft
 import com.openschedule.core.ui.XiaouBlue
 import com.openschedule.core.ui.XiaouInk
+import com.openschedule.core.ui.liquidGlassFill
+import com.openschedule.core.ui.rememberLiquidPressScale
 import com.openschedule.app.hop.HopScreen
 import com.openschedule.app.hop.rememberHopLandmarks
 import com.openschedule.app.hop.GameSound
@@ -208,13 +211,23 @@ private fun SmallGameCard(
     val iconBg = if (dark) tint.copy(alpha = 0.26f) else tintBg
     val iconTint = if (dark) tintBg else tint
     val recordColor = LocalBrandAccent.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberLiquidPressScale(interaction, pressedScale = 0.97f)
     Column(
         modifier = modifier
             .heightIn(min = 140.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(0.7.dp, borderColor, shape)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = title, onClick = onClick)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .liquidGlassFill(shape, alpha = 0.92f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = title,
+                onClick = onClick,
+            )
             .padding(13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

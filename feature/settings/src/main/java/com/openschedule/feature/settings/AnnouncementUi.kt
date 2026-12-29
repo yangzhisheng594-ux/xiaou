@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.data.AnnouncementStore
 import com.openschedule.core.ui.EmptyState
+import com.openschedule.core.ui.LiquidGlassCard
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.ScreenHeader
 import kotlinx.coroutines.launch
@@ -218,15 +220,13 @@ private fun AnnouncementCard(
     unread: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
                 if (unread) {
                     Box(
                         modifier = Modifier
@@ -260,6 +260,5 @@ private fun AnnouncementCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
     }
 }

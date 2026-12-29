@@ -137,8 +137,10 @@ import kotlin.math.sin
 import kotlin.math.abs
 import kotlin.math.PI
 import kotlinx.coroutines.delay
+import com.openschedule.core.ui.LiquidGlassNavBar
 import com.openschedule.core.ui.LiquidGlassSurface
 import com.openschedule.core.ui.LiquidGlassTabBar
+import com.openschedule.core.ui.LiquidNavItem
 import com.openschedule.core.ui.drawLiquidGlassLensBackdrop
 import com.openschedule.core.ui.drawLiquidGlassLensRim
 import com.openschedule.core.ui.LocalFloatingNavSpace
@@ -1416,311 +1418,26 @@ private fun FloatingNav(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val accent = LocalBrandAccent.current
-    val idleColor = if (isDark) Color.White.copy(alpha = 0.64f) else XiaouInk.copy(alpha = 0.56f)
-    val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
-    val backdrop = LocalLiquidBackdrop.current
-    val selectedSlot = slots.indexOfFirst { it.id == activeId }
-    var prevSlot by remember { mutableIntStateOf(if (selectedSlot >= 0) selectedSlot else 0) }
-    var fromSlot by remember { mutableIntStateOf(prevSlot) }
-    var toSlot by remember { mutableIntStateOf(prevSlot) }
-    val morph = remember { Animatable(1f) }
-    val ripple = remember { Animatable(1f) }
-    LaunchedEffect(selectedSlot) {
-        if (selectedSlot < 0 || selectedSlot == prevSlot) return@LaunchedEffect
-        fromSlot = prevSlot
-        toSlot = selectedSlot
-        prevSlot = selectedSlot
-        morph.stop()
-        ripple.stop()
-        morph.snapTo(0f)
-        ripple.snapTo(0f)
-        launch { morph.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 560f)) }
-        launch {
-            delay(90)
-            ripple.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+    val items = remember(slots, destinations, badgedIds) {
+        slots.map { slot ->
+            val destination = destinations.firstOrNull { it.id == slot.id }
+            LiquidNavItem(
+                label = slot.label.ifBlank { destination?.label ?: slot.id },
+                icon = NavIcons.icon(slot.iconKey.ifBlank { destination?.iconKey ?: "apps" }),
+                badge = slot.id in badgedIds,
+            )
         }
     }
-    val pillAlpha by animateFloatAsState(
-        targetValue = if (selectedSlot >= 0) 1f else 0f,
-        animationSpec = tween(160),
-        label = "navPillAlpha",
+    val selectedIndex = slots.indexOfFirst { it.id == activeId }.coerceAtLeast(0)
+    LiquidGlassNavBar(
+        items = items,
+        selectedIndex = selectedIndex,
+        onSelect = { index ->
+            slots.getOrNull(index)?.let { slot -> if (slot.id != activeId) onSelect(slot.id) }
+        },
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        opacity = opacity,
     )
-    var pressed by remember { mutableStateOf(false) }
-    val press by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = tween(170),
-        label = "navPress",
-    )
-    val barRenderer = remember { LiquidFusionRenderer() }
-    val pillRenderer = remember { LiquidFusionRenderer() }
-    val pillShadowPaint = rememberSoftShadowPaint(6f)
-    var barCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val navOpacity = opacity.coerceIn(0f, 1f)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val down = event.changes.any { it.pressed }
-                        if (down != pressed) pressed = down
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .shadow(
-                    elevation = 14.dp,
-                    shape = RoundedCornerShape(32.dp),
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.10f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.38f else 0.16f),
-                )
-                .onGloballyPositioned { barCoords = it },
-        ) {
-            val slotW = maxWidth / slots.size.coerceAtLeast(1)
-            // 底座：真实采样页面背景 RenderNode，低乳白着色 + 深模糊 + 内沿折射/色散
-            Canvas(Modifier.matchParentSize()) {
-                val w = size.width
-                val h = size.height
-                val style = LiquidFusionStyle(
-                    blurPx = (3.2f + 2.4f * press).dp.toPx(),
-                    lensHeightPx = (21f + 8f * press).dp.toPx(),
-                    lensAmountPx = (23f + 10f * press).dp.toPx(),
-                    dispersion = 0.15f + 0.06f * press,
-                    saturation = 1.38f,
-                    depthEffect = 0.42f + 0.12f * press,
-                    paddingPx = 24.dp.toPx(),
-                    fusionPx = 0f,
-                    tintAlpha = (0.015f + 0.045f * navOpacity).coerceIn(0.015f, 0.06f),
-                    rimAlpha = 0.96f,
-                    glow = 0.18f + 0.16f * press,
-                )
-                drawFusedLiquidGlass(
-                    backdrop = backdrop,
-                    renderer = barRenderer,
-                    owner = barCoords,
-                    lobes = listOf(LiquidLobe(w / 2f, h / 2f, w / 2f, h / 2f)),
-                    style = style,
-                    fallbackAlpha = (0.52f + 0.26f * navOpacity).coerceIn(0.52f, 0.78f),
-                )
-            }
-            // 选中胶囊：提前融合（尾滴+smooth-min 液桥）→ 弹簧回弹 → 统一折射
-            Canvas(Modifier.matchParentSize()) {
-                val alpha = pillAlpha
-                if (alpha <= 0.01f) return@Canvas
-                val sw = slotW.toPx()
-                val cy = size.height / 2f
-                val restW = sw - 6.dp.toPx()
-                val restH = 50.dp.toPx()
-                val startCx = sw * (fromSlot + 0.5f)
-                val endCx = sw * (toSlot + 0.5f)
-                val switching = fromSlot != toSlot
-                val rawT = morph.value
-                val progress = rawT.coerceIn(0f, 1f)
-                val travelT = if (switching) {
-                    val clamped = rawT.coerceIn(0f, 1.25f)
-                    if (clamped <= 1f) clamped else 1f + (clamped - 1f) * 0.55f
-                } else 1f
-
-                val rp = ripple.value
-                if (switching && rp > 0.002f && rp < 0.998f) {
-                    val r0 = restH * 0.55f
-                    for (k in 0..1) {
-                        val pk = (rp * 1.22f - k * 0.22f).coerceIn(0f, 1f)
-                        if (pk <= 0.01f || pk >= 0.99f) continue
-                        val rr = r0 * (0.72f + 1.34f * pk)
-                        val a = (1f - pk) * (if (k == 0) 0.38f else 0.16f) * alpha
-                        val stroke = (1f - k * 0.2f).dp.toPx()
-                        drawCircle(
-                            color = XiaouBlue.copy(alpha = a * 0.55f),
-                            radius = rr,
-                            center = Offset(endCx, cy),
-                            style = Stroke(width = stroke * 2.4f),
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = a * 0.92f),
-                            radius = rr,
-                            center = Offset(endCx, cy),
-                            style = Stroke(width = stroke),
-                        )
-                    }
-                }
-
-                val cx = startCx + (endCx - startCx) * travelT
-                val stretchEnv = if (switching) sin(progress * PI.toFloat()).coerceAtLeast(0f) else 0f
-                val overshoot = if (switching) (rawT - 1f).coerceAtLeast(0f) else 0f
-                val cw = restW * (1f + 0.16f * stretchEnv + 0.80f * overshoot) * (1f + 0.018f * press)
-                val ch = restH * (1f - 0.080f * stretchEnv - 0.35f * overshoot) * (1f + 0.012f * press)
-                val left = cx - cw / 2f
-                val top = cy - ch / 2f
-                val radius = ch / 2f
-
-                val tailScale = if (switching) liquidTailScale(progress) else 0f
-                val tailHalfW = restW * 0.5f * tailScale
-                val tailHalfH = restH * 0.5f * tailScale
-                val tailActive = switching && tailScale > 0.08f
-                val maxTrail = restW * 0.82f
-                val tailCx = if (endCx >= startCx) maxOf(startCx, cx - maxTrail) else minOf(startCx, cx + maxTrail)
-                val gap = abs(cx - tailCx) - (cw * 0.5f + tailHalfW)
-                val fusionK = if (tailActive) {
-                    liquidFusionK(gapPx = gap, minPx = 14.dp.toPx(), maxPx = 34.dp.toPx())
-                } else 0f
-                val lobes = buildList {
-                    add(LiquidLobe(cx, cy, cw * 0.5f, ch * 0.5f))
-                    if (tailActive) add(LiquidLobe(tailCx, cy, tailHalfW, tailHalfH))
-                }
-
-                drawLiquidSoftShadow(
-                    paint = pillShadowPaint,
-                    x = left, y = top, w = cw, h = ch, radiusPx = radius,
-                    offsetY = (2.2f + 0.8f * press).dp.toPx(),
-                    alpha = alpha * (0.18f + 0.10f * press),
-                )
-
-                val style = LiquidFusionStyle(
-                    blurPx = (0.6f + 0.8f * press).dp.toPx(),
-                    lensHeightPx = (19f + 8f * press).dp.toPx(),
-                    lensAmountPx = (22f + 10f * press).dp.toPx(),
-                    dispersion = 0.22f + 0.08f * press,
-                    saturation = 1.56f,
-                    depthEffect = 0.50f + 0.15f * press,
-                    paddingPx = 24.dp.toPx(),
-                    fusionPx = fusionK,
-                    tintAlpha = (0.012f + 0.022f * navOpacity + 0.03f * press) * alpha,
-                    rimAlpha = 1.0f * alpha,
-                    glow = (0.30f + 0.22f * press) * alpha,
-                )
-                drawFusedLiquidGlass(
-                    backdrop = backdrop,
-                    renderer = pillRenderer,
-                    owner = barCoords,
-                    lobes = lobes,
-                    style = style,
-                    fallbackAlpha = 0.66f * alpha,
-                    layerAlpha = alpha,
-                )
-                // 选中态覆一层极淡的品牌蓝釉光，呼应新 Logo，且仍保持白底清透
-                drawRoundRect(
-                    color = if (isDark) Color(0xFF8FBEFF).copy(alpha = 0.14f)
-                    else XiaouBlue.copy(alpha = 0.22f),
-                    topLeft = Offset(left, top),
-                    size = androidx.compose.ui.geometry.Size(cw, ch),
-                    cornerRadius = CornerRadius(radius, radius),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(slots.map { it.id }, activeId, maxWidth) {
-                        if (slots.size <= 1) return@pointerInput
-                        val sw = with(density) { maxWidth.toPx() / slots.size }
-                        val baseCx = sw * ((if (selectedSlot >= 0) selectedSlot else 0) + 0.5f)
-                        var dragTotal = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                dragTotal = 0f
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            },
-                            onHorizontalDrag = { change, amount ->
-                                change.consume()
-                                dragTotal += amount
-                            },
-                            onDragEnd = {
-                                val target = ((baseCx + dragTotal) / sw).roundToInt().coerceIn(0, slots.lastIndex)
-                                if (target != selectedSlot && slots.getOrNull(target) != null) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(slots[target].id)
-                                }
-                            },
-                            onDragCancel = {},
-                        )
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                slots.forEach { slot ->
-                    val destination = destinations.firstOrNull { it.id == slot.id }
-                    val selected = slot.id == activeId
-                    val contentColor by animateColorAsState(
-                        targetValue = if (selected) accent else idleColor,
-                        animationSpec = tween(durationMillis = 240),
-                        label = "navContent",
-                    )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.05f else 1f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-                        label = "navIconScale",
-                    )
-                    val interactionSource = remember { MutableInteractionSource() }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(interactionSource = interactionSource, indication = null) {
-                                if (!selected) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(slot.id)
-                                }
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Box {
-                            Icon(
-                                imageVector = NavIcons.icon(
-                                    slot.iconKey.ifBlank { destination?.iconKey ?: "apps" },
-                                ),
-                                contentDescription = buildString {
-                                    append(slot.label.ifBlank { destination?.label ?: slot.id })
-                                    if (slot.id in badgedIds) append("，有可用更新")
-                                },
-                                tint = contentColor,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                        translationY = if (selected) -1.dp.toPx() else 0f
-                                    },
-                            )
-                            if (slot.id in badgedIds) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 3.dp, y = (-2).dp)
-                                        .size(7.dp)
-                                        .background(MaterialTheme.colorScheme.error, CircleShape)
-                                        .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = slot.label.ifBlank { destination?.label ?: slot.id },
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 2.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 @Composable
 private fun <T : ViewModel> rememberedViewModel(modelClass: Class<T>, key: String, create: () -> T): T {

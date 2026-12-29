@@ -71,6 +71,7 @@ import com.openschedule.core.ui.CourseColors
 import com.openschedule.core.ui.LocalBrandAccent
 import com.openschedule.core.ui.LocalCourseColors
 import com.openschedule.core.ui.LocalFloatingNavSpace
+import com.openschedule.core.ui.liquidGlassFill
 import com.openschedule.feature.timetable.CourseEditorSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -371,10 +372,13 @@ private fun TimetableToolButton(
     onClick: () -> Unit,
 ) {
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Box(
-            Modifier.size(38.dp).clip(CircleShape).background(background),
-            contentAlignment = Alignment.Center,
-        ) {
+        val shape = CircleShape
+        val pillModifier = if (background == MaterialTheme.colorScheme.primary) {
+            Modifier.size(38.dp).clip(shape).background(background)
+        } else {
+            Modifier.size(38.dp).liquidGlassFill(shape, alpha = 0.92f)
+        }
+        Box(pillModifier, contentAlignment = Alignment.Center) {
             Icon(icon, label, Modifier.size(20.dp), tint = iconTint)
         }
     }
@@ -390,9 +394,7 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
             Modifier
                 .fillMaxWidth()
                 .height(62.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(0.7.dp, line, RoundedCornerShape(22.dp)),
+                .liquidGlassFill(RoundedCornerShape(22.dp), alpha = 0.90f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(44.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {

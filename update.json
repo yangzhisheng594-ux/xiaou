@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha26",
-  "title": "小U · 0.1.0-alpha26 推箱子 30 关",
-  "notes": "推箱子从 4 关扩充为 30 关（Microban 精选，难度递进），新增选关菜单，通关最后一关不再自动轮回第一关；修复异形关卡外部空白格渲染。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha26",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha26/xiaou-0.1.0-alpha26.apk",
-  "sha256": "8667bad1c05e93a7f1905d52beec14f33517705792e666d01d1d6df29066fb42",
+  "version": "0.1.0-alpha27",
+  "title": "小U · 0.1.0-alpha27 液态玻璃全 App 统一",
+  "notes": "底部导航选中透镜与分段标签支持跟手拖动、拉伸、液滴融合和弹簧吸附，图标和文字随透镜距离连续缩放回弹；液态玻璃材质统一到首页卡片、设置卡片、公告、小游戏卡片、课表星期条和悬浮球，适配浅色/深色。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha27",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha27/xiaou-0.1.0-alpha27.apk",
+  "sha256": "7f60ccb5162e2b111dc51ce58f5ada7b11582f51ffda281bc30e82431450e5c3",
   "sizeBytes": 73091408
 }
