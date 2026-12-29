@@ -42,6 +42,7 @@ private data class SokLevel(
     val targets: Set<Int>,
     val boxes: Set<Int>,
     val player: Int,
+    val inside: Set<Int>,
 )
 
 private data class SokSnap(val boxes: Set<Int>, val player: Int, val pushes: Int)
@@ -68,36 +69,180 @@ private fun parseSok(map: String): SokLevel {
             }
         }
     }
-    return SokLevel(cols, rows, walls, targets, boxes, player)
+    val inside = mutableSetOf(player)
+    val queue = mutableListOf(player)
+    var head = 0
+    while (head < queue.size) {
+        val cur = queue[head++]
+        val cr = cur / cols
+        val cc = cur % cols
+        for ((dr, dc) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) {
+            val nr = cr + dr
+            val nc = cc + dc
+            if (nr !in 0 until rows || nc !in 0 until cols) continue
+            val ni = nr * cols + nc
+            if (ni !in walls && inside.add(ni)) queue.add(ni)
+        }
+    }
+    return SokLevel(cols, rows, walls, targets, boxes, player, inside)
 }
 
+// 关卡选自 Microban（David W. Skinner，2000；作者允许自由再分发并署名）
 private val SOK_LEVELS = listOf(
     parseSok(
         """
+          ####
+        ###  ####
+        #     $ #
+        # #  #$ #
+        # . .#@ #
+        #########
+        """
+    ),
+    parseSok(
+        """
+         #######
+         #     #
+         # .$. #
+        ## $@$ #
+        #  .$. #
+        #      #
+        ########
+        """
+    ),
+    parseSok(
+        """
         #####
-        #@$.#
+        #.  ##
+        #@$$ #
+        ##   #
+         ##  #
+          ##.#
+           ###
+        """
+    ),
+    parseSok(
+        """
+          ######
+          #    #
+          # ##@##
+        ### # $ #
+        # ..# $ #
+        #       #
+        #  ######
+        ####
+        """
+    ),
+    parseSok(
+        """
         #####
+        #   ##
+        # $  #
+        ## $ ####
+         ###@.  #
+          #  .# #
+          #     #
+          #######
         """
     ),
     parseSok(
         """
         #######
         #     #
-        #  .  #
-        #  $  #
-        #  @  #
-        #######
+        # # # #
+        #. $*@#
+        #   ###
+        #####
+        """
+    ),
+    parseSok(
+        """
+             ###
+        ######@##
+        #    .* #
+        #   #   #
+        #####$# #
+            #   #
+            #####
         """
     ),
     parseSok(
         """
         ########
-        #   .  #
-        #  $   #
-        #  @   #
-        #  $   #
-        # .    #
-        ########
+        #   .. #
+        #  @$$ #
+        ##### ##
+           #  #
+           #  #
+           #  #
+           ####
+        """
+    ),
+    parseSok(
+        """
+        #######
+        #     ###
+        #  @$$..#
+        #### ## #
+          #     #
+          #  ####
+          #  #
+          ####
+        """
+    ),
+    parseSok(
+        """
+        #######
+        #  *  #
+        #     #
+        ## # ##
+         #$@.#
+         #   #
+         #####
+        """
+    ),
+    parseSok(
+        """
+         ####
+         #  ###
+         # $$ #
+        ##... #
+        #  @$ #
+        #   ###
+        #####
+        """
+    ),
+    parseSok(
+        """
+        ####
+        #  ###
+        # $$ #
+        #... #
+        # @$ #
+        #   ##
+        #####
+        """
+    ),
+    parseSok(
+        """
+          ####
+         ##  #
+        ##@$.##
+        # $$  #
+        # . . #
+        ###   #
+          #####
+        """
+    ),
+    parseSok(
+        """
+         ####
+        ##  ###
+        #     #
+        #.**$@#
+        #   ###
+        ##  #
+         ####
         """
     ),
     parseSok(
@@ -105,9 +250,197 @@ private val SOK_LEVELS = listOf(
         #######
         #. #  #
         #  $  #
-        #  @  #
-        #     #
+        #. $#@#
+        #  $  #
+        #. #  #
         #######
+        """
+    ),
+    parseSok(
+        """
+          ####
+         ##  #
+         #. $#
+         #.$ #
+         #.$ #
+         #.$ #
+         #. $##
+         #   @#
+         ##   #
+          #####
+        """
+    ),
+    parseSok(
+        """
+              ###
+        ##### #.#
+        #   ###.#
+        #   $ #.#
+        # $  $  #
+        #####@# #
+            #   #
+            #####
+        """
+    ),
+    parseSok(
+        """
+        ##########
+        #        #
+        # ##.### #
+        # # $$ . #
+        # . @$## #
+        #####    #
+            ######
+        """
+    ),
+    parseSok(
+        """
+         #####
+         #   #
+        ##   ##
+        # $$$ #
+        # .+. #
+        #######
+        """
+    ),
+    parseSok(
+        """
+             ####
+             # @#
+             #  #
+        ###### .#
+        #   $  .#
+        #  $$# .#
+        #    ####
+        ###  #
+          ####
+        """
+    ),
+    parseSok(
+        """
+          ####
+        ### @#
+        #  $ #
+        #  *.#
+        #  *.#
+        #  $ #
+        ###  #
+          ####
+        """
+    ),
+    parseSok(
+        """
+         #########
+         #       #
+        ##@##### #
+        #  #   # #
+        #  #   $.#
+        #  ##$##.#
+        ##$##  #.#
+        #   $  #.#
+        #   #  ###
+        ########
+        """
+    ),
+    parseSok(
+        """
+         ######
+        ##    #
+        #   $ #
+        #  $$ #
+        ### .#####
+          ##.# @ #
+           #.  $ #
+           #. ####
+           ####
+        """
+    ),
+    parseSok(
+        """
+          ######
+          #    #
+          #  $ #
+         ####$ #
+        ## $ $ #
+        #....# ##
+        #     @ #
+        ##  #   #
+         ########
+        """
+    ),
+    parseSok(
+        """
+         #######
+        ## ....##
+        #   ######
+        #   $ $ @#
+        ###  $ $ #
+          ###    #
+            ######
+        """
+    ),
+    parseSok(
+        """
+        ######
+        #    ##
+        # $ $ ##
+        ## $$  #
+         # #   #
+         # ## ##
+         #  . .#
+         # @. .#
+         #  ####
+         ####
+        """
+    ),
+    parseSok(
+        """
+        ##########
+        #   ##   #
+        # $  $@# #
+        #### # $ #
+           #.#  ##
+         # #.# $#
+         # #.   #
+         # #.   #
+           ######
+        """
+    ),
+    parseSok(
+        """
+        #########
+        # @ #   #
+        # $ $   #
+        ##$### ##
+        #  ...  #
+        #   #   #
+        ######  #
+             ####
+        """
+    ),
+    parseSok(
+        """
+        #######
+        # @#  #
+        #.$   #
+        #. # $##
+        #.$#   #
+        #. # $ #
+        #  #   #
+        ########
+        """
+    ),
+    parseSok(
+        """
+          ####
+          #  #
+          # $####
+        ###. .  #
+        # $ # $ #
+        #  . .###
+        ####$ #
+           # @#
+           ####
         """
     ),
 )
@@ -125,6 +458,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
     var history by remember(levelIndex) { mutableStateOf(listOf<SokSnap>()) }
     var pushes by remember(levelIndex) { mutableIntStateOf(0) }
     var won by remember(levelIndex) { mutableStateOf(false) }
+    var levelMenu by remember { mutableStateOf(false) }
     val moves = history.size
 
     fun resetLevel(idx: Int = levelIndex) {
@@ -187,11 +521,21 @@ internal fun SokobanGame(onBack: () -> Unit) {
         title = "推箱子",
         onBack = onBack,
         trailing = {
-            TextButton(onClick = {
-                val next = if (levelIndex < SOK_LEVELS.lastIndex) levelIndex + 1 else 0
-                levelIndex = next
-                resetLevel(next)
-            }) { Text("下一关") }
+            Box {
+                TextButton(onClick = { levelMenu = true }) { Text("选关") }
+                DropdownMenu(expanded = levelMenu, onDismissRequest = { levelMenu = false }) {
+                    for (i in SOK_LEVELS.indices) {
+                        DropdownMenuItem(
+                            text = { Text("第 ${i + 1} 关") },
+                            onClick = {
+                                levelMenu = false
+                                levelIndex = i
+                                resetLevel(i)
+                            },
+                        )
+                    }
+                }
+            }
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -204,6 +548,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
         Canvas(
             Modifier
                 .fillMaxWidth()
+                .heightIn(max = 420.dp)
                 .aspectRatio(cols.toFloat() / rows)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color(0xFFDCE3EC))
@@ -249,7 +594,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
                         cornerRadius = CornerRadius(cell * 0.1f),
                         style = Stroke(width = cell * 0.04f),
                     )
-                } else {
+                } else if (idx in level.inside) {
                     drawRoundRect(
                         color = Color(0xFFFFFFFF),
                         topLeft = Offset(left + pad, top + pad),
@@ -343,11 +688,13 @@ internal fun SokobanGame(onBack: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                    Button(onClick = {
-                        val next = if (levelIndex < SOK_LEVELS.lastIndex) levelIndex + 1 else 0
-                        levelIndex = next
-                        resetLevel(next)
-                    }) { Text(if (levelIndex < SOK_LEVELS.lastIndex) "下一关" else "再来一轮") }
+                    if (levelIndex < SOK_LEVELS.lastIndex) {
+                        Button(onClick = {
+                            val next = levelIndex + 1
+                            levelIndex = next
+                            resetLevel(next)
+                        }) { Text("下一关") }
+                    }
                 }
             }
         } else {
@@ -357,9 +704,14 @@ internal fun SokobanGame(onBack: () -> Unit) {
             }
         }
         Text(
-            "金色圆点是目标，绿色箱子表示已到位。",
+            "蓝色圆点是目标，绿色箱子表示已到位。",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            "关卡选自 Microban · David W. Skinner",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         )
     }
 }

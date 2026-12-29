@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha25",
-  "title": "小U · 0.1.0-alpha25 合成华农校门改白",
-  "notes": "合成华农 256「西大门」牌面不再使用红粉色调地标图，统一改为白色校门素材，与 2048 终局牌面一致。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha25",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha25/xiaou-0.1.0-alpha25.apk",
-  "sha256": "82fee259e6f8cd9eee402b98e3e033e23b7dc95cb060982f694375e259fb8e3f",
-  "sizeBytes": 73075024
+  "version": "0.1.0-alpha26",
+  "title": "小U · 0.1.0-alpha26 推箱子 30 关",
+  "notes": "推箱子从 4 关扩充为 30 关（Microban 精选，难度递进），新增选关菜单，通关最后一关不再自动轮回第一关；修复异形关卡外部空白格渲染。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha26",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha26/xiaou-0.1.0-alpha26.apk",
+  "sha256": "8667bad1c05e93a7f1905d52beec14f33517705792e666d01d1d6df29066fb42",
+  "sizeBytes": 73091408
 }
