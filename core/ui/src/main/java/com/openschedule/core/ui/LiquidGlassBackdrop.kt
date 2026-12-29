@@ -57,6 +57,10 @@ class LiquidBackdrop internal constructor(internal val node: LiquidBackdropNode?
     internal var coordinates: LayoutCoordinates? by mutableStateOf(null)
     /** 正在录制源内容时置位：子树里的玻璃此时禁止再采样同一背景，避免 RenderNode 自引用导致 RenderThread 栈溢出。 */
     internal var recording: Boolean = false
+    /** 源内容只录底栏附近一条带（底栏是唯一采样方），带顶相对整页的偏移。 */
+    internal var bandTop: Float = 0f
+    /** 源 RenderNode 实际录制高度。 */
+    internal var bandHeight: Float = 0f
 }
 
 /** API 29+ 的原始 RenderNode 包装；低版本不加载这个类，避免 NoClassDefFound。 */
@@ -110,33 +114,45 @@ private class LiquidBackdropSourceNode(
         }
         val w = size.width.roundToInt().coerceAtLeast(1)
         val h = size.height.roundToInt().coerceAtLeast(1)
-        var drawn = false
+        // 只有底部液态玻璃底栏采样背景。整页录进 RenderNode 再画一遍等于每帧全屏双倍绘制，
+        // 页面越长、卡片/插件越多越卡；这里只录底栏会采样到的底部一条（280dp 足够罩住
+        // 底栏本体 + 24dp 采样边距 + 折射/模糊外扩），其余内容直接画到窗口。
+        val bandH = minOf(h, 280.dp.toPx().roundToInt().coerceAtLeast(1))
+        val bandTop = h - bandH
+        // 页面本身始终只画一遍到窗口（不再用 RenderNode 整页回放，避免每帧全屏双倍绘制）；
+        // RenderNode 只额外录底栏附近的一条带，供唯一会采样背景的液态玻璃底栏折射/模糊使用。
+        var recorded = false
         backdrop.recording = true
         try {
             val rn = holder.renderNode
-            rn.setPosition(0, 0, w, h)
+            rn.setPosition(0, 0, w, bandH)
             val recording = rn.beginRecording()
             try {
                 val scope = this
                 // 用 Compose 的 draw 扩展把共享 DrawContext 的 canvas 临时切到 RenderNode 的 RecordingCanvas，
                 // 这样 scope.drawContent() 才会真正录进 RenderNode（直接调 scope.drawContent() 会画到窗口上）。
-                draw(scope, layoutDirection, Canvas(recording), size) {
-                    scope.drawContent()
+                draw(scope, layoutDirection, Canvas(recording), Size(w.toFloat(), bandH.toFloat())) {
+                    translate(top = -bandTop.toFloat()) {
+                        scope.drawContent()
+                    }
                 }
             } finally {
                 rn.endRecording()
             }
-            backdrop.recording = false
-            drawIntoCanvas { canvas ->
-                canvas.nativeCanvas.drawRenderNode(rn)
-            }
-            drawn = true
+            backdrop.bandTop = bandTop.toFloat()
+            backdrop.bandHeight = bandH.toFloat()
+            recorded = true
         } catch (_: Throwable) {
-            // 软件渲染（Robolectric / 低端环境）不支持 RenderNode，退回普通绘制，玻璃走半透明兜底
+            // 软件渲染（Robolectric / 低端环境）不支持 RenderNode，玻璃走半透明兜底，页面照常绘制
         } finally {
             backdrop.recording = false
         }
-        if (!drawn) drawContent()
+        if (!recorded) {
+            backdrop.bandTop = 0f
+            backdrop.bandHeight = h.toFloat()
+        }
+        // 正常把整页（全部内容）画到窗口；底栏在之后的子树绘制里采样上面录好的底部带
+        drawContent()
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
@@ -290,7 +306,7 @@ fun DrawScope.drawLiquidGlass(
                     val layerLeft = x - pad
                     val layerTop = y - pad
                     val dx = srcOffset.x + layerLeft
-                    val dy = srcOffset.y + layerTop
+                    val dy = srcOffset.y + layerTop - backdrop.bandTop
                     val lens = lensHolder.renderNode
                     lens.setPosition(0, 0, layerW, layerH)
                     lens.translationX = layerLeft

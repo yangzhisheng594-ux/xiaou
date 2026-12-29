@@ -1,9 +1,12 @@
 package com.openschedule.app
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +46,6 @@ import com.openschedule.core.model.Timetable
 import com.openschedule.core.model.WeekMath
 import com.openschedule.core.ui.LiquidGlassIconButton
 import com.openschedule.core.ui.LocalIsDarkTheme
-import com.openschedule.core.ui.rememberLiquidPressScale
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
@@ -144,11 +146,17 @@ private fun BentoCard(
     val shape = RoundedCornerShape(20.dp)
     val painter = rememberVectorPainter(icon)
     val interaction = remember { MutableInteractionSource() }
-    val pressScale = rememberLiquidPressScale(interaction, pressedScale = 0.96f)
+    val pressed by interaction.collectIsPressedAsState()
+    // 在 graphicsLayer 里读动画值，按压回弹只重绘图层，不逐帧重组整张卡
+    val pressScale = animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 380f),
+        label = "bentoPress",
+    )
     var m = modifier
         .graphicsLayer {
-            scaleX = pressScale
-            scaleY = pressScale
+            scaleX = pressScale.value
+            scaleY = pressScale.value
         }
         .clip(shape)
         .background(base)
@@ -732,7 +740,7 @@ internal fun SchoolHome(
         )
         Spacer(Modifier.height(14.dp))
 
-        // 常用功能：三张 1×1（校园卡 / 空闲教室 / 通知公告），对应岱宗盒子第一组三张小卡
+        // 常用功能：校园卡 / 空闲教室各 1×1 + 通知公告 2×1，铺满一行
         BentoSection(
             title = "常用功能",
             items = listOf(
@@ -760,6 +768,8 @@ internal fun SchoolHome(
                         icon = Icons.Rounded.Notifications,
                         color = Color(0xFFEF4444),
                         labelColor = Color(0xFFDC2626),
+                        subtitle = "查看最新通知",
+                        span = Span(2, 1),
                         badge = unread,
                         action = onMessages,
                     ),
@@ -912,8 +922,9 @@ internal fun SchoolHome(
                         icon = Icons.Rounded.LocalLibrary,
                         color = Color(0xFF059669),
                         labelColor = Color(0xFF047857),
-                        subtitle = "借阅与座位",
-                        span = Span(2, 2),
+                        label = "馆藏与空间",
+                        subtitle = "馆藏检索 · 座位预约 · 研讨间",
+                        span = Span(4, 2),
                         action = { launch("hzau.library") },
                     ),
                 ),
@@ -1038,7 +1049,7 @@ internal fun SchoolHome(
                         labelColor = Color(0xFF6D28D9),
                         label = "安排今天",
                         subtitle = "跟小U说说安排",
-                        span = Span(2, 1),
+                        span = Span(4, 1),
                         action = { onAsk("") },
                     ),
                 ),
@@ -1056,8 +1067,8 @@ internal fun SchoolHome(
                         color = Color(0xFFFF5722),
                         labelColor = Color(0xFFD84315),
                         label = "小游戏",
-                        subtitle = "扫雷 · 记忆翻牌",
-                        span = Span(2, 1),
+                        subtitle = "扫雷 · 记忆翻牌 · 反应挑战",
+                        span = Span(4, 1),
                         action = { launch("games") },
                     ),
                 ),

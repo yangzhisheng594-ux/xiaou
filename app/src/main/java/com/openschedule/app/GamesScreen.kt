@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -15,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +35,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -44,13 +48,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import kotlin.math.abs
-import com.openschedule.core.ui.LocalBrandAccent
 import com.openschedule.core.ui.LocalIsDarkTheme
-import com.openschedule.core.ui.XiaouAccentSoft
-import com.openschedule.core.ui.XiaouBlue
 import com.openschedule.core.ui.XiaouInk
-import com.openschedule.core.ui.liquidGlassFill
-import com.openschedule.core.ui.rememberLiquidPressScale
 import com.openschedule.app.hop.HopScreen
 import com.openschedule.app.hop.rememberHopLandmarks
 import com.openschedule.app.hop.GameSound
@@ -86,16 +85,12 @@ internal fun GamesScreen(onBack: () -> Unit) {
     }
 }
 
-private val GameTint = Color(0xFF2F66B0)
-private val GameTintBg = Color(0xFFEAF2FC)
-
 private data class GameItem(
     val id: String,
     val title: String,
     val subtitle: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val tint: Color,
-    val tintBg: Color,
+    val icon: ImageVector,
+    val color: Color,
     val record: String,
 )
 
@@ -103,20 +98,49 @@ private data class GameItem(
 private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
-    val record: (String, String, String) -> String = { key, prefix, empty ->
-        prefs.getInt(key, 0).takeIf { it > 0 }?.let { "$prefix $it" } ?: empty
-    }
-    val items = listOf(
-        GameItem("hop", "跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, GameTint, GameTintBg, record("hop_best", "最高", "还没玩过") + if (prefs.getInt("hop_best", 0) > 0) " 分" else ""),
-        GameItem("slide", "数字华容道", "3×3 / 4×4 滑块拼图", Icons.Rounded.Dashboard, GameTint, GameTintBg, prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过"),
-        GameItem("sokoban", "推箱子", "经典仓库益智关卡", Icons.Rounded.Widgets, GameTint, GameTintBg, prefs.getInt("sokoban_cleared", 0).takeIf { it > 0 }?.let { "已通关 $it 关" } ?: "还没玩过"),
-        GameItem("minesweeper", "扫雷", "8×8 / 10×10 · 首次必安全", Icons.Rounded.BugReport, GameTint, GameTintBg, prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过"),
-        GameItem("tic", "井字棋", "人机 / 双人三连", Icons.Rounded.Apps, GameTint, GameTintBg, prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过"),
-        GameItem("gomoku", "五子棋", "15 路 · 人机 / 双人", Icons.Rounded.BlurOn, GameTint, GameTintBg, prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过"),
-        GameItem("xiangqi", "中国象棋", "人机 / 双人同屏", Icons.Rounded.SportsEsports, GameTint, GameTintBg, prefs.getInt("xiangqi_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "红先黑后"),
-        GameItem("go", "围棋", "9 路 · 人机 / 双人同屏", Icons.Rounded.Circle, GameTint, GameTintBg, prefs.getInt("go_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "中国规则"),
-        GameItem("memory", "记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, GameTint, GameTintBg, prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过"),
-        GameItem("reaction", "反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, GameTint, GameTintBg, prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过"),
+    val arcade = listOf(
+        GameItem(
+            "hop", "跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, Color(0xFF1E8FD8),
+            prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过",
+        ),
+        GameItem(
+            "slide", "数字华容道", "3×3 / 4×4 滑块拼图", Icons.Rounded.Dashboard, Color(0xFF7C3AED),
+            prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过",
+        ),
+        GameItem(
+            "sokoban", "推箱子", "经典仓库益智关卡", Icons.Rounded.Widgets, Color(0xFFEA580C),
+            prefs.getInt("sokoban_cleared", 0).takeIf { it > 0 }?.let { "已通关 $it 关" } ?: "还没玩过",
+        ),
+        GameItem(
+            "minesweeper", "扫雷", "8×8 / 10×10 · 首格安全", Icons.Rounded.BugReport, Color(0xFF0F766E),
+            prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过",
+        ),
+        GameItem(
+            "memory", "记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, Color(0xFFDB2777),
+            prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过",
+        ),
+        GameItem(
+            "reaction", "反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, Color(0xFF16A34A),
+            prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过",
+        ),
+    )
+    val boards = listOf(
+        GameItem(
+            "gomoku", "五子棋", "15 路 · 人机 / 双人", Icons.Rounded.BlurOn, Color(0xFF0D9488),
+            prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过",
+        ),
+        GameItem(
+            "go", "围棋", "9 路 · 人机 / 双人", Icons.Rounded.Circle, Color(0xFF4F46E5),
+            prefs.getInt("go_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "中国规则",
+        ),
+        GameItem(
+            "xiangqi", "中国象棋", "人机 / 双人同屏", Icons.Rounded.SportsEsports, Color(0xFFB91C1C),
+            prefs.getInt("xiangqi_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "红先黑后",
+        ),
+        GameItem(
+            "tic", "井字棋", "人机 / 双人三连", Icons.Rounded.Apps, Color(0xFFC2410C),
+            prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过",
+        ),
     )
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -124,67 +148,38 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CampusTitle("小游戏", onBack)
-        // 品牌主推：白底卡片 + 极淡品牌蓝柔光
-        val dark = LocalIsDarkTheme.current
-        val heroShape = RoundedCornerShape(26.dp)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 132.dp)
-                .shadow(5.dp, heroShape, clip = false, ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.04f), spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.07f))
-                .clip(heroShape)
-                .background(
-                    Brush.linearGradient(
-                        if (dark) listOf(Color(0xFF1F242D), Color(0xFF181C24))
-                        else listOf(Color.White, Color(0xFFF4F8FE)),
-                    ),
-                )
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, heroShape)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "打开合成华农 2048") { open("2048") },
-        ) {
-            Box(Modifier.matchParentSize()) {
-                Box(
-                    Modifier.align(Alignment.TopEnd).size(160.dp).offset(x = 40.dp, y = (-54).dp)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(
-                                    XiaouBlue.copy(alpha = if (dark) 0.12f else 0.18f),
-                                    Color.Transparent,
-                                ),
-                            ),
-                        ),
-                )
-            }
-            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.GridView, null, Modifier.size(25.dp), tint = LocalBrandAccent.current)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("合成华农", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(2.dp))
-                        Text("2048 · 华农风物", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // 2048 主推大卡：岱宗盒子游戏合集同款整卡彩色渐变 + 右下角放大水印图标
+        val best2048 = prefs.getInt("best_2048", 0)
+        GameFeatureCard(
+            title = "合成华农",
+            subtitle = "2048 · 华农风物",
+            icon = Icons.Rounded.GridView,
+            color = Color(0xFFD97706),
+            record = best2048.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
+            onClick = { open("2048") },
+        )
+        arcade.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { item ->
+                    GameColorCard(item, Modifier.weight(1f)) { open(item.id) }
                 }
-                Spacer(Modifier.height(12.dp))
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                    Text(
-                        prefs.getInt("best_2048", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
-                        Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
-                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        items.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "棋类对弈",
+            fontSize = 20.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 2.dp),
+        )
+        boards.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { item ->
-                    SmallGameCard(item.title, item.subtitle, item.icon, item.tint, item.tintBg, item.record, Modifier.weight(1f)) { open(item.id) }
+                    GameColorCard(item, Modifier.weight(1f)) { open(item.id) }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -192,60 +187,179 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
     }
 }
 
+private fun gameCardTop(color: Color, dark: Boolean): Color =
+    lerp(color, Color.White, if (dark) 0.08f else 0.16f)
+
+private fun gameCardBottom(color: Color, dark: Boolean): Color =
+    lerp(color, Color.Black, if (dark) 0.32f else 0.18f)
+
 @Composable
-private fun SmallGameCard(
+private fun rememberGameCardPress(interaction: MutableInteractionSource) = animateFloatAsState(
+    targetValue = if (interaction.collectIsPressedAsState().value) 0.96f else 1f,
+    animationSpec = spring(dampingRatio = 0.6f, stiffness = 420f),
+    label = "gameCardPress",
+)
+
+@Composable
+private fun GameFeatureCard(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    tintBg: Color,
+    icon: ImageVector,
+    color: Color,
     record: String,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val dark = LocalIsDarkTheme.current
-    val shape = RoundedCornerShape(22.dp)
-    val ink = MaterialTheme.colorScheme.onSurface
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val borderColor = MaterialTheme.colorScheme.outlineVariant
-    val iconBg = if (dark) tint.copy(alpha = 0.26f) else tintBg
-    val iconTint = if (dark) tintBg else tint
-    val recordColor = LocalBrandAccent.current
+    val shape = RoundedCornerShape(26.dp)
     val interaction = remember { MutableInteractionSource() }
-    val pressScale = rememberLiquidPressScale(interaction, pressedScale = 0.97f)
-    Column(
-        modifier = modifier
-            .heightIn(min = 140.dp)
+    val press = rememberGameCardPress(interaction)
+    val top = gameCardTop(color, dark)
+    val bottom = gameCardBottom(color, dark)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 136.dp)
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                scaleX = press.value
+                scaleY = press.value
             }
-            .liquidGlassFill(shape, alpha = 0.92f)
+            .shadow(
+                5.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.22f else 0.08f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.26f else 0.12f),
+            )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(top, color, bottom)))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Button,
-                onClickLabel = title,
+                onClickLabel = "打开合成华农 2048",
                 onClick = onClick,
-            )
-            .padding(13.dp),
+            ),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.18f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 20.dp, y = 18.dp)
+                .size(124.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(iconBg),
+                Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, null, Modifier.size(21.dp), tint = iconTint)
+                Icon(icon, null, Modifier.size(25.dp), tint = Color.White)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("2048 · 华农风物", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
+                Spacer(Modifier.height(2.dp))
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = Color.White)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    record,
+                    Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color.White.copy(alpha = 0.20f))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+            }
+            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(24.dp), tint = Color.White.copy(alpha = 0.88f))
+        }
+    }
+}
+
+@Composable
+private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val dark = LocalIsDarkTheme.current
+    val shape = RoundedCornerShape(22.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberGameCardPress(interaction)
+    val top = gameCardTop(item.color, dark)
+    val bottom = gameCardBottom(item.color, dark)
+    Box(
+        modifier = modifier
+            .height(148.dp)
+            .graphicsLayer {
+                scaleX = press.value
+                scaleY = press.value
+            }
+            .shadow(
+                4.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.10f),
+            )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(top, item.color, bottom)))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = item.title,
+                onClick = onClick,
+            ),
+    ) {
+        Icon(
+            item.icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.16f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 16.dp, y = 14.dp)
+                .size(94.dp),
+        )
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(item.icon, null, Modifier.size(20.dp), tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(6.dp).clip(CircleShape).background(iconTint.copy(alpha = 0.55f)))
+            Text(
+                item.title,
+                fontSize = 17.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.1).sp,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                item.subtitle,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                color = Color.White.copy(alpha = 0.84f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                item.record,
+                Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color.White.copy(alpha = 0.19f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Spacer(Modifier.height(9.dp))
-        Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(2.dp))
-        Text(subtitle, fontSize = 11.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(8.dp))
-        Text(record, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = recordColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

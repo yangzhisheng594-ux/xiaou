@@ -133,11 +133,32 @@ internal fun Materials(back: () -> Unit) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("搜课件、历年卷、笔记") })
         MaterialImport(selected.isEmpty(), catalog.isNotEmpty()) { catalog = it }
         if (selected.isEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label -> FilterChip(sort == i, { sort = i }, { Text(label) }) }
+            if (catalog.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("还没有导入资料清单", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(
+                            "点上方「导入清单」选择 JSON 文件，导入后会在这里按科目分组显示课件、历年卷和笔记。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label -> FilterChip(sort == i, { sort = i }, { Text(label) }) }
+                }
+                Text("${groups.size} 个文件夹")
             }
-            Text("${groups.size} 个文件夹")
-            if (catalog.isEmpty()) Text("暂时没有资料")
             ordered.chunked(if (grid) 2 else 1).forEachIndexed { i, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEachIndexed { j, group ->

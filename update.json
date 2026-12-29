@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha32",
-  "title": "小U · 0.1.0-alpha32 学堂岱宗盒子彩色卡片版",
-  "notes": "学堂首页改回岱宗盒子卡片组风格：深紫液态头卡 + 4 列彩色便当格，按岱宗盒子 HomeCardTint 色号还原淡彩渐变、水印图标和彩色小标签；保留学校入口和原有功能。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha32",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha32/xiaou-0.1.0-alpha32.apk",
-  "sha256": "f5a59e189db004231fa5d047e8be57a15f15bbaf328cf68ffc1c463470326187",
+  "version": "0.1.0-alpha33",
+  "title": "小U · 0.1.0-alpha33 流畅度与小游戏彩色改版",
+  "notes": "液态玻璃背景只录底栏附近采样带，去掉整页每帧双倍绘制，学堂卡片和子页更跟手；便当格卡片按压缩放改为图层动画不再逐帧重组；小游戏页按岱宗盒子彩色渐变卡片重做（合成华农主卡 + 休闲 + 棋类对弈）；补齐学堂便当格留白，资料库空状态加导入指引。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha33",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha33/xiaou-0.1.0-alpha33.apk",
+  "sha256": "c914b9f3e37f9b20b26910551abfb3ad4f63ae433bc6d17facac880882b562a4",
   "sizeBytes": 72735312
 }

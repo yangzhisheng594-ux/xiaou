@@ -197,7 +197,8 @@ fun DrawScope.drawFusedLiquidGlass(
         if (srcOffset != null && layerW > 1 && layerH > 1) {
             try {
                 val dx = srcOffset.x + layerLeft
-                val dy = srcOffset.y + layerTop
+                // 源 RenderNode 只录了底部一条带，局部 y 坐标要减去带顶偏移
+                val dy = srcOffset.y + layerTop - backdrop.bandTop
                 val lens = lensHolder
                 lens.setPosition(0, 0, layerW, layerH)
                 lens.translationX = layerLeft
