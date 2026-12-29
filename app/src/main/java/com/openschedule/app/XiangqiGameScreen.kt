@@ -74,7 +74,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     var thinking by remember { mutableStateOf(false) }
     var wins by remember { mutableIntStateOf(prefs.getInt("xiangqi_wins", 0)) }
 
-    val snap = game.snapshot()
+    var snap by remember { mutableStateOf(game.snapshot()) }
     val playing = snap.status == XiangqiStatus.Playing
     val over = snap.status as? XiangqiStatus.Over
     val humanTurn = !aiMode || snap.sideToMove == Side.RED
@@ -82,6 +82,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
 
     fun reset() {
         game.reset()
+        snap = game.snapshot()
         selected = null
         targets = emptyList()
         thinking = false
@@ -92,12 +93,15 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
         if (!aiMode || snap.status != XiangqiStatus.Playing || snap.sideToMove != Side.BLACK) return@LaunchedEffect
         thinking = true
         try {
+            val started = System.nanoTime()
             delay(240)
             val s = game.snapshot()
             val best = withContext(Dispatchers.Default) { XiangqiAi.findMove(s, Side.BLACK, 1100L) }
+            waitAiThink(started, 1250L)
             if (best != null && game.status() == XiangqiStatus.Playing && game.sideToMove == Side.BLACK) {
                 val captured = s.pieces[best.second.y][best.second.x] != Piece.EMPTY
                 if (game.move(best.first, best.second)) {
+                    snap = game.snapshot()
                     selected = null
                     targets = emptyList()
                     haptics.tick()
@@ -118,7 +122,8 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(snap.status, aiMode) {
-        if (aiMode && snap.status is XiangqiStatus.Over && snap.status.winner == Side.RED) {
+        val st = snap.status
+        if (aiMode && st is XiangqiStatus.Over && st.winner == Side.RED) {
             wins++
             prefs.edit().putInt("xiangqi_wins", wins).apply()
         }
@@ -154,6 +159,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 var changed = false
                 repeat(steps) { if (game.undo()) changed = true }
                 if (changed) {
+                    snap = game.snapshot()
                     selected = null
                     targets = emptyList()
                     thinking = false
@@ -184,6 +190,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 enabled = playing,
                 onClick = {
                     game.resign(if (aiMode) Side.RED else snap.sideToMove)
+                    snap = game.snapshot()
                     selected = null
                     targets = emptyList()
                     version++
@@ -209,6 +216,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                         if (from != null && targets.any { it.x == x && it.y == y }) {
                             val captured = snap.pieces[y][x] != Piece.EMPTY
                             if (game.move(from, tapped)) {
+                                snap = game.snapshot()
                                 selected = null
                                 targets = emptyList()
                                 version++

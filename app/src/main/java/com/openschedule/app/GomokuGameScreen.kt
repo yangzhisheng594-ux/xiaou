@@ -119,8 +119,9 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
 
     LaunchedEffect(turn, version, aiMode, hard) {
         if (aiMode && turn == GOMOKU_SJTU && outcome == GomokuOutcome.ONGOING) {
+            val started = System.nanoTime()
             thinking = true
-            delay(180)
+            delay(220)
             val snapshot = board.copy()
             val difficulty = if (hard) GomokuDifficulty.HARD else GomokuDifficulty.EASY
             val move = withContext(Dispatchers.Default) {
@@ -131,6 +132,7 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
                     if (hard) TimeSource.Monotonic.markNow() + 1_200.milliseconds else null,
                 )
             }
+            waitAiThink(started, 950L)
             thinking = false
             if (outcome == GomokuOutcome.ONGOING && board.isEmpty(move.first, move.second)) {
                 place(move.first, move.second, GOMOKU_SJTU)

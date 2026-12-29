@@ -81,8 +81,10 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         if (!aiMode || phase != GoPhase.PLAYING || turn != Stone.WHITE) return@LaunchedEffect
         thinking = true
         try {
+            val started = System.nanoTime()
             delay(220)
             val move = withContext(Dispatchers.Default) { GoAi.findMove(state.board, Stone.WHITE) }
+            waitAiThink(started, 900L)
             if (state.phase == GoPhase.PLAYING && state.turn == Stone.WHITE) {
                 val before = state.board.lastMove
                 if (move != null) state.tapIntersection(move.x, move.y) else state.pass()
@@ -155,7 +157,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatChip("轮到", if (phase == GoPhase.PLAYING) {
-                if (aiMode) { if (turn == Stone.BLACK) "你（黑）" else if (thinking) "小U思考中" else "小U（白）" }
+                if (aiMode) { if (turn == Stone.BLACK) "你·黑" else if (thinking) "思考中" else "小U·白" }
                 else "${sideName(turn)}棋"
             } else "—", Modifier.weight(1f))
             StatChip("阶段", when (phase) { GoPhase.PLAYING -> "对弈"; GoPhase.SCORING -> "数子"; GoPhase.FINISHED -> "终局" }, Modifier.weight(1f))

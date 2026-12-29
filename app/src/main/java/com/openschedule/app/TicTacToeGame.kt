@@ -127,8 +127,10 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
 
     LaunchedEffect(turn, board, aiMode) {
         if (aiMode && turn == 2 && ticWinner(board) == 0) {
-            delay(220)
+            val started = System.nanoTime()
+            delay(160)
             val move = bestTicMove(board)
+            waitAiThink(started, 780L)
             if (move >= 0 && board[move] == 0) {
                 board = board.toMutableList().also { it[move] = 2 }
                 turn = 1
