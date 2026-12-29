@@ -366,7 +366,6 @@ private fun hzauTileCrop(v: Int): Int? = when (v) {
 
 private fun hzauTileLandmark(v: Int): Int? = when (v) {
     128 -> 0
-    256 -> 1
     512 -> 2
     1024 -> 5
     else -> null
@@ -495,11 +494,11 @@ private fun Game2048(onBack: () -> Unit) {
                                         val crop = hzauTileCrop(v)?.takeIf { it < crops.size }
                                         val landmark = hzauTileLandmark(v)?.takeIf { it < landmarks.size }
                                         when {
-                                            v >= 2048 && gate != null -> Image(
+                                            (v == 256 || v >= 2048) && gate != null -> Image(
                                                 bitmap = gate,
                                                 contentDescription = hzauTileLabel(v),
                                                 contentScale = ContentScale.Fit,
-                                                modifier = Modifier.fillMaxSize().padding(6.dp),
+                                                modifier = Modifier.fillMaxSize().padding(if (v == 256) 8.dp else 6.dp),
                                             )
                                             crop != null -> Image(
                                                 bitmap = crops[crop],

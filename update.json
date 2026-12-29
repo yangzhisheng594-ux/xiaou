@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha24",
-  "title": "小U · 0.1.0-alpha24 棋类手感与象棋修复",
-  "notes": "四款棋类人机落子加入可见思考节奏（井字棋约0.8秒、五子棋约0.95秒、围棋约0.9秒、象棋约1.25秒）；修复中国象棋落子后棋盘不刷新导致的走不了问题；修正围棋轮次状态文字挤压。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha24",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha24/xiaou-0.1.0-alpha24.apk",
-  "sha256": "f65f3839920955fd49e41f0f7df1646c29dc1bffdcb36edc9e1aaf79c5b1d5f0",
+  "version": "0.1.0-alpha25",
+  "title": "小U · 0.1.0-alpha25 合成华农校门改白",
+  "notes": "合成华农 256「西大门」牌面不再使用红粉色调地标图，统一改为白色校门素材，与 2048 终局牌面一致。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha25",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha25/xiaou-0.1.0-alpha25.apk",
+  "sha256": "82fee259e6f8cd9eee402b98e3e033e23b7dc95cb060982f694375e259fb8e3f",
   "sizeBytes": 73075024
 }
