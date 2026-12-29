@@ -1435,7 +1435,7 @@ private fun FloatingNav(
         onSelect = { index ->
             slots.getOrNull(index)?.let { slot -> if (slot.id != activeId) onSelect(slot.id) }
         },
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 44.dp),
         opacity = opacity,
     )
 }
