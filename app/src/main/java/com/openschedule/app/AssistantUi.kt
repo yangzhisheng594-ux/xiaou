@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,10 +39,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -107,7 +111,24 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
         }
     }
     var focusChat by remember { mutableStateOf(false) }
-    if (s.visible) {
+    var sheetMounted by remember { mutableStateOf(false) }
+    var callOpen by remember { mutableStateOf(false) }
+    var fromChat by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    val securePanel = s.panel in setOf("model", "memory", "skills")
+    DisposableEffect(securePanel) {
+        val window = runCatching {
+            var c: Context? = view.context
+            while (c is ContextWrapper && c !is Activity) c = c.baseContext
+            (c as? Activity)?.window
+        }.getOrNull()
+        if (securePanel) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (securePanel) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+    LaunchedEffect(s.panel) {
+        if (s.panel.isEmpty()) { focusChat = false; fromChat = false }
+    }
+    if (s.visible && !sheetMounted) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(6.dp).padding(bottom = 76.dp)) {
             val w = constraints.maxWidth
             val h = constraints.maxHeight
@@ -142,24 +163,19 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
             }
         }
     }
-    if (s.panel.isEmpty()) return
-    var callOpen by remember { mutableStateOf(false) }
-    var fromChat by remember { mutableStateOf(false) }
-    val close = {
-        if (fromChat && s.panel != "chat") { fromChat = false; s.panel = "chat" }
-        else s.panel = ""
-    }
-    val chat = s.panel == "chat"
-    ModalBottomSheet(
-        onDismissRequest = { fromChat = false; s.panel = "" },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.Transparent,
-        dragHandle = null,
-        tonalElevation = 0.dp,
-        properties = ModalBottomSheetProperties(securePolicy = if (s.panel in setOf("model", "memory", "skills")) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
-    ) {
-        if (chat) AccessConfirmation(s)
-        if (chat) GlassAgentSheet(fillHeight = true) {
+    AssistantPanelHost(
+        panel = s.panel,
+        focusOnOpen = focusChat,
+        onFocusConsumed = { focusChat = false },
+        onDismissRequest = { fromChat = false; focusChat = false; s.panel = "" },
+        onVisibilityChange = { sheetMounted = it },
+    ) { currentPanel, autoFocus, onAutoFocusConsumed ->
+        val close = {
+            if (fromChat && currentPanel != "chat") { fromChat = false; s.panel = "chat" }
+            else { fromChat = false; focusChat = false; s.panel = "" }
+        }
+        if (currentPanel == "chat") {
+            AccessConfirmation(s)
             Chat(s, {
                 val command = s.draft.trim()
                 val tool = learnable.values.firstOrNull { command == "打开" + it.title }
@@ -173,15 +189,15 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     command == "读屏" || command == "问这一屏" || command.startsWith("点击") || command.startsWith("输入") -> s.requestAccess(command)
                     else -> s.send(graph)
                 }
-            }, speak, { fromChat = true; s.panel = "model" }, call = { callOpen = true }, autoFocus = focusChat, onAutoFocusConsumed = { focusChat = false })
-        } else GlassAgentSheet {
+            }, speak, { fromChat = true; s.panel = "model" }, call = { callOpen = true }, autoFocus = autoFocus, onAutoFocusConsumed = onAutoFocusConsumed)
+        } else {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(panelNames[s.panel].orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text(panelNames[currentPanel].orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = close) { Text(if (fromChat) "返回对话" else "关闭") }
                 }
-                when (s.panel) {
+                when (currentPanel) {
                     "model" -> ModelSettings(s, close)
                     "memory" -> MemorySettings(s)
                     "persona" -> PersonaSettings(s)
@@ -198,37 +214,6 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
         }
     }
     if (callOpen) VoiceCallSheet(s, graph) { callOpen = false }
-}
-
-/** 助手面板底：白底/深灰纵向渐变 + 中性边线，与整体白底墨黑语言一致。 */
-@Composable
-private fun GlassAgentSheet(fillHeight: Boolean = false, content: @Composable () -> Unit) {
-    val dark = LocalIsDarkTheme.current
-    val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
-    val bg = if (dark) listOf(Color(0xFF14161A), Color(0xFF181B21), Color(0xFF14161A))
-    else listOf(Color.White, Color(0xFFFAFBFD), Color.White)
-    val edge = if (dark) listOf(Color.White.copy(alpha = 0.12f), Color.Transparent)
-    else listOf(Color.White.copy(alpha = 0.98f), Color(0xFFE8EAEE).copy(alpha = 0.65f))
-    Column(
-        Modifier.fillMaxWidth()
-            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-            .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-            .clip(shape)
-            .background(Brush.verticalGradient(bg))
-            .border(width = 1.dp, brush = Brush.verticalGradient(edge), shape = shape)
-            .navigationBarsPadding()
-            .imePadding(),
-    ) {
-        Box(
-            Modifier.padding(top = 9.dp).size(width = 38.dp, height = 4.dp).clip(CircleShape)
-                .background(if (dark) Color(0x40FFFFFF) else Color(0x331C1B18)).align(Alignment.CenterHorizontally),
-        )
-        if (fillHeight) {
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-        } else {
-            content()
-        }
-    }
 }
 
 @Composable
@@ -298,7 +283,7 @@ private fun Chat(
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(autoFocus) {
         if (!autoFocus) return@LaunchedEffect
-        kotlinx.coroutines.yield()
+        withFrameNanos { }
         runCatching { focusRequester.requestFocus() }
         keyboard?.show()
         onAutoFocusConsumed()
