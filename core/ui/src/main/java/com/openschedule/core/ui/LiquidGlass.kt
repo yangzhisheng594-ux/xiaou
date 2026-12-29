@@ -212,9 +212,9 @@ fun LiquidGlassSurface(
     content: @Composable () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val accent = LocalBrandAccent.current
     val backdrop = LocalLiquidBackdrop.current
     val renderer = remember { LiquidLensRenderer() }
+    val wallpaper = LocalWallpaperActive.current
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val shape = RoundedCornerShape(cornerRadius)
     val density = LocalDensity.current
@@ -240,8 +240,8 @@ fun LiquidGlassSurface(
                         elevation = shadowElevation,
                         shape = shape,
                         clip = false,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.26f else 0.05f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.12f),
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.025f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.06f),
                     )
                 } else {
                     Modifier
@@ -253,13 +253,14 @@ fun LiquidGlassSurface(
                 val w = size.width
                 val h = size.height
                 val radiusPx = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
-                val a = (0.50f + 0.34f * opacity).coerceIn(0f, 1f)
+                val veil = if (wallpaper) 0.26f else 0f
+                val a = opacity.coerceIn(0f, 1f)
                 if (isDark) {
                     drawRoundRect(
                         brush = Brush.linearGradient(
-                            0f to Color(0xFF2A2E37).copy(alpha = 0.86f * a),
-                            0.55f to Color(0xFF1D2028).copy(alpha = 0.76f * a),
-                            1f to Color(0xFF15181E).copy(alpha = 0.80f * a),
+                            0f to Color(0xFF444B58).copy(alpha = 0.28f * a),
+                            0.50f to Color(0xFF1F242C).copy(alpha = 0.16f * a),
+                            1f to Color(0xFF11151B).copy(alpha = 0.12f * a),
                             start = Offset(0f, 0f),
                             end = Offset(0f, h),
                         ),
@@ -267,57 +268,86 @@ fun LiquidGlassSurface(
                     )
                     drawRoundRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.12f * a), Color.Transparent),
-                            center = Offset(w * 0.16f, 0f),
-                            radius = w * 0.95f,
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.14f * a),
+                                Color.White.copy(alpha = 0.03f * a),
+                                Color.Transparent
+                            ),
+                            center = Offset(w * 0.20f, 0f),
+                            radius = w * 0.72f,
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color(0xFF9FB3D0).copy(alpha = 0.07f * a)),
+                            startY = h * 0.72f,
+                            endY = h,
                         ),
                         cornerRadius = CornerRadius(radiusPx, radiusPx),
                     )
                 } else {
                     drawRoundRect(
                         brush = Brush.linearGradient(
-                            0f to Color.White.copy(alpha = 0.90f * a),
-                            0.52f to Color(0xFFFBFCFE).copy(alpha = 0.74f * a),
-                            1f to Color(0xFFEEF1F5).copy(alpha = 0.62f * a),
+                            0f to Color.White.copy(alpha = (0.24f * a + veil).coerceAtMost(1f)),
+                            0.48f to Color(0xFFFAFCFE).copy(alpha = (0.07f * a + veil).coerceAtMost(1f)),
+                            1f to Color(0xFFE7EDF5).copy(alpha = (0.11f * a + veil).coerceAtMost(1f)),
                             start = Offset(0f, 0f),
                             end = Offset(0f, h),
                         ),
                         cornerRadius = CornerRadius(radiusPx, radiusPx),
                     )
                     drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.42f * a),
+                                Color.White.copy(alpha = 0.10f * a),
+                                Color.Transparent
+                            ),
+                            startY = 0f,
+                            endY = h * 0.22f,
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                    drawRoundRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.62f * a), Color.Transparent),
-                            center = Offset(w * 0.16f, 0f),
-                            radius = w * 0.95f,
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.28f * a),
+                                Color.White.copy(alpha = 0.05f * a),
+                                Color.Transparent
+                            ),
+                            center = Offset(w * 0.20f, 0f),
+                            radius = w * 0.72f,
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color(0xFF8798AE).copy(alpha = 0.075f * a)),
+                            startY = h * 0.72f,
+                            endY = h,
+                        ),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                    drawRoundRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.16f * a), Color.Transparent),
+                            center = Offset(w * 0.74f, h),
+                            radius = w * 0.55f,
                         ),
                         cornerRadius = CornerRadius(radiusPx, radiusPx),
                     )
                 }
                 drawRoundRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = (if (isDark) 0.10f else 0.026f) * a), Color.Transparent),
-                        center = Offset(w * 0.92f, h * 1.02f),
-                        radius = w * 0.82f,
-                    ),
-                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                )
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = (if (isDark) 0.20f else 0.032f) * a)),
-                        startY = h * 0.58f,
-                        endY = h,
-                    ),
-                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                )
-                drawRoundRect(
                     brush = Brush.linearGradient(
-                        0f to Color.White.copy(alpha = if (isDark) 0.26f else 0.86f),
-                        0.36f to Color.White.copy(alpha = if (isDark) 0.05f else 0.24f),
-                        0.72f to Color(0xFFB7C0CC).copy(alpha = if (isDark) 0.08f else 0.10f),
-                        1f to Color.Black.copy(alpha = if (isDark) 0.24f else 0.055f),
+                        0f to Color.White.copy(alpha = if (isDark) 0.30f else 0.50f),
+                        0.16f to if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFDDE4EC).copy(alpha = 0.42f),
+                        0.50f to Color(0xFFC4CDD9).copy(alpha = if (isDark) 0.10f else 0.34f),
+                        0.80f to Color(0xFFB0BBC9).copy(alpha = if (isDark) 0.14f else 0.38f),
+                        1f to Color(0xFF8C99AC).copy(alpha = if (isDark) 0.26f else 0.44f),
                     ),
                     cornerRadius = CornerRadius(radiusPx, radiusPx),
-                    style = Stroke(width = 0.9.dp.toPx()),
+                    style = Stroke(width = 0.85.dp.toPx()),
                 )
             },    ) {
         content()

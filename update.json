@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha29",
-  "title": "小U · 0.1.0-alpha29 苹果式中性玻璃底栏 + 白灰地标",
-  "notes": "底栏按苹果预览截图重做：选中气泡收窄并取消横向变胖，按压只轻微鼓起、底栏本体几乎不缩；去掉彩虹弧/彩色描边和双层内圈，改回中性玻璃。图标与文字放大到 26dp/12sp、底栏左右留白 44dp，比例贴近参考；按压/拖动时玻璃下的图标文字轻微放大并在内沿做折射与连续光谱细彩边，不再出现红绿蓝分层或整圈彩色。2048 的粉色图书馆/主楼/校训石地标改为白灰大理石质感。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha29",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha29/xiaou-0.1.0-alpha29.apk",
-  "sha256": "8355e2f011171176a34e2797ca4022d986c38afd8f4486b1c9cc54eee4e808eb",
-  "sizeBytes": 72702288
+  "version": "0.1.0-alpha30",
+  "title": "小U · 0.1.0-alpha30 全 App 清透液态玻璃 + 账号隐私保护",
+  "notes": "全 App 卡片、弹窗、胶囊与资料卡升级为更清透的液态玻璃：去掉厚白毛玻璃和彩色描边，改为细灰光学边+内沿高光；学堂页改中性图标块和墨色标题条，周次胶囊与品牌资料卡同步玻璃化。我的页校园账号默认隐藏姓名与学号，只保留「华农统一账号」入口，点进去才看详情，同时修复账号行方形灰块；沿用 alpha29 的中性底栏与白灰地标。新增开源项目署名与致谢（岱宗盒子 GPL-3.0 等）。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha30",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha30/xiaou-0.1.0-alpha30.apk",
+  "sha256": "14c5af61450120ef3ed58c59be4864790b50cc567333f429b112922bdb7762f8",
+  "sizeBytes": 72718928
 }

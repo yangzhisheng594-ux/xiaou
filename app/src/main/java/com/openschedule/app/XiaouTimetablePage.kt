@@ -253,15 +253,16 @@ internal fun XiaouTimetablePage(
                         Icon(Icons.Rounded.ChevronLeft, "上一周", Modifier.size(20.dp),
                             tint = if (visibleWeek > 1) toolbarInk.copy(alpha = 0.72f) else toolbarMuted.copy(alpha = 0.35f))
                     }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isCurrentWeek) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlassFill(RoundedCornerShape(14.dp), alpha = 0.72f),
                     ) {
                         Text(
                             (if (isCurrentWeek) "" else "非本周 · ") + "第${visibleWeek}周 · ${periodHint}节",
                             Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                            color = if (isCurrentWeek) MaterialTheme.colorScheme.onSecondaryContainer else toolbarMuted,
+                            color = if (isCurrentWeek) LocalBrandAccent.current else toolbarMuted,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }

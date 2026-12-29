@@ -1,6 +1,7 @@
 package com.openschedule.feature.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -44,6 +48,7 @@ import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.CampusLoginResult
 import com.openschedule.core.ui.SectionTitle
 import com.openschedule.core.ui.SettingsCard
+import com.openschedule.core.ui.rememberLiquidPressScale
 import kotlinx.coroutines.launch
 
 private fun accountStatus(account: CampusAccount): String = when {
@@ -51,77 +56,97 @@ private fun accountStatus(account: CampusAccount): String = when {
     else -> "待验证"
 }
 
-/** 「我的」页账号摘要：未登录时只是一个入口，登录后只展示账号，不再放退出滑块。 */
+/**
+ * 「我的」页校园账号入口：默认不露姓名和学号，只显示一个中性入口；
+ * 点进去后在详情弹窗里才展示账号信息，避免别人一眼看到个人隐私。
+ */
 @Composable
 internal fun CampusAccountSection(
     store: CampusAccountStore,
     onLoginRequest: () -> Unit,
 ) {
     val account by store.account.collectAsStateWithLifecycle()
-    SectionTitle("华农统一账号")
+    val configured = account.isConfigured
+    var showDetail by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberLiquidPressScale(interaction, pressedScale = 0.99f)
+
+    SectionTitle("校园账号")
     SettingsCard {
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-            if (account.isConfigured) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onLoginRequest)
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Filled.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(
-                            text = account.displayName.ifBlank { account.username },
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            text = "学号 ${account.username} · ${accountStatus(account)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onLoginRequest)
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = "华农统一账号",
                 ) {
-                    Icon(
-                        Icons.Filled.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text("登录华农统一账号", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "用于导入课表、成绩、考试与校园服务",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (configured) showDetail = true else onLoginRequest()
                 }
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                Text("华农统一账号", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = if (configured) "已授权 · 点开查看账号信息" else "登录后导入课表、成绩与校园服务",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+    }
+
+    if (showDetail && configured) {
+        AlertDialog(
+            onDismissRequest = { showDetail = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            title = { Text("华农统一账号") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = account.displayName.ifBlank { "未填写姓名" },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = "学号 ${account.username}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "状态 ${accountStatus(account)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDetail = false
+                    onLoginRequest()
+                }) { Text("重新登录") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDetail = false }) { Text("关闭") }
+            },
+        )
     }
 }
 
@@ -140,6 +165,7 @@ internal fun CampusAccountSettingsCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onOpenLogin)
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -152,26 +178,18 @@ internal fun CampusAccountSettingsCard(
                 )
                 Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(
-                        text = if (account.isConfigured) {
-                            account.displayName.ifBlank { account.username }
-                        } else {
-                            "未登录校园账号"
-                        },
+                        text = "华农统一账号",
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    if (account.isConfigured) {
-                        Text(
-                            text = "学号 ${account.username} · ${accountStatus(account)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Text(
-                            text = "点击登录华农统一账号",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = if (account.isConfigured) {
+                            "${accountStatus(account)} · 点按重新登录"
+                        } else {
+                            "未登录 · 点按登录"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Icon(
                     Icons.Filled.ChevronRight,

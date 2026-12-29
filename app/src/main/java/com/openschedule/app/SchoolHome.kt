@@ -66,8 +66,8 @@ import java.time.LocalDateTime
  * 所有入口都接小U现有真实能力。
  */
 
-private val Ink = Color(0xFF1D1D1F)
-private val Muted = Color(0xFF6E6E73)
+private val Ink = Color(0xFF17181B)
+private val Muted = Color(0xFF5E6470)
 
 private fun greetingFor(hour: Int): String = when {
     hour < 5 -> "夜深了"
@@ -121,8 +121,7 @@ private fun PaperCard(
 }
 
 @Composable
-private fun CategoryHeader(title: String, accent: Color) {
-    val accentColor = LocalBrandAccent.current
+private fun CategoryHeader(title: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -131,10 +130,10 @@ private fun CategoryHeader(title: String, accent: Color) {
     ) {
         Box(
             Modifier
-                .width(4.dp)
-                .height(15.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(accentColor),
+                .width(3.dp)
+                .height(14.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -142,18 +141,19 @@ private fun CategoryHeader(title: String, accent: Color) {
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.1).sp,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
 
 @Composable
-private fun IndexTile(entry: Entry, accent: Color, modifier: Modifier = Modifier) {
+private fun IndexTile(entry: Entry, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(16.dp)
     val titleInk = MaterialTheme.colorScheme.onSurface
     val subInk = MaterialTheme.colorScheme.onSurfaceVariant
-    val iconInk = LocalBrandAccent.current
-    val iconBg = MaterialTheme.colorScheme.secondaryContainer
+    // 图标块退回中性玻璃，不再给每个入口都铺品牌蓝；品牌色只留在选中/主操作上
+    val iconInk = titleInk.copy(alpha = 0.82f)
+    val iconBg = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
     val interaction = remember { MutableInteractionSource() }
     val pressScale = rememberLiquidPressScale(interaction, pressedScale = 0.96f)
     Row(
@@ -218,11 +218,11 @@ private fun IndexTile(entry: Entry, accent: Color, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun IndexSection(title: String, accent: Color, entries: List<Entry>) {
+private fun IndexSection(title: String, entries: List<Entry>) {
     PaperCard {
-        CategoryHeader(title, accent)
+        CategoryHeader(title)
         if (entries.size == 1) {
-            IndexTile(entries[0], accent, Modifier.fillMaxWidth())
+            IndexTile(entries[0], Modifier.fillMaxWidth())
         } else {
             entries.chunked(2).forEachIndexed { rowIndex, row ->
                 Row(
@@ -230,7 +230,7 @@ private fun IndexSection(title: String, accent: Color, entries: List<Entry>) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     row.forEach { entry ->
-                        IndexTile(entry, accent, Modifier.weight(1f))
+                        IndexTile(entry, Modifier.weight(1f))
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
@@ -244,8 +244,8 @@ private fun IndexSection(title: String, accent: Color, entries: List<Entry>) {
 private fun QuickTile(entry: QuickEntry, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(18.dp)
     val titleInk = MaterialTheme.colorScheme.onSurface
-    val iconInk = LocalBrandAccent.current
-    val iconBg = MaterialTheme.colorScheme.secondaryContainer
+    val iconInk = titleInk.copy(alpha = 0.82f)
+    val iconBg = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
     val interaction = remember { MutableInteractionSource() }
     val pressScale = rememberLiquidPressScale(interaction, pressedScale = 0.95f)
     Column(
@@ -431,8 +431,14 @@ internal fun SchoolHome(
                     .align(Alignment.TopEnd)
                     .padding(top = 14.dp, end = 14.dp)
                     .size(54.dp)
-                    .clip(CircleShape)
-                    .border(1.5.dp, XiaouBlue.copy(alpha = 0.55f), CircleShape),
+                    .shadow(
+                        elevation = 4.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.08f),
+                        spotColor = Color.Black.copy(alpha = 0.14f),
+                    )
+                    .clip(CircleShape),
             )
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
                 Row(Modifier.padding(end = 60.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -487,7 +493,7 @@ internal fun SchoolHome(
 
         // 常用功能
         PaperCard {
-            CategoryHeader("常用功能", XiaouAccent)
+            CategoryHeader("常用功能")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 QuickTile(
                     QuickEntry("校园卡", Icons.Rounded.CreditCard, XiaouAccent) { launch("card") },
@@ -507,7 +513,6 @@ internal fun SchoolHome(
         // 教务与课程
         IndexSection(
             title = "教务与课程",
-            accent = XiaouAccent,
             entries = listOf(
                 Entry("课表与考试", Icons.Rounded.CalendarMonth, Color(0xFF2B76FF), "日程", action = onOpenTimetable),
                 Entry("作业与资料", Icons.Rounded.Cloud, Color(0xFF5B5FEF), "雨课堂") { launch("rain") },
@@ -525,7 +530,6 @@ internal fun SchoolHome(
         // 资料与自习
         IndexSection(
             title = "资料与自习",
-            accent = Color(0xFF4F7260),
             entries = listOf(
                 Entry("空闲教室", Icons.Rounded.MeetingRoom, Color(0xFF0891B2), "此刻没课的教室") { launch("hzau.freeroom") },
                 Entry("教材与参考书", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFF97316), "教材") { launch("materials") },
@@ -542,7 +546,6 @@ internal fun SchoolHome(
         )
         IndexSection(
             title = "校园生活",
-            accent = Color(0xFFA65E32),
             entries = listOf(
                 Entry("校园卡", Icons.Rounded.CreditCard, Color(0xFF16A34A), "余额 · 充值 · 挂失") { launch("card") },
                 Entry("场馆预约", Icons.Rounded.Stadium, Color(0xFF4F46E5), "体育场馆") { launch("hzau.venues") },
@@ -556,7 +559,6 @@ internal fun SchoolHome(
         // 工具与助手
         IndexSection(
             title = "工具与助手",
-            accent = Color(0xFF655A7C),
             entries = listOf(
                 Entry("水电缴费", Icons.Rounded.Bolt, Color(0xFF0891B2), "校园网 · 电费") { launch("hzau.utilities") },
                 Entry("插件管理", Icons.Rounded.Extension, Color(0xFF5D4EA8), "扩展能力") { launch("plugins") },
@@ -568,15 +570,12 @@ internal fun SchoolHome(
         // 课余
         IndexSection(
             title = "课余",
-            accent = Color(0xFF655A7C),
             entries = listOf(
                 Entry("小游戏", Icons.Rounded.SportsEsports, Color(0xFF7C3AED), "跳一跳 · 2048 · 棋类 · 扫雷 · 记忆翻牌") { launch("games") },
             ),
         )
     }
 }
-
-private val NoticeTint = Color(0xFFA65E32)
 
 /** 通知公告纸卡：强调条标签 + 头条标题 + 最新三条公告，无压字水印。 */
 @Composable
@@ -587,17 +586,16 @@ private fun NoticeCard(announcements: List<Announcement>, modifier: Modifier = M
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val latest = announcements.filter { it.id != featured?.id }.take(3)
     PaperCard(modifier = modifier) {
-        val noticeAccent = LocalBrandAccent.current
         Column(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(15.dp))
-                .background(noticeAccent.copy(alpha = if (dark) 0.10f else 0.06f))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.08f else 0.045f))
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "查看通知公告", onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 11.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(noticeAccent))
+                Box(Modifier.width(3.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(ink.copy(alpha = 0.72f)))
                 Spacer(Modifier.width(7.dp))
                 Text("通知公告", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink)
                 Spacer(Modifier.weight(1f))

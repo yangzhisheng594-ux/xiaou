@@ -166,6 +166,7 @@ import com.openschedule.core.ui.XiaouBlue
 import com.openschedule.core.ui.XiaouInk
 import com.openschedule.core.ui.XiaouLine
 import com.openschedule.core.ui.ScreenHeader
+import com.openschedule.core.ui.liquidGlassFill
 import com.openschedule.feature.home.HomeAppEntry
 import com.openschedule.feature.home.HomeScreen
 import com.openschedule.feature.home.HomeShortcut
@@ -1342,25 +1343,21 @@ private object WallpaperCache {
 private fun BrandProfileCard() {
     val shape = RoundedCornerShape(26.dp)
     val dark = LocalIsDarkTheme.current
-    val surface = MaterialTheme.colorScheme.surface
-    val line = MaterialTheme.colorScheme.outlineVariant
     val ink = MaterialTheme.colorScheme.onSurface
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 10.dp)
             .shadow(
-                elevation = 4.dp,
+                elevation = 2.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.22f else 0.04f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.26f else 0.07f),
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.18f else 0.022f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.044f),
             )
-            .clip(shape)
-            .background(surface)
-            .border(1.dp, line, shape),
+            .liquidGlassFill(shape, alpha = 0.92f),
     ) {
-        // 白卡只留一点极淡的品牌蓝柔光，呼应 Logo，不做蓝底铺色
+        // 中性玻璃卡只留一点极淡的品牌蓝柔光，品牌色不铺满整张卡
         Box(Modifier.matchParentSize()) {
             Box(
                 Modifier
@@ -1369,7 +1366,7 @@ private fun BrandProfileCard() {
                     .background(
                         Brush.radialGradient(
                             listOf(
-                                XiaouBlue.copy(alpha = if (dark) 0.10f else 0.14f),
+                                XiaouBlue.copy(alpha = if (dark) 0.08f else 0.10f),
                                 Color.Transparent,
                             ),
                         ),
@@ -1386,8 +1383,14 @@ private fun BrandProfileCard() {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(58.dp)
-                    .clip(CircleShape)
-                    .border(1.5.dp, XiaouBlue.copy(alpha = 0.55f), CircleShape),
+                    .shadow(
+                        elevation = 4.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.08f),
+                        spotColor = Color.Black.copy(alpha = 0.14f),
+                    )
+                    .clip(CircleShape),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
