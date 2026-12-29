@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -63,8 +64,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.openschedule.R
 import com.openschedule.core.ui.LocalIsDarkTheme
@@ -158,10 +162,11 @@ private class AssistantPanelState {
 internal fun AssistantPanelHost(
     panel: String,
     focusOnOpen: Boolean,
+    collapsedHint: String,
     onFocusConsumed: () -> Unit,
     onDismissRequest: () -> Unit,
     onVisibilityChange: (Boolean) -> Unit,
-    content: @Composable (panel: String, autoFocus: Boolean, onAutoFocusConsumed: () -> Unit) -> Unit,
+    content: @Composable (panel: String, autoFocus: Boolean, onAutoFocusConsumed: () -> Unit, collapsed: Boolean, onExpand: () -> Unit) -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
@@ -170,6 +175,8 @@ internal fun AssistantPanelHost(
     var visible by remember { mutableStateOf(false) }
     var shownPanel by remember { mutableStateOf("") }
     var landed by remember { mutableStateOf(false) }
+    var collapsed by remember { mutableStateOf(false) }
+    var hintShown by remember { mutableStateOf(false) }
     val dismiss by rememberUpdatedState(onDismissRequest)
     val visibility by rememberUpdatedState(onVisibilityChange)
 
@@ -181,11 +188,20 @@ internal fun AssistantPanelHost(
             if (!visible) {
                 state.reset()
                 landed = false
+                // 从悬浮球点进对话：先只出输入框，和键盘一起升起，不先弹一整张 80% 白卡再等键盘。
+                val barOpen = focusOnOpen && panel == "chat"
+                collapsed = barOpen
+                hintShown = barOpen && collapsedHint.isNotEmpty()
+                if (barOpen) state.target = AssistantDetent.BAR
                 visible = true
                 visibility(true)
-                coroutineScope {
-                    launch { state.open.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 460f)) }
-                    launch { state.level.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 380f)) }
+                if (barOpen) {
+                    state.open.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 440f))
+                } else {
+                    coroutineScope {
+                        launch { state.open.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 460f)) }
+                        launch { state.level.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 380f)) }
+                    }
                 }
                 landed = true
             } else if (state.open.value < 1f) {
@@ -196,12 +212,14 @@ internal fun AssistantPanelHost(
             }
         } else if (visible) {
             landed = false
+            hintShown = false
             keyboard?.hide()
             state.open.animateTo(0f, spring(dampingRatio = 1f, stiffness = 520f))
             visible = false
             visibility(false)
             state.reset()
             shownPanel = ""
+            collapsed = false
         }
     }
 
@@ -217,7 +235,7 @@ internal fun AssistantPanelHost(
     val gap = with(density) { 8.dp.toPx() }
     val side = with(density) { 12.dp.toPx() }
     val maxWidth = with(density) { 640.dp.toPx() }
-    val minBar = with(density) { 58.dp.toPx() }
+    val minBar = with(density) { 52.dp.toPx() }
     val startWidth = with(density) { 280.dp.toPx() }
     val corner = with(density) { 28.dp.toPx() }
     val orb = with(density) { 44.dp.toPx() }
@@ -243,10 +261,13 @@ internal fun AssistantPanelHost(
             room = height - keys - top,
         )
         val h = state.heights.at(state.level.value)
-        // 内容始终按整窗宽度排版，开场从胶囊长宽时只裁外框，不逐帧重排文字。
-        state.contentWidth = width
-        state.contentHeight = h
-        val kWidth = lerp(minOf(width - 2 * side, startWidth), width, k)
+        val barWidth = minOf(width - 2 * side, maxWidth)
+        // 输入胶囊态按胶囊宽度排版；展开后按整窗宽度排版，开场/变身只裁外框，不逐帧重排文字。
+        state.contentWidth = if (collapsed) barWidth else width
+        // 胶囊态内容按整张弹窗高度排好，只露出底部输入框那一截。
+        val holdBar = collapsed && state.target == AssistantDetent.BAR && state.level.value < 0.04f
+        state.contentHeight = if (holdBar) state.heights.at(1f) else h
+        val kWidth = lerp(barWidth, width, k)
         val end = Rect((width - kWidth) / 2f, bottom - h, (width + kWidth) / 2f, bottom)
         val p = state.open.value
         // 从底部中间一条输入胶囊开始长出来，比卡片窄，宽度随 k 舒展。
@@ -267,6 +288,18 @@ internal fun AssistantPanelHost(
     fun shape(): RoundedCornerShape {
         val low = 28.dp * (1f - state.level.value.coerceIn(0f, 1f))
         return RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomEnd = low, bottomStart = low)
+    }
+
+    /** 从胶囊输入条展开成对话弹窗：先收起键盘，卡片长到 80% 后再把对话内容淡进来。 */
+    val expand: () -> Unit = {
+        if (collapsed) {
+            hintShown = false
+            keyboard?.hide()
+            scope.launch {
+                state.moveTo(AssistantDetent.SHEET)
+                collapsed = false
+            }
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -307,9 +340,7 @@ internal fun AssistantPanelHost(
                 .background(paper)
                 .semantics {
                     if (state.level.value < 0.04f) {
-                        customActions = listOf(CustomAccessibilityAction("展开对话") {
-                            scope.launch { state.moveTo(AssistantDetent.SHEET) }; true
-                        })
+                        customActions = listOf(CustomAccessibilityAction("展开对话") { expand(); true })
                     }
                 }
                 .drawWithContent {
@@ -340,14 +371,20 @@ internal fun AssistantPanelHost(
                     .graphicsLayer { alpha = ((state.open.value - 0.28f) / 0.62f).coerceIn(0f, 1f) }
                     .consumeWindowInsets(WindowInsets.systemBars.union(WindowInsets.ime).union(WindowInsets.displayCutout)),
             ) {
-                Box(Modifier.fillMaxSize().padding(top = 18.dp)) {
+                Box(Modifier.fillMaxSize().padding(top = if (collapsed) 0.dp else 18.dp)) {
                     AnimatedContent(
-                        targetState = shownPanel,
+                        targetState = shownPanel to collapsed,
                         transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(140)) },
                         label = "assistantPanelContent",
                         modifier = Modifier.fillMaxSize(),
-                    ) { current ->
-                        content(current, focusOnOpen && landed && current == "chat", onFocusConsumed)
+                    ) { (current, isCollapsed) ->
+                        content(
+                            current,
+                            focusOnOpen && current == "chat" && (isCollapsed || landed),
+                            onFocusConsumed,
+                            isCollapsed,
+                            expand,
+                        )
                     }
                 }
             }
@@ -382,37 +419,39 @@ internal fun AssistantPanelHost(
                 state.moveTo(to)
             }
         }
-        Box(
-            Modifier
-                .layout { measurable, constraints ->
-                    val r = card(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-                    val hPx = with(density) { 28.dp.roundToPx() }
-                    val placeable = measurable.measure(
-                        Constraints.fixed(r.width.roundToInt().coerceAtLeast(0), hPx),
-                    )
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        placeable.place(r.left.roundToInt(), r.top.roundToInt())
-                    }
-                }
-                .graphicsLayer { alpha = ((state.open.value - 0.35f) / 0.45f).coerceIn(0f, 1f) }
-                .draggable(orientation = Orientation.Vertical, state = drag, onDragStopped = pulled)
-                .clickable(interactionSource = null, indication = null, onClickLabel = "切换弹窗和铺满") {
-                    keyboard?.hide()
-                    scope.launch {
-                        state.moveTo(
-                            if (state.target == AssistantDetent.FULL) AssistantDetent.SHEET else AssistantDetent.FULL,
-                        )
-                    }
-                },
-            contentAlignment = Alignment.TopCenter,
-        ) {
+        if (!collapsed) {
             Box(
                 Modifier
-                    .padding(top = 10.dp)
-                    .size(width = 40.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(handleColor),
-            )
+                    .layout { measurable, constraints ->
+                        val r = card(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+                        val hPx = with(density) { 28.dp.roundToPx() }
+                        val placeable = measurable.measure(
+                            Constraints.fixed(r.width.roundToInt().coerceAtLeast(0), hPx),
+                        )
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.place(r.left.roundToInt(), r.top.roundToInt())
+                        }
+                    }
+                    .graphicsLayer { alpha = ((state.open.value - 0.35f) / 0.45f).coerceIn(0f, 1f) }
+                    .draggable(orientation = Orientation.Vertical, state = drag, onDragStopped = pulled)
+                    .clickable(interactionSource = null, indication = null, onClickLabel = "切换弹窗和铺满") {
+                        keyboard?.hide()
+                        scope.launch {
+                            state.moveTo(
+                                if (state.target == AssistantDetent.FULL) AssistantDetent.SHEET else AssistantDetent.FULL,
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    Modifier
+                        .padding(top = 10.dp)
+                        .size(width = 40.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(handleColor),
+                )
+            }
         }
         // 小U蹲在卡片上沿靠右，卡片顶到状态栏以下时隐去。
         Box(
@@ -438,7 +477,8 @@ internal fun AssistantPanelHost(
                     scaleX = scale
                     scaleY = scale
                 }
-                .pointerInput(Unit) { detectTapGestures { } },
+                // 胶囊态不拦触摸：小U压在发送键上方时，点按仍要落到输入条/发送键上。
+                .then(if (collapsed) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { } }),
         ) {
             Image(
                 painter = painterResource(R.drawable.xiaou_brand),
@@ -450,6 +490,37 @@ internal fun AssistantPanelHost(
                     .clip(CircleShape)
                     .background(XiaouBlue),
             )
+        }
+        // 胶囊态上方的小气泡：像岱宗盒子一样给小U一句提示，点气泡展开对话弹窗。
+        if (collapsed && hintShown && collapsedHint.isNotEmpty()) {
+            Box(
+                Modifier
+                    .layout { measurable, constraints ->
+                        val r = card(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+                        val maxW = (r.width - orb - with(density) { 30.dp.toPx() }).roundToInt().coerceAtLeast(120)
+                        val placeable = measurable.measure(Constraints(maxWidth = maxW))
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            val x = (r.left + with(density) { 10.dp.toPx() }).roundToInt()
+                            val y = (r.top - placeable.height - with(density) { 4.dp.toPx() }).roundToInt()
+                            placeable.place(x, y)
+                        }
+                    }
+                    .graphicsLayer { alpha = ((state.open.value - 0.35f) / 0.45f).coerceIn(0f, 1f) }
+                    .shadow(3.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (dark) Color(0xFF262B34) else Color.White)
+                    .clickable(onClickLabel = "展开对话") { expand() }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    collapsedHint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (dark) Color(0xFFF3F5F8) else Color(0xFF17181B),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

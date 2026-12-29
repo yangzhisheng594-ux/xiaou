@@ -191,10 +191,15 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
     AssistantPanelHost(
         panel = s.panel,
         focusOnOpen = focusChat,
+        collapsedHint = when {
+            s.config.url() == null -> "先接一个模型，填好 API Key 就能开聊"
+            s.lines.isEmpty() -> "今天想让我帮你做点什么？"
+            else -> "点这里展开对话"
+        },
         onFocusConsumed = { focusChat = false },
         onDismissRequest = { fromChat = false; focusChat = false; s.panel = "" },
         onVisibilityChange = { sheetMounted = it },
-    ) { currentPanel, autoFocus, onAutoFocusConsumed ->
+    ) { currentPanel, autoFocus, onAutoFocusConsumed, isCollapsed, onExpand ->
         val close = {
             if (fromChat && currentPanel != "chat") { fromChat = false; s.panel = "chat" }
             else { fromChat = false; focusChat = false; s.panel = "" }
@@ -214,7 +219,9 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                     command == "读屏" || command == "问这一屏" || command.startsWith("点击") || command.startsWith("输入") -> s.requestAccess(command)
                     else -> s.send(graph)
                 }
-            }, speak, { fromChat = true; s.panel = "model" }, call = { callOpen = true }, autoFocus = autoFocus, onAutoFocusConsumed = onAutoFocusConsumed)
+            }, speak, { fromChat = true; s.panel = "model" }, call = { callOpen = true },
+                autoFocus = autoFocus, onAutoFocusConsumed = onAutoFocusConsumed,
+                collapsed = isCollapsed, onExpand = onExpand)
         } else {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -287,6 +294,90 @@ private val EXTRA_ABILITIES = listOf(
     Ability("饭卡还剩多少", "饭卡还剩多少", Icons.Rounded.CreditCard),
 )
 
+/** 胶囊态和弹窗态共用的底部输入条；[bare] 时去掉内层白底/描边/投影，由外层胶囊卡片当壳。 */
+@Composable
+private fun AgentComposer(
+    s: AssistantState,
+    bare: Boolean,
+    focusRequester: FocusRequester,
+    onRequestKeyboard: () -> Unit,
+    micClick: () -> Unit,
+    listening: Boolean,
+    pickImage: () -> Unit,
+    canSend: Boolean,
+    sendDark: Boolean,
+    onSend: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(30.dp),
+        color = if (bare) Color.Transparent else agentCard(),
+        border = if (bare) null else BorderStroke(1.dp, agentLine()),
+        shadowElevation = if (bare) 0.dp else 4.dp,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = pickImage,
+                enabled = !s.busy, modifier = Modifier.size(48.dp),
+            ) { Icon(Icons.Rounded.Image, "选择图片", tint = agentInk().copy(alpha = 0.78f)) }
+            Box(
+                Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 2.dp)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.type == PointerEventType.Press && !s.busy) onRequestKeyboard()
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (s.draft.isEmpty()) Text(if (listening) "正在听，再点一次麦克风结束" else "发消息或问小U…", fontSize = 15.sp, color = agentMuted().copy(alpha = 0.72f), maxLines = 1)
+                BasicTextField(
+                    value = s.draft,
+                    onValueChange = { s.draft = it.take(6000); s.failure = "" },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                    enabled = !s.busy,
+                    maxLines = 4,
+                    textStyle = TextStyle(fontSize = 15.sp, color = agentInk()),
+                    cursorBrush = SolidColor(agentAccent()),
+                )
+            }
+            IconButton(micClick, enabled = !s.busy, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Mic, "语音输入", tint = if (listening) Color(0xFFD5483B) else agentInk().copy(alpha = 0.78f), modifier = Modifier.size(21.dp))
+            }
+            Box(
+                modifier = Modifier.size(48.dp).clip(CircleShape).clickable(
+                    enabled = canSend,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClickLabel = "发送",
+                    onClick = onSend,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    modifier = Modifier.size(40.dp),
+                    shape = CircleShape,
+                    color = if (canSend) agentInk() else agentField(),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Send,
+                            null,
+                            Modifier.size(19.dp),
+                            tint = if (canSend) {
+                                if (sendDark) Color(0xFF14161A) else Color.White
+                            } else agentMuted().copy(alpha = 0.6f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Chat(
@@ -297,6 +388,8 @@ private fun Chat(
     call: () -> Unit,
     autoFocus: Boolean,
     onAutoFocusConsumed: () -> Unit,
+    collapsed: Boolean,
+    onExpand: () -> Unit,
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) s.replacePhoto(it) }
     val list = rememberLazyListState()
@@ -392,6 +485,29 @@ private fun Chat(
         }
     }
     val greeting = when (hour) { in 5..8 -> "早安"; in 9..11 -> "上午好"; in 12..13 -> "中午好"; in 14..17 -> "下午好"; else -> "晚上好" }
+    val pickImage: () -> Unit = {
+        if (collapsed) onExpand()
+        runCatching { picker.launch("image/*") }.onFailure { s.failure = "找不到图片选择器" }
+    }
+    val submit: () -> Unit = {
+        if (collapsed) onExpand()
+        send()
+    }
+    val requestKeyboardNow: () -> Unit = { requestKeyboard.value() }
+    val canSend = !s.busy && (s.draft.isNotBlank() || s.photo != null)
+    val sendDark = LocalIsDarkTheme.current
+
+    // 从悬浮球点开时只挂一条底部输入胶囊：上面不铺 80% 白卡，和键盘一起升起；发消息/点气泡/选图再展开。
+    if (collapsed) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            AgentComposer(
+                s = s, bare = true, focusRequester = focusRequester,
+                onRequestKeyboard = requestKeyboardNow, micClick = micClick, listening = listening,
+                pickImage = pickImage, canSend = canSend, sendDark = sendDark, onSend = submit,
+            )
+        }
+        return
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 10.dp)) {
         // 顶部：新 Logo 圆章 + 状态，右四个白底圆钮（问这一屏 / 通话 / 模型设置 / 清空）
@@ -567,76 +683,11 @@ private fun Chat(
         }
         Spacer(Modifier.height(8.dp))
         // 白底胶囊输入条：豆包式「底部单条输入 + 右侧墨黑主按钮」
-        val canSend = !s.busy && (s.draft.isNotBlank() || s.photo != null)
-        val sendDark = LocalIsDarkTheme.current
-        Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = agentCard(),
-            border = BorderStroke(1.dp, agentLine()),
-            shadowElevation = 4.dp,
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = { runCatching { picker.launch("image/*") }.onFailure { s.failure = "找不到图片选择器" } },
-                    enabled = !s.busy, modifier = Modifier.size(48.dp),
-                ) { Icon(Icons.Rounded.Image, "选择图片", tint = agentInk().copy(alpha = 0.78f)) }
-                Box(
-                    Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 2.dp)
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    if (event.type == PointerEventType.Press && !s.busy) requestKeyboard.value()
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (s.draft.isEmpty()) Text(if (listening) "正在听，再点一次麦克风结束" else "发消息或问小U…", fontSize = 15.sp, color = agentMuted().copy(alpha = 0.72f), maxLines = 1)
-                    BasicTextField(
-                        value = s.draft,
-                        onValueChange = { s.draft = it.take(6000); s.failure = "" },
-                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                        enabled = !s.busy,
-                        maxLines = 4,
-                        textStyle = TextStyle(fontSize = 15.sp, color = agentInk()),
-                        cursorBrush = SolidColor(agentAccent()),
-                    )
-                }
-                IconButton(micClick, enabled = !s.busy, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Mic, "语音输入", tint = if (listening) Color(0xFFD5483B) else agentInk().copy(alpha = 0.78f), modifier = Modifier.size(21.dp))
-                }
-                Box(
-                    modifier = Modifier.size(48.dp).clip(CircleShape).clickable(
-                        enabled = canSend,
-                        role = androidx.compose.ui.semantics.Role.Button,
-                        onClickLabel = "发送",
-                        onClick = send,
-                    ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = CircleShape,
-                        color = if (canSend) agentInk() else agentField(),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.Send,
-                                null,
-                                Modifier.size(19.dp),
-                                tint = if (canSend) {
-                                    if (sendDark) Color(0xFF14161A) else Color.White
-                                } else agentMuted().copy(alpha = 0.6f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        AgentComposer(
+            s = s, bare = false, focusRequester = focusRequester,
+            onRequestKeyboard = requestKeyboardNow, micClick = micClick, listening = listening,
+            pickImage = pickImage, canSend = canSend, sendDark = sendDark, onSend = send,
+        )
     }
     if (askScreen) AlertDialog(onDismissRequest = { askScreen = false }, title = { Text("问这一屏") },
         confirmButton = { TextButton({

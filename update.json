@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha22",
-  "title": "小U · 0.1.0-alpha22 悬浮球去掉白描边",
-  "notes": "悬浮球去掉外圈白描边和多余白环，新 Logo 直接做成干净圆形，投影调轻；助手卡片上沿的小U圆徽同步去掉白边。沿用 alpha21 的输入法修复与 alpha20 面板动效。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha22",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha22/xiaou-0.1.0-alpha22.apk",
-  "sha256": "89d4270c2290bf1085109b2ed73d6558146ec362f9d1d64a0f9df9e847eed2f9",
+  "version": "0.1.0-alpha23",
+  "title": "小U · 0.1.0-alpha23 输入框和键盘一起弹出",
+  "notes": "点悬浮球不再先弹 80% 白卡：先浮出白色输入胶囊和一句小U气泡提示，键盘同时升起、输入框贴着键盘上沿，页面变暗；点气泡/发消息/选图后再展开成对话弹窗。沿用 alpha22 去白描边与 alpha21 输入法修复。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha23",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha23/xiaou-0.1.0-alpha23.apk",
+  "sha256": "7fea0fb9a0e80f64e2079bb220b9f8098418f495f6cde2531653350104b69ffc",
   "sizeBytes": 73075024
 }
