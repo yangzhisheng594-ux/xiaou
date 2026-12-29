@@ -1,0 +1,4 @@
+岱宗盒子 · https://github.com/xjtu-dzhz/dzhz · v6.6.7 · GPL-3.0
+岱宗盒子 Compose 控件库 · https://github.com/xjtu-dzhz/compose-dzhz-ui · GPL-3.0
+移植/参考范围：跳一跳小游戏（app/src/main/java/com/openschedule/app/hop/HopGame.kt、HopRender.kt、HopScreen.kt、HopSkins.kt 及 GameSound.kt、GameHaptics.kt）；部分液态玻璃导航、分段标签、滑动确认、学堂首页布局与小U助手面板动效参考。
+修改说明：已做小U华农本土化改造（地标素材、文案、配色与界面适配），修改后源码随本仓库以 AGPL-3.0 发布。

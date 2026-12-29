@@ -34,6 +34,7 @@
 
 - [x] 选择并加入根目录 `LICENSE`（AGPL-3.0）。
 - [x] 加入 `NOTICE`：品牌、第三方依赖、天气数据与行政区划数据署名。
+- [x] 岱宗盒子（`xjtu-dzhz/dzhz` 与 `xjtu-dzhz/compose-dzhz-ui`，GPL-3.0）移植与参考代码：已在 `NOTICE`、README 致谢和 `third_party/dzhz/` 登记来源、许可与修改说明；修改后整体以 AGPL-3.0 分发。
 - [ ] 确认 `798QuSiBa` 移植代码的版权与许可；原作者是项目作者时，仍需在 NOTICE 里说明来源。
 - [ ] 确认是否参考/复制了 shiguangschedule 的代码；若复制，按其许可证保留声明。
 - [ ] 插件市场目录中加入每一项的许可证、来源与 SHA-256。

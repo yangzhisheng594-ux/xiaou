@@ -42,3 +42,9 @@ Copyright (C) 2026 PanSomeone
 助手中使用了 Mika 的源码和适配后的组件，Copyright 2026 wangzan101，
 依据 Apache License 2.0 分发，详见 third_party/mika/LICENSE、NOTICE 和 ORIGIN。
 Shizuku API 与 Provider 由 RikkaApps 维护，依据 MIT License 分发，详见 third_party/shizuku/LICENSE。
+岱宗盒子（https://github.com/xjtu-dzhz/dzhz）及岱宗盒子 Compose 控件库
+（https://github.com/xjtu-dzhz/compose-dzhz-ui），Copyright (C) 岱宗盒子项目作者与
+贡献者，依据 GNU General Public License v3.0（GPL-3.0）分发。小U 的跳一跳小游戏、
+部分液态玻璃导航/首页布局与小U助手动效移植或参考自岱宗盒子并做华农本土化修改；
+完整许可与来源见 third_party/dzhz/LICENSE、ORIGIN 和 NOTICE。应用整体以
+AGPL-3.0 分发，与 GPL-3.0 兼容。

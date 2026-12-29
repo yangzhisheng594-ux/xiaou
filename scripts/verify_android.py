@@ -15,7 +15,8 @@ APK = ROOT / 'app/build/outputs/apk/debug/app-debug.apk'
 MODULES = ('app', 'adapter/zhengfang', 'core/model', 'core/data', 'feature/settings',
            'feature/plugins', 'feature/timetable', 'plugin/hotwater', 'plugin/scores')
 LICENSES = ('LICENSE', 'NOTICE', 'core/plugin-api/LICENSE', 'third_party/mika/LICENSE',
-            'third_party/mika/NOTICE', 'third_party/mika/ORIGIN', 'third_party/shizuku/LICENSE')
+            'third_party/mika/NOTICE', 'third_party/mika/ORIGIN', 'third_party/shizuku/LICENSE',
+            'third_party/dzhz/LICENSE', 'third_party/dzhz/NOTICE', 'third_party/dzhz/ORIGIN')
 
 
 def require(condition, message):

@@ -22,7 +22,7 @@ abstract class CollectLicenses : Sync() {
 androidComponents.onVariants { variant ->
     val collect = tasks.register<CollectLicenses>("collect${variant.name.replaceFirstChar(Char::uppercaseChar)}Licenses") {
         from(rootProject.projectDir) {
-            include("LICENSE", "NOTICE", "core/plugin-api/LICENSE", "third_party/mika/*", "third_party/shizuku/LICENSE")
+            include("LICENSE", "NOTICE", "core/plugin-api/LICENSE", "third_party/mika/*", "third_party/shizuku/LICENSE", "third_party/dzhz/*")
             into("licenses")
         }
     }
