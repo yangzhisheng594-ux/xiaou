@@ -106,6 +106,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -456,6 +457,7 @@ fun AppShell(
         AssistantState(context.applicationContext as android.app.Application)
     }
     var showTasks by rememberSaveable { mutableStateOf(false) }
+    var campusImmersive by remember { mutableStateOf(false) }
     LaunchedEffect(requestedDestination, requestedScreenshotPath, showOnboarding) {
         if (requestedDestination == "todos" && !showOnboarding) {
             openDestination("home")
@@ -469,14 +471,18 @@ fun AppShell(
             onDestinationConsumed()
         }
     }
+    // 华农 CAS/教务/校园卡页面统一走系统浏览器，避免内嵌 WebView 渲染缺块或卡死；无浏览器时才回退内嵌页。
+    val openExternal: (String) -> Unit = { url ->
+        if (!openSchoolUrl(context, url)) browserUrl = url
+    }
     val launchTool: (String) -> Unit = { key ->
         when {
             key.startsWith("hzau.") -> openNativeId = key
-            key in listOf("enroll", "evaluate") -> browserUrl = STUDY_URL
-            key == "portal" -> browserUrl = PORTAL_URL
+            key in listOf("enroll", "evaluate") -> openExternal(STUDY_URL)
+            key == "portal" -> openExternal(PORTAL_URL)
             key == "rain" -> yktOpen = true
-            key == "card" -> browserUrl = CARD_URL
-            key == "phone" -> browserUrl = PHONE_URL
+            key == "card" -> openExternal(CARD_URL)
+            key == "phone" -> openExternal(PHONE_URL)
             key in settings.disabledPlugins -> {
                 Toast.makeText(context, "已停用，可在插件管理中恢复", Toast.LENGTH_LONG).show()
                 openDestination("plugins")
@@ -496,12 +502,13 @@ fun AppShell(
                 CampusHome(timetable, announcements, announcementReadIds, { announcementToShow = it }, { assistant.skills.observe(it); launchTool(it) },
                     { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
-                    } }, refreshing, campusStatus, showTasks, scores.unread, { browserUrl = it }) { showTasks = false }
+                    } }, refreshing, campusStatus, showTasks, scores.unread, openExternal, { showTasks = false },
+                    onImmersiveChange = { campusImmersive = it })
             },
         ),
         PluginDestination(
             id = "guide", label = "办事指南", iconKey = "list", defaultOrder = 7,
-            content = { GuideList({ openDestination("home") }, { browserUrl = it }, { assistant.ask(it) }) },
+            content = { GuideList({ openDestination("home") }, openExternal, { assistant.ask(it) }) },
         ),
         PluginDestination(
             id = "materials", label = "资料库", iconKey = "list", defaultOrder = 8,
@@ -774,29 +781,57 @@ fun AppShell(
         LocalWallpaperActive provides (wallpaperFile != null),
         LocalLiquidBackdrop provides liquidBackdrop,
     ) {
+        val shellBg = if (campusImmersive) Color(0xFFF0F1F2) else MaterialTheme.colorScheme.background
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .background(shellBg),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .liquidBackdropSource(liquidBackdrop)
-                    .background(MaterialTheme.colorScheme.background),
+                    .background(shellBg),
             ) {
-            WallpaperBackground(wallpaperFile)
+            if (!campusImmersive) WallpaperBackground(wallpaperFile)
             CompositionLocalProvider(
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             ) {
             Scaffold(
                 containerColor = Color.Transparent,
             ) { innerPadding ->
+                val pageKey = when {
+                    yktOpen -> "ykt"
+                    browserUrl != null -> "browser"
+                    openNativeId != null -> "native:${openNativeId}"
+                    openModuleId != null -> "module:$openModuleId"
+                    wallpaperOpen -> "wallpaper"
+                    pluginSettingsId != null -> "pluginSettings:$pluginSettingsId"
+                    else -> "dest:${active.id}"
+                }
+                // 页面打开/返回缩放动效：新页 0.92 → 1 回弹并淡入，替代无过渡的硬切。
+                val pageScale = remember(pageKey) { Animatable(0.92f) }
+                val pageAlpha = remember(pageKey) { Animatable(0f) }
+                LaunchedEffect(pageKey) {
+                    pageScale.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+                }
+                LaunchedEffect(pageKey) {
+                    pageAlpha.animateTo(1f, tween(170, easing = FastOutSlowInEasing))
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
                 ) {
+                  Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = pageScale.value
+                            scaleY = pageScale.value
+                            alpha = pageAlpha.value
+                        },
+                  ) {
                     when {
                         yktOpen -> YuketangScreen { yktOpen = false }
                         browserUrl != null -> CampusBrowser(browserUrl!!) { browserUrl = null }
@@ -870,10 +905,12 @@ fun AppShell(
                             ScoresSettingsScreen(onBack = { pluginSettingsId = null })
                         else -> active.content()
                     }
+                  }
                 }
             }
             }
             }
+            if (!campusImmersive) {
             FloatingNav(
                 slots = navSlots,
                 destinations = destinations,
@@ -895,9 +932,10 @@ fun AppShell(
                     .navigationBarsPadding()
                     .padding(bottom = 10.dp),
             )
+            }
 
 
-            if (!showOnboarding && active.id != "games") {
+            if (!showOnboarding && active.id != "games" && !campusImmersive) {
                 AssistantOverlay(assistant, graph, launchTool)
                 SkillControls(assistant, { key -> openDestination("home"); launchTool(key) }, Modifier.align(Alignment.TopCenter))
             }
@@ -942,7 +980,7 @@ fun AppShell(
     announcementToShow?.let { announcement ->
         AnnouncementDialog(
             announcement = announcement,
-            openSource = { browserUrl = it },
+            openSource = openExternal,
             onDismiss = {
                 graph.announcementStore.markRead(announcement.id)
                 announcementToShow = null

@@ -1,5 +1,8 @@
 package com.openschedule.app
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -31,11 +34,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.openschedule.core.data.Announcement
-import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.core.ui.LiquidGlassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,6 +51,13 @@ internal const val STUDY_URL = "https://jyjx.hzau.edu.cn/personal-center"
 internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/main.html"
 internal const val CARD_URL = "https://ykt.hzau.edu.cn/"
 internal const val PHONE_URL = "https://www.hzau.edu.cn/info/1036/11994.htm"
+
+/** 学校系统统一交给系统浏览器（CAS 登录/重定向兼容性远好于内嵌 WebView）；失败时返回 false 由调用方兜底。 */
+internal fun openSchoolUrl(context: Context, url: String): Boolean = runCatching {
+    context.startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+}.isSuccess
 internal data class CampusTool(val key: String, val title: String, val icon: ImageVector, val hint: String = "")
 internal val sections = linkedMapOf(
     "教务与课程" to listOf(
@@ -123,7 +136,7 @@ internal fun CampusHome(
     announcements: List<Announcement>, readIds: Set<String>,
     show: (Announcement) -> Unit, launch: (String) -> Unit, ask: (String) -> Unit,
     refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, unreadScores: Boolean,
-    open: (String) -> Unit, consumed: () -> Unit,
+    open: (String) -> Unit, consumed: () -> Unit, onImmersiveChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
@@ -139,16 +152,46 @@ internal fun CampusHome(
     fun saveTasks(next: List<String>) { tasks = next; prefs.edit().putString("tasks", tasks.joinToString("\n")).apply() }
     val back = { page = ""; keyword = "" }
     BackHandler(page.isNotEmpty() || guide >= 0) { if (guide >= 0) guide = -1 else back() }
+    LaunchedEffect(page == "消息") { onImmersiveChange(page == "消息") }
+    DisposableEffect(Unit) { onDispose { onImmersiveChange(false) } }
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val select: (CampusTool) -> Unit = { item -> launch(item.key) }
     val scroll = rememberScrollState()
     val pageScroll = rememberScrollState()
     LaunchedEffect(page) { pageScroll.scrollTo(0) }
+    val campusPageScale = remember(page) { Animatable(0.93f) }
+    LaunchedEffect(page) {
+        campusPageScale.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+    }
     if (guide >= 0) {
         GuideList({ guide = -1 }, open, ask, guide)
         return
     }
-    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.verticalScroll(if (page.isEmpty()) scroll else pageScroll)
+    if (page == "消息") {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            scaleX = campusPageScale.value
+            scaleY = campusPageScale.value
+        }.semantics { testTagsAsResourceId = true }) {
+            NoticeCenter(
+                announcements = announcements,
+                readIds = readIds,
+                show = show,
+                refresh = refresh,
+                refreshing = refreshing,
+                campusStatus = campusStatus,
+                tasks = tasks,
+                onSaveTasks = ::saveTasks,
+                todo = todo,
+                onTodoChange = { todo = it },
+                onBack = back,
+            )
+        }
+        return
+    }
+    Column(Modifier.fillMaxSize().graphicsLayer {
+        scaleX = campusPageScale.value
+        scaleY = campusPageScale.value
+    }.semantics { testTagsAsResourceId = true }.verticalScroll(if (page.isEmpty()) scroll else pageScroll)
         .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 138.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (page) {
             "查找" -> {
@@ -166,31 +209,6 @@ internal fun CampusHome(
                 val results = tools.filter { (it.title + it.hint).contains(query, true) }
                 if (query.isNotEmpty()) ResourceResults(query, results.isEmpty(), announcements, show) { guide = it }
                 ToolTiles(results, 3, unreadScores, select)
-            }
-            "消息" -> {
-                CampusTitle("通知中心", back) { IconButton(refresh, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, "刷新公告") } }
-                LiquidGlassTabBar(
-                    titles = listOf("公告", "待办 · ${tasks.size}"),
-                    selectedIndex = if (todo) 1 else 0,
-                    onSelect = { todo = it == 1 },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (todo) {
-                    OutlinedTextField(keyword, { keyword = it.lineSequence().first().take(120) }, Modifier.fillMaxWidth(), singleLine = true,
-                        placeholder = { Text("添加待办") }, trailingIcon = {
-                            IconButton({ saveTasks((tasks + keyword.trim()).distinct()); keyword = "" }, enabled = keyword.isNotBlank()) {
-                                Icon(Icons.Rounded.Add, "添加")
-                            }
-                        })
-                    if (tasks.isEmpty()) Text("还没有待办")
-                    tasks.forEach { task -> key(task) { TaskItem(task) { saveTasks(tasks - task) } } }
-                } else {
-                    if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(campusStatus, style = MaterialTheme.typography.bodySmall)
-                    announcements.forEach { item -> ListItem(
-                        headlineContent = { Text(item.title, fontWeight = if (item.id in readIds) FontWeight.Normal else FontWeight.Bold) },
-                        supportingContent = { Text((if (item.sourceUrl.isEmpty()) "小U" else "华农官网") + " · " + item.date) }, modifier = Modifier.clickable { show(item) }) }
-                }
             }
             "编辑" -> {
                 CampusTitle("常用功能", back)

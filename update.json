@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha33",
-  "title": "小U · 0.1.0-alpha33 流畅度与小游戏彩色改版",
-  "notes": "液态玻璃背景只录底栏附近采样带，去掉整页每帧双倍绘制，学堂卡片和子页更跟手；便当格卡片按压缩放改为图层动画不再逐帧重组；小游戏页按岱宗盒子彩色渐变卡片重做（合成华农主卡 + 休闲 + 棋类对弈）；补齐学堂便当格留白，资料库空状态加导入指引。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha33",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha33/xiaou-0.1.0-alpha33.apk",
-  "sha256": "c914b9f3e37f9b20b26910551abfb3ad4f63ae433bc6d17facac880882b562a4",
-  "sizeBytes": 72735312
+  "version": "0.1.0-alpha34",
+  "title": "小U · 0.1.0-alpha34 通知公告/成绩按岱宗盒子源码重做与华农网页修复",
+  "notes": "1. 通知公告按岱宗盒子 v6.6.7 源码 1:1 移植：40sp 展开大标题、13sp 副标题、40dp 白玻璃圆钮、45dp #F0F0F0 搜索胶囊（17sp）、32dp 白玻璃/半透明灰胶囊（14sp）、16dp 圆角白卡（16sp 标题/13sp 底行/8dp 卡距）、#F0F1F2 页底、#3482FF 主题色，待办收进右上角更多；2. 成绩页按岱宗 GpaCard/TermPanel/ScoreRow 源码重排：白底主题色流动主卡四列统计、学期白卡、20sp 分档分数、#E94634/#3482FF 分色；3. 华农网页（校园卡、选课、课程查询、评教、门户、黄页）统一改用系统浏览器，修复内嵌 WebView 白屏/卡死；4. 空教室筛选与刷新改为原地局部更新，切楼栋/楼层/日期/节次不再整页重建跳动；5. 卡片打开/返回缩放淡入动效保留。鸣谢：岱宗盒子 XJTUToolbox（GPL-3.0）及 Miuix 组件库，详见仓库 NOTICE 与 third_party/dzhz/。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha34",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha34/xiaou-0.1.0-alpha34.apk",
+  "sha256": "abd113345c68b2d3a49e56d8961542a4438a97648162eeeb7bea2a8a68dc6171",
+  "sizeBytes": 72751696
 }

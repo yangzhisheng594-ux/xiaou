@@ -36,7 +36,23 @@ fun NativePluginView(
     }
     Box(modifier = container) {
         AndroidView(
-            factory = { context -> factory() ?: MissingView(context) },
+            factory = { context ->
+                (factory() ?: MissingView(context)).apply {
+                    // 原生插件是真实 Android View，不继承 Compose 的 graphicsLayer 缩放，这里给视图本身做起停缩放。
+                    alpha = 0f
+                    scaleX = 0.94f
+                    scaleY = 0.94f
+                    post {
+                        animate()
+                            .alpha(1f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(240L)
+                            .setInterpolator(android.view.animation.DecelerateInterpolator())
+                            .start()
+                    }
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
         )
     }
