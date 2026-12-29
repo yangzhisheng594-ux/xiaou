@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha30",
-  "title": "小U · 0.1.0-alpha30 全 App 清透液态玻璃 + 账号隐私保护",
-  "notes": "全 App 卡片、弹窗、胶囊与资料卡升级为更清透的液态玻璃：去掉厚白毛玻璃和彩色描边，改为细灰光学边+内沿高光；学堂页改中性图标块和墨色标题条，周次胶囊与品牌资料卡同步玻璃化。我的页校园账号默认隐藏姓名与学号，只保留「华农统一账号」入口，点进去才看详情，同时修复账号行方形灰块；沿用 alpha29 的中性底栏与白灰地标。新增开源项目署名与致谢（岱宗盒子 GPL-3.0 等）。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha30",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha30/xiaou-0.1.0-alpha30.apk",
-  "sha256": "14c5af61450120ef3ed58c59be4864790b50cc567333f429b112922bdb7762f8",
+  "version": "0.1.0-alpha31",
+  "title": "小U · 0.1.0-alpha31 围棋落子音效修复",
+  "notes": "修复围棋落子像「落了两个子」的问题：去掉页面层重复播放的落子音效，普通落子只响一声干脆的棋子落盘声，提子只响提子音；数子阶段点死子仍保留轻提示音。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha31",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha31/xiaou-0.1.0-alpha31.apk",
+  "sha256": "5225f495dd1dda2360f47109cbd116dfb7657308c401af10d24fe332ef1e1832",
   "sizeBytes": 72718928
 }

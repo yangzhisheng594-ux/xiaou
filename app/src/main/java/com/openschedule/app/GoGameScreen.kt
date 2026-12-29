@@ -89,7 +89,6 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                 val before = state.board.lastMove
                 if (move != null) state.tapIntersection(move.x, move.y) else state.pass()
                 if (state.board.lastMove != before) {
-                    GameSound.play(Sfx.KNOCK, 0.62f)
                     haptics.tick()
                 }
                 version++
@@ -190,7 +189,8 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                                     GameSound.play(Sfx.SAD_TROMBONE, 0.4f)
                                     haptics.error()
                                 } else {
-                                    GameSound.play(Sfx.KNOCK, 0.68f)
+                                    // 落子/提子声音由 GoGameState 统一播放，这里只处理数子阶段点死子与触感，避免落子响两声。
+                                    if (phase == GoPhase.SCORING) GameSound.play(Sfx.KNOCK, 0.5f)
                                     haptics.tick()
                                 }
                                 version++
