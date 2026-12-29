@@ -233,7 +233,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
     Dialog(onDismissRequest = { hangUp() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier.fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF1C1710), Color(0xFF2A2114), Color(0xFF15120D))))
+                .background(Brush.verticalGradient(listOf(Color(0xFF101216), Color(0xFF171B22), Color(0xFF101216))))
                 .statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -250,10 +250,10 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                         .background(
                             Brush.radialGradient(
                                 when (phase) {
-                                    CallPhase.LISTENING -> listOf(Color(0xFFFFE76A), Color(0xFFF0B900), Color(0xFF8A6500))
-                                    CallPhase.SPEAKING -> listOf(Color(0xFFFFE0A0), Color(0xFFE39A2D), Color(0xFF7A4A12))
-                                    CallPhase.THINKING -> listOf(Color(0xFFFFD86B), Color(0xFFC98900), Color(0xFF5C3E08))
-                                    else -> listOf(Color(0xFF5A4A2E), Color(0xFF33291A), Color(0xFF1C1710))
+                                    CallPhase.LISTENING -> listOf(Color(0xFF8CC0FF), Color(0xFF4E8FE8), Color(0xFF1B3D78))
+                                    CallPhase.SPEAKING -> listOf(Color(0xFFB9D8FF), Color(0xFF6DAFFD), Color(0xFF2F5F9E))
+                                    CallPhase.THINKING -> listOf(Color(0xFF9CC4FF), Color(0xFF4F7FC7), Color(0xFF1E3866))
+                                    else -> listOf(Color(0xFF3B4657), Color(0xFF242C3A), Color(0xFF12161D))
                                 },
                             ),
                         )
@@ -268,7 +268,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                             else -> Icons.Rounded.PhoneInTalk
                         },
                         contentDescription = null,
-                        tint = if (phase == CallPhase.IDLE) Color.White else Color(0xFF2A2114),
+                        tint = if (phase == CallPhase.IDLE) Color.White else Color(0xFF102542),
                         modifier = Modifier.size(58.dp),
                     )
                 }
@@ -317,7 +317,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Rounded.Mic, "说话",
-                                    tint = if (phase == CallPhase.LISTENING) Color(0xFF3A2B05) else Color.White,
+                                    tint = if (phase == CallPhase.LISTENING) Color(0xFF102542) else Color.White,
                                     modifier = Modifier.size(28.dp),
                                 )
                             }

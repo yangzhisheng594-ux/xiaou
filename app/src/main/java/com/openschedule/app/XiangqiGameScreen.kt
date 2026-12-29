@@ -293,7 +293,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 drawCircle(Color(0xFFFFF6E3), radius = radius, center = center)
                 drawCircle(if (red) Color(0xFFB8322A) else Color(0xFF2C2C31), radius = radius * 0.82f, center = center, style = Stroke(stroke * 1.5f))
                 if (selected?.x == x && selected?.y == y) {
-                    drawCircle(Color(0xFFE0B23C), radius = radius * 1.08f, center = center, style = Stroke(stroke * 2.2f))
+                    drawCircle(Color(0xFF6DAFFD), radius = radius * 1.08f, center = center, style = Stroke(stroke * 2.2f))
                 }
                 if (snap.lastMove?.to?.x == x && snap.lastMove?.to?.y == y) {
                     drawCircle(Color(0xFF2E9B6E), radius = cell * 0.07f, center = Offset(center.x + radius * 0.72f, center.y - radius * 0.72f))

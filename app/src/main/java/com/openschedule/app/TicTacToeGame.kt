@@ -169,7 +169,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
             color = if (over) Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
         )
         Column(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(if (dark) Color(0xFF26231D) else Color(0xFFFFF3CC)).padding(10.dp),
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(if (dark) Color(0xFF1D222B) else Color(0xFFEEF2F7)).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (r in 0 until 3) {
@@ -190,13 +190,13 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                             enabled = enabled,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = RoundedCornerShape(18.dp),
-                            color = if (value == 0) MaterialTheme.colorScheme.surface else if (dark) Color(0xFF3A3220) else Color(0xFFFFF9EE),
+                            color = if (value == 0) MaterialTheme.colorScheme.surface else if (dark) Color(0xFF223044) else Color(0xFFEAF3FF),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 when (value) {
-                                    1 -> Text("✕", fontSize = 42.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFFB7D89B) else Color(0xFF4F7260))
-                                    2 -> Text("○", fontSize = 40.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFFF3B58A) else Color(0xFFA65E32))
+                                    1 -> Text("✕", fontSize = 42.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFF8FBEFF) else Color(0xFF2F6FD6))
+                                    2 -> Text("○", fontSize = 40.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFFF3F5F8) else Color(0xFF17181B))
                                 }
                             }
                         }

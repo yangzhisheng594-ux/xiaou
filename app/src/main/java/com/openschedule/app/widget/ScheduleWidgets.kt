@@ -108,7 +108,7 @@ object WidgetDataHelper {
     const val ACTION_HOTWATER_REFRESH = "com.openschedule.widget.ACTION_HOTWATER_REFRESH"
 
     internal val COURSE_ACCENT_BARS = intArrayOf(
-        0xFFB8860B.toInt(), // butter / honey
+        0xFF2F6FD6.toInt(), // brand blue
         0xFF6F8F4E.toInt(), // sage
         0xFFC97B4A.toInt(), // peach
         0xFF6B9BC0.toInt(), // sky
@@ -131,7 +131,7 @@ object WidgetDataHelper {
     )
 
     internal val COURSE_CARD_FILLS = intArrayOf(
-        0xFFFFE9A6.toInt(),
+        0xFFE3EEFB.toInt(),
         0xFFDCEBCF.toInt(),
         0xFFFFDCC7.toInt(),
         0xFFD6E8F5.toInt(),
@@ -154,7 +154,7 @@ object WidgetDataHelper {
     )
 
     internal val COURSE_CARD_TEXTS = intArrayOf(
-        0xFF5C4500.toInt(),
+        0xFF1F3B63.toInt(),
         0xFF31471F.toInt(),
         0xFF6B3618.toInt(),
         0xFF1F4560.toInt(),
@@ -873,11 +873,11 @@ object WidgetUpdater {
             strokeWidth = 1.5f
         }
         val todayColBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkMode) Color.parseColor("#1EFFD400") else Color.parseColor("#14B8860B")
+            color = if (darkMode) Color.parseColor("#1E6DAFFD") else Color.parseColor("#146DAFFD")
             style = Paint.Style.FILL
         }
         val todayPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkMode) Color.parseColor("#FFD400") else Color.parseColor("#946200")
+            color = if (darkMode) Color.parseColor("#8FBEFF") else Color.parseColor("#2F6FD6")
             style = Paint.Style.FILL
         }
         val dayTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -909,12 +909,12 @@ object WidgetUpdater {
                 canvas.drawRoundRect(pillRect, 14f, 14f, todayPillPaint)
             }
             dayTextPaint.color = when {
-                isToday -> if (darkMode) Color.parseColor("#1F1B12") else Color.WHITE
+                isToday -> if (darkMode) Color.parseColor("#10233F") else Color.WHITE
                 darkMode -> Color.parseColor("#F1F5F9")
                 else -> Color.parseColor("#1E293B")
             }
             dateTextPaint.color = when {
-                isToday -> if (darkMode) Color.parseColor("#3A3220") else Color.parseColor("#FFE9A8")
+                isToday -> if (darkMode) Color.parseColor("#1E3A5F") else Color.parseColor("#EAF3FF")
                 darkMode -> Color.parseColor("#94A3B8")
                 else -> Color.parseColor("#64748B")
             }

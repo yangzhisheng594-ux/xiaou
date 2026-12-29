@@ -160,10 +160,9 @@ import com.openschedule.core.ui.LiquidFusionStyle
 import com.openschedule.core.ui.LiquidFusionRenderer
 import com.openschedule.core.ui.LocalLiquidBackdrop
 import com.openschedule.core.ui.LocalBrandAccent
-import com.openschedule.core.ui.XiaouCream
-import com.openschedule.core.ui.XiaouHoney
+import com.openschedule.core.ui.XiaouBlue
 import com.openschedule.core.ui.XiaouInk
-import com.openschedule.core.ui.XiaouYellow
+import com.openschedule.core.ui.XiaouLine
 import com.openschedule.core.ui.ScreenHeader
 import com.openschedule.feature.home.HomeAppEntry
 import com.openschedule.feature.home.HomeScreen
@@ -783,30 +782,6 @@ fun AppShell(
                     .liquidBackdropSource(liquidBackdrop)
                     .background(MaterialTheme.colorScheme.background),
             ) {
-            // 奶白画布上的暖黄/蜜桃柔光，给玻璃底栏和纸面卡提供品牌氛围
-            val ambientDark = LocalIsDarkTheme.current
-            Canvas(Modifier.matchParentSize()) {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            XiaouYellow.copy(alpha = if (ambientDark) 0.10f else 0.20f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.92f, size.height * 0.06f),
-                        radius = size.width * 0.92f,
-                    ),
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFFFB570).copy(alpha = if (ambientDark) 0.05f else 0.10f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.02f, size.height * 0.74f),
-                        radius = size.width * 0.95f,
-                    ),
-                )
-            }
             WallpaperBackground(wallpaperFile)
             CompositionLocalProvider(
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground,
@@ -1364,28 +1339,39 @@ private object WallpaperCache {
 @Composable
 private fun BrandProfileCard() {
     val shape = RoundedCornerShape(26.dp)
+    val dark = LocalIsDarkTheme.current
+    val surface = MaterialTheme.colorScheme.surface
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val ink = MaterialTheme.colorScheme.onSurface
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 10.dp)
             .shadow(
-                elevation = 8.dp,
+                elevation = 4.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = Color(0x24B98A00),
-                spotColor = Color(0x2EB98A00),
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.22f else 0.04f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.26f else 0.07f),
             )
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFFFFE75C), XiaouYellow, Color(0xFFFFCB00))))
-            .border(1.dp, Color.White.copy(alpha = 0.55f), shape),
+            .background(surface)
+            .border(1.dp, line, shape),
     ) {
+        // 白卡只留一点极淡的品牌蓝柔光，呼应 Logo，不做蓝底铺色
         Box(Modifier.matchParentSize()) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
-                    .size(170.dp)
-                    .offset(x = 46.dp, y = (-62).dp)
-                    .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.38f), Color.Transparent))),
+                    .size(150.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                XiaouBlue.copy(alpha = if (dark) 0.10f else 0.14f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
             )
         }
         Row(
@@ -1393,28 +1379,28 @@ private fun BrandProfileCard() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Image(
-                painter = painterResource(R.drawable.nailong_avatar),
+                painter = painterResource(R.drawable.xiaou_brand),
                 contentDescription = "小U",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(58.dp)
                     .clip(CircleShape)
-                    .border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                    .border(1.5.dp, XiaouBlue.copy(alpha = 0.55f), CircleShape),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("小U", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = XiaouInk)
+                Text("小U", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = ink)
                 Spacer(Modifier.height(2.dp))
-                Text("你的华农校园搭子", fontSize = 13.sp, color = XiaouInk.copy(alpha = 0.72f))
+                Text("你的华农校园搭子", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box(
                 Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.42f)),
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(19.dp), tint = XiaouInk)
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(19.dp), tint = ink)
             }
         }
     }
@@ -1557,7 +1543,7 @@ private fun FloatingNav(
                         val a = (1f - pk) * (if (k == 0) 0.38f else 0.16f) * alpha
                         val stroke = (1f - k * 0.2f).dp.toPx()
                         drawCircle(
-                            color = Color(0xFFFFE08A).copy(alpha = a * 0.55f),
+                            color = XiaouBlue.copy(alpha = a * 0.55f),
                             radius = rr,
                             center = Offset(endCx, cy),
                             style = Stroke(width = stroke * 2.4f),
@@ -1624,10 +1610,10 @@ private fun FloatingNav(
                     fallbackAlpha = 0.66f * alpha,
                     layerAlpha = alpha,
                 )
-                // 选中态覆一层极淡的奶龙黄釉光，呼应 Logo 品牌色
+                // 选中态覆一层极淡的品牌蓝釉光，呼应新 Logo，且仍保持白底清透
                 drawRoundRect(
-                    color = if (isDark) Color(0xFFFFD84D).copy(alpha = 0.15f)
-                    else XiaouYellow.copy(alpha = 0.26f),
+                    color = if (isDark) Color(0xFF8FBEFF).copy(alpha = 0.14f)
+                    else XiaouBlue.copy(alpha = 0.22f),
                     topLeft = Offset(left, top),
                     size = androidx.compose.ui.geometry.Size(cw, ch),
                     cornerRadius = CornerRadius(radius, radius),

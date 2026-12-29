@@ -206,7 +206,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
                 .fillMaxWidth()
                 .aspectRatio(cols.toFloat() / rows)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFFDCC188))
+                .background(Color(0xFFDCE3EC))
                 .pointerInput(levelIndex, won, boxes, player) {
                     var sx = 0f
                     var sy = 0f
@@ -225,7 +225,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
             val ox = (size.width - cell * cols) / 2f
             val oy = (size.height - cell * rows) / 2f
             drawRoundRect(
-                color = Color(0xFFF5E9CC),
+                color = Color(0xFFF3F6FA),
                 topLeft = Offset(ox + 3f, oy + 3f),
                 size = Size(cell * cols - 6f, cell * rows - 6f),
                 cornerRadius = CornerRadius(cell * 0.25f),
@@ -237,13 +237,13 @@ internal fun SokobanGame(onBack: () -> Unit) {
                 val pad = cell * 0.06f
                 if (idx in level.walls) {
                     drawRoundRect(
-                        color = Color(0xFF3B3124),
+                        color = Color(0xFF27354A),
                         topLeft = Offset(left + pad, top + pad),
                         size = Size(cell - pad * 2, cell - pad * 2),
                         cornerRadius = CornerRadius(cell * 0.16f),
                     )
                     drawRoundRect(
-                        color = Color(0xFF66543A),
+                        color = Color(0xFF4A5E7A),
                         topLeft = Offset(left + pad * 1.8f, top + pad * 1.8f),
                         size = Size(cell - pad * 3.6f, cell - pad * 3.6f),
                         cornerRadius = CornerRadius(cell * 0.1f),
@@ -251,19 +251,19 @@ internal fun SokobanGame(onBack: () -> Unit) {
                     )
                 } else {
                     drawRoundRect(
-                        color = Color(0xFFFFF6E2),
+                        color = Color(0xFFFFFFFF),
                         topLeft = Offset(left + pad, top + pad),
                         size = Size(cell - pad * 2, cell - pad * 2),
                         cornerRadius = CornerRadius(cell * 0.14f),
                     )
                     if (idx in level.targets) {
                         drawCircle(
-                            color = Color(0xFFD98A1C),
+                            color = Color(0xFF2F6FD6),
                             radius = cell * 0.13f,
                             center = Offset(left + cell / 2f, top + cell / 2f),
                         )
                         drawCircle(
-                            color = Color(0xFFFFF6E2),
+                            color = Color.White,
                             radius = cell * 0.055f,
                             center = Offset(left + cell / 2f, top + cell / 2f),
                         )
@@ -273,13 +273,13 @@ internal fun SokobanGame(onBack: () -> Unit) {
                     val onTarget = idx in level.targets
                     val bpad = cell * 0.13f
                     drawRoundRect(
-                        color = if (onTarget) Color(0xFF2F855A) else Color(0xFFC58A42),
+                        color = if (onTarget) Color(0xFF2E8B6E) else Color(0xFF2F6FD6),
                         topLeft = Offset(left + bpad, top + bpad),
                         size = Size(cell - bpad * 2, cell - bpad * 2),
                         cornerRadius = CornerRadius(cell * 0.13f),
                     )
                     drawRoundRect(
-                        color = if (onTarget) Color(0xFF9AD9B8) else Color(0xFF8A5A24),
+                        color = if (onTarget) Color(0xFFA8E0C8) else Color(0xFF9FC2F5),
                         topLeft = Offset(left + bpad * 1.7f, top + bpad * 1.7f),
                         size = Size(cell - bpad * 3.4f, cell - bpad * 3.4f),
                         cornerRadius = CornerRadius(cell * 0.07f),
@@ -289,11 +289,11 @@ internal fun SokobanGame(onBack: () -> Unit) {
                 if (idx == player) {
                     val cx = left + cell / 2f
                     val cy = top + cell / 2f
-                    drawCircle(color = Color(0xFF8A5A12), radius = cell * 0.3f, center = Offset(cx, cy))
+                    drawCircle(color = Color(0xFF1F3554), radius = cell * 0.3f, center = Offset(cx, cy))
                     drawCircle(color = Color.White, radius = cell * 0.065f, center = Offset(cx - cell * 0.1f, cy - cell * 0.05f))
                     drawCircle(color = Color.White, radius = cell * 0.065f, center = Offset(cx + cell * 0.1f, cy - cell * 0.05f))
-                    drawCircle(color = Color(0xFF3A2508), radius = cell * 0.03f, center = Offset(cx - cell * 0.1f, cy - cell * 0.04f))
-                    drawCircle(color = Color(0xFF3A2508), radius = cell * 0.03f, center = Offset(cx + cell * 0.1f, cy - cell * 0.04f))
+                    drawCircle(color = Color(0xFF0F1E33), radius = cell * 0.03f, center = Offset(cx - cell * 0.1f, cy - cell * 0.04f))
+                    drawCircle(color = Color(0xFF0F1E33), radius = cell * 0.03f, center = Offset(cx + cell * 0.1f, cy - cell * 0.04f))
                 }
             }
         }

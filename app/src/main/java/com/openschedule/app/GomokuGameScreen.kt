@@ -227,7 +227,7 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
                 drawCircle(brush = brush, radius = radius, center = center)
                 if (last != null && last.first == r && last.second == c) {
                     drawCircle(
-                        color = if (stone == GOMOKU_XJTU) Color(0xFFFFC857) else Color(0xFFD64545),
+                        color = if (stone == GOMOKU_XJTU) Color(0xFF6DAFFD) else Color(0xFFD64545),
                         radius = cell * 0.1f,
                         center = center,
                     )

@@ -71,12 +71,6 @@ import com.openschedule.core.ui.CourseColors
 import com.openschedule.core.ui.LocalBrandAccent
 import com.openschedule.core.ui.LocalCourseColors
 import com.openschedule.core.ui.LocalFloatingNavSpace
-import com.openschedule.core.ui.XiaouButter
-import com.openschedule.core.ui.XiaouHoney
-import com.openschedule.core.ui.XiaouInk
-import com.openschedule.core.ui.XiaouLine
-import com.openschedule.core.ui.XiaouMuted
-import com.openschedule.core.ui.XiaouYellow
 import com.openschedule.feature.timetable.CourseEditorSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -93,7 +87,7 @@ private fun contrastContent(bg: Color): Color {
     val l = bg.luminance()
     val whiteContrast = 1.05f / (l + 0.05f)
     val inkContrast = (l + 0.05f) / 0.05f
-    return if (whiteContrast >= inkContrast) Color.White else Color(0xFF1C1B18)
+    return if (whiteContrast >= inkContrast) Color.White else Color(0xFF17181B)
 }
 
 @Composable
@@ -246,7 +240,7 @@ internal fun XiaouTimetablePage(
                     )
                     TimetableToolButton(
                         icon = Icons.Rounded.Add, label = "手动添加课程",
-                        iconTint = XiaouInk, background = XiaouYellow,
+                        iconTint = MaterialTheme.colorScheme.onPrimary, background = MaterialTheme.colorScheme.primary,
                         onClick = { editingId = null; editorOpen = true },
                     )
                 }
@@ -260,13 +254,13 @@ internal fun XiaouTimetablePage(
                     }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isCurrentWeek) XiaouButter else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (isCurrentWeek) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     ) {
                         Text(
                             (if (isCurrentWeek) "" else "非本周 · ") + "第${visibleWeek}周 · ${periodHint}节",
                             Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                            color = if (isCurrentWeek) Color(0xFF6B5200) else toolbarMuted,
+                            color = if (isCurrentWeek) MaterialTheme.colorScheme.onSecondaryContainer else toolbarMuted,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -322,10 +316,10 @@ internal fun XiaouTimetablePage(
                 },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = LocalFloatingNavSpace.current + 4.dp),
                 shape = CircleShape,
-                color = XiaouYellow,
+                color = MaterialTheme.colorScheme.primary,
                 shadowElevation = 6.dp,
             ) {
-                Text("切回本周", Modifier.padding(horizontal = 18.dp, vertical = 10.dp), color = XiaouInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("切回本周", Modifier.padding(horizontal = 18.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -421,7 +415,7 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
                         .fillMaxHeight()
                         .padding(vertical = 6.dp, horizontal = 1.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) XiaouYellow else Color.Transparent)
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                         .selectable(
                             selected = selected,
                             role = Role.Tab,
@@ -434,14 +428,14 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
                     Text(
                         WeekMath.dayLabel(day), fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) XiaouInk else dayInk.copy(alpha = 0.86f),
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else dayInk.copy(alpha = 0.86f),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         "${date.monthValue}/${date.dayOfMonth}", fontSize = 10.5.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         color = when {
-                            selected -> XiaouInk.copy(alpha = 0.72f)
+                            selected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.74f)
                             date == today -> LocalBrandAccent.current
                             else -> dayMuted
                         },

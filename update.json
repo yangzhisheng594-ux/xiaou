@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha18",
-  "title": "小U · 0.1.0-alpha18 我的页精简与悬浮球直达输入",
-  "notes": "精简「我的」页：仅保留账号摘要、模型设置/回复风格和「全部设置」入口；外观、账号与退出、小组件、助手高级功能、公告引导、反馈日志与关于全部收进设置子页。移除校园账号滑动退出，改为「设置 → 退出校园账号」普通按钮 + 确认框。移除不存在的手机验证码登录入口，仅保留学号密码登录。点击悬浮球直接打开对话并聚焦输入框，输入条固定在键盘上方，不再需要下滑寻找。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha18",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha18/xiaou-0.1.0-alpha18.apk",
-  "sha256": "19765737b62d278e61f183138441c49203fd9ad5c43bc93e93da575004f3e251",
-  "sizeBytes": 72862032
+  "version": "0.1.0-alpha19",
+  "title": "小U · 0.1.0-alpha19 新 Logo 与白底品牌视觉改版",
+  "notes": "App 启动图标、开屏、悬浮球与头像全部换成新上传的蓝底大胡子吉祥物 Logo（保留完整原构图）。全站视觉改为豆包式白底 + 白卡片 + 墨黑主按钮：移除奶龙黄与暖奶白氛围色，品牌蓝只做选中态、小图标等轻量点缀。重做首页我的日程卡、我的页品牌卡、小游戏大厅、2048 蓝灰色阶牌面、记忆翻牌、推箱子、井字棋、语音面板、助手面板与桌面小组件配色，课程表首色改为雾蓝并保留浅到深单调色阶。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha19",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha19/xiaou-0.1.0-alpha19.apk",
+  "sha256": "07bd602d9af729f551fab828ab6fb9056f1aece4b7ca720071823ba325368390",
+  "sizeBytes": 73042256
 }

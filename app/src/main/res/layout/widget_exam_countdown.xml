@@ -31,7 +31,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="天后"
-            android:textColor="#FFF4E5"
+            android:textColor="#EAF3FF"
             android:textSize="9.5sp" />
     </LinearLayout>
 

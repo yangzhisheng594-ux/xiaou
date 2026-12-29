@@ -22,87 +22,87 @@ data class CourseColors(
     val onContainer: Color,
 )
 
-// 小U 品牌色：奶龙黄 + 奶白纸面 + 墨黑文字（视觉锚点与 App Logo 一致）
-val XiaouYellow = Color(0xFFFFD400)
-val XiaouYellowBright = Color(0xFFFFE14D)
-val XiaouButter = Color(0xFFFFF3CC)
-val XiaouCream = Color(0xFFFFF9EE)
-val XiaouInk = Color(0xFF1C1B18)
-val XiaouMuted = Color(0xFF777168)
-val XiaouHoney = Color(0xFF8A6500)
-val XiaouLine = Color(0xFFEFE6D6)
+// 小U 品牌色：大面积白底 + 墨黑主按钮，品牌蓝只做小面积强调，呼应 App Logo
+val XiaouBlue = Color(0xFF6DAFFD)
+val XiaouAccent = Color(0xFF2F6FD6)
+val XiaouAccentDark = Color(0xFF8FBEFF)
+val XiaouAccentSoft = Color(0xFFEAF3FF)
+val XiaouInk = Color(0xFF17181B)
+val XiaouMuted = Color(0xFF6E737D)
+val XiaouLine = Color(0xFFE8EAEE)
 val XiaouCard = Color(0xFFFFFFFF)
+val XiaouSoft = Color(0xFFF5F6F8)
 
-/** 浅色用深蜜糖棕，深色用奶龙黄；用于选中态文字/图标，保证浅底可读。 */
-val LocalBrandAccent = staticCompositionLocalOf { XiaouHoney }
+/** 浅色用高可读品牌蓝，深色用浅品牌蓝；只用于选中态文字/图标与小面积点缀。 */
+val LocalBrandAccent = staticCompositionLocalOf { XiaouAccent }
 
 private val LightColors = lightColorScheme(
     primary = XiaouInk,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFE98A),
-    onPrimaryContainer = Color(0xFF2B2200),
-    secondary = XiaouHoney,
+    primaryContainer = Color(0xFFEAF3FF),
+    onPrimaryContainer = Color(0xFF17458A),
+    secondary = XiaouAccent,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFF0B8),
-    onSecondaryContainer = Color(0xFF3D2F00),
-    tertiary = Color(0xFF9A5B2E),
+    secondaryContainer = Color(0xFFEAF3FF),
+    onSecondaryContainer = Color(0xFF17458A),
+    tertiary = Color(0xFF5B6B82),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFE2D0),
-    onTertiaryContainer = Color(0xFF3F1F0C),
-    background = XiaouCream,
+    tertiaryContainer = Color(0xFFEDF1F6),
+    onTertiaryContainer = Color(0xFF1E2A3A),
+    background = Color.White,
     onBackground = XiaouInk,
     surface = XiaouCard,
     onSurface = XiaouInk,
-    surfaceVariant = Color(0xFFF6EFE2),
-    onSurfaceVariant = Color(0xFF787168),
-    outline = Color(0xFFDCD2C0),
-    outlineVariant = Color(0xFFEFE6D6),
+    surfaceVariant = XiaouSoft,
+    onSurfaceVariant = XiaouMuted,
+    outline = Color(0xFFD7DAE0),
+    outlineVariant = XiaouLine,
     error = Color(0xFFD5483B),
     onError = Color.White,
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFFFFCF5),
-    surfaceContainer = Color(0xFFFBF5E9),
-    surfaceContainerHigh = Color(0xFFF5EDDD),
-    surfaceContainerHighest = Color(0xFFEFE5D2),
-    inverseSurface = Color(0xFF33302A),
-    inverseOnSurface = Color(0xFFFFF9EE),
+    surfaceContainerLow = Color(0xFFFAFBFC),
+    surfaceContainer = Color(0xFFF5F6F8),
+    surfaceContainerHigh = Color(0xFFEFF1F4),
+    surfaceContainerHighest = Color(0xFFE7EAEE),
+    inverseSurface = Color(0xFF1F2126),
+    inverseOnSurface = Color(0xFFF5F6F8),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = XiaouYellowBright,
-    onPrimary = Color(0xFF2A2200),
-    primaryContainer = Color(0xFF4A3B00),
-    onPrimaryContainer = Color(0xFFFFE89B),
-    secondary = Color(0xFFE6C36A),
-    onSecondary = Color(0xFF3B2F00),
-    secondaryContainer = Color(0xFF4C3F16),
-    onSecondaryContainer = Color(0xFFFFE6A3),
-    tertiary = Color(0xFFF3B58A),
-    onTertiary = Color(0xFF48210A),
-    tertiaryContainer = Color(0xFF4D2C16),
-    onTertiaryContainer = Color(0xFFFFDCC6),
-    background = Color(0xFF131210),
-    onBackground = Color(0xFFF6F1E7),
-    surface = Color(0xFF1E1C18),
-    onSurface = Color(0xFFF6F1E7),
-    surfaceVariant = Color(0xFF2B2822),
-    onSurfaceVariant = Color(0xFFB7AF9F),
-    outline = Color(0xFF565044),
-    outlineVariant = Color(0xFF343028),
-    error = Color(0xFFFF8A7A),
-    onError = Color(0xFF4A0B03),
-    surfaceContainerLowest = Color(0xFF15130F),
-    surfaceContainerLow = Color(0xFF1B1915),
-    surfaceContainer = Color(0xFF211E19),
-    surfaceContainerHigh = Color(0xFF2A2620),
-    surfaceContainerHighest = Color(0xFF332E27),
-    inverseSurface = Color(0xFFF6F1E7),
-    inverseOnSurface = Color(0xFF33302A),
+    primary = Color(0xFFF4F6F9),
+    onPrimary = Color(0xFF15171B),
+    primaryContainer = Color(0xFF263447),
+    onPrimaryContainer = Color(0xFFD9E8FF),
+    secondary = XiaouAccentDark,
+    onSecondary = Color(0xFF0C2A52),
+    secondaryContainer = Color(0xFF1E3250),
+    onSecondaryContainer = Color(0xFFD6E7FF),
+    tertiary = Color(0xFFA9BACF),
+    onTertiary = Color(0xFF172433),
+    tertiaryContainer = Color(0xFF2A3442),
+    onTertiaryContainer = Color(0xFFD7E2EF),
+    background = Color(0xFF0E1014),
+    onBackground = Color(0xFFF3F5F8),
+    surface = Color(0xFF171A20),
+    onSurface = Color(0xFFF3F5F8),
+    surfaceVariant = Color(0xFF232831),
+    onSurfaceVariant = Color(0xFFA4ABB7),
+    outline = Color(0xFF3C4350),
+    outlineVariant = Color(0xFF292E37),
+    error = Color(0xFFFF8A80),
+    onError = Color(0xFF450A06),
+    surfaceContainerLowest = Color(0xFF0B0D11),
+    surfaceContainerLow = Color(0xFF12151A),
+    surfaceContainer = Color(0xFF1B1F26),
+    surfaceContainerHigh = Color(0xFF232831),
+    surfaceContainerHighest = Color(0xFF2C323D),
+    inverseSurface = Color(0xFFF3F5F8),
+    inverseOnSurface = Color(0xFF1F2228),
 )
 
-// 课表色板：与暖奶油底色同一色温的低饱和莫兰迪色，浅底深字
+// 课表色板：低饱和莫兰迪色，浅底深字；首色调整为呼应 Logo 的雾蓝
 private val LightCourseColors = listOf(
-    CourseColors(Color(0xFFFFE9A6), Color(0xFF5C4500)), // butter
+    CourseColors(Color(0xFFE3EEFB), Color(0xFF1F3B63)), // mist blue
     CourseColors(Color(0xFFDCEBCF), Color(0xFF31471F)), // sage
     CourseColors(Color(0xFFFFDCC7), Color(0xFF6B3618)), // peach
     CourseColors(Color(0xFFD6E8F5), Color(0xFF1F4560)), // sky
@@ -125,7 +125,7 @@ private val LightCourseColors = listOf(
 )
 
 private val DarkCourseColors = listOf(
-    CourseColors(Color(0xFF5A4A12), Color(0xFFFFE9A6)),
+    CourseColors(Color(0xFF203650), Color(0xFFDCE9FB)),
     CourseColors(Color(0xFF2E4424), Color(0xFFDCEBCF)),
     CourseColors(Color(0xFF54321E), Color(0xFFFFDCC7)),
     CourseColors(Color(0xFF223F55), Color(0xFFD6E8F5)),
@@ -188,7 +188,7 @@ fun OpenScheduleTheme(
     CompositionLocalProvider(
         LocalCourseColors provides if (dark) DarkCourseColors else LightCourseColors,
         LocalIsDarkTheme provides dark,
-        LocalBrandAccent provides if (dark) XiaouYellowBright else XiaouHoney,
+        LocalBrandAccent provides if (dark) XiaouAccentDark else XiaouAccent,
     ) {
         MaterialTheme(
             colorScheme = if (dark) DarkColors else LightColors,

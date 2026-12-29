@@ -60,6 +60,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
 import com.openschedule.R
 import com.openschedule.core.ui.LocalIsDarkTheme
+import com.openschedule.core.ui.XiaouBlue
 import com.openschedule.agent.AgentConfirmChoice
 import com.openschedule.agent.AgentHost
 import com.openschedule.agent.AgentPrompt
@@ -70,21 +71,20 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val AgentBrand = Color(0xFFFFD400)
-private val AgentAccentLight = Color(0xFF8A6500)
-private val AgentAccentDark = Color(0xFFFFD84D)
-private val AgentInkLight = Color(0xFF1C1B18)
-private val AgentMutedLight = Color(0xFF777168)
-private val AgentLineLight = Color(0xFFEFE6D6)
+private val AgentAccentLight = Color(0xFF2F6FD6)
+private val AgentAccentDark = Color(0xFF8FBEFF)
+private val AgentInkLight = Color(0xFF17181B)
+private val AgentMutedLight = Color(0xFF6E737D)
+private val AgentLineLight = Color(0xFFE8EAEE)
 
 @Composable private fun agentAccent(): Color = if (LocalIsDarkTheme.current) AgentAccentDark else AgentAccentLight
-@Composable private fun agentInk(): Color = if (LocalIsDarkTheme.current) Color(0xFFF6F1E7) else AgentInkLight
-@Composable private fun agentMuted(): Color = if (LocalIsDarkTheme.current) Color(0xFFB7AF9F) else AgentMutedLight
-@Composable private fun agentLine(): Color = if (LocalIsDarkTheme.current) Color(0xFF3B352C) else AgentLineLight
-@Composable private fun agentCard(): Color = if (LocalIsDarkTheme.current) Color(0xFF24211B) else Color(0xFFFFFEFA)
-@Composable private fun agentField(): Color = if (LocalIsDarkTheme.current) Color(0xFF181612) else Color(0xFFFFFBF2)
-@Composable private fun agentChip(): Color = if (LocalIsDarkTheme.current) Color(0xFF3A3220) else Color(0xFFFFF6DC)
-@Composable private fun agentUserBubble(): Color = if (LocalIsDarkTheme.current) Color(0xFF3A3324) else AgentInkLight
+@Composable private fun agentInk(): Color = if (LocalIsDarkTheme.current) Color(0xFFF3F5F8) else AgentInkLight
+@Composable private fun agentMuted(): Color = if (LocalIsDarkTheme.current) Color(0xFFA4ABB7) else AgentMutedLight
+@Composable private fun agentLine(): Color = if (LocalIsDarkTheme.current) Color(0xFF2C323D) else AgentLineLight
+@Composable private fun agentCard(): Color = if (LocalIsDarkTheme.current) Color(0xFF171A20) else Color.White
+@Composable private fun agentField(): Color = if (LocalIsDarkTheme.current) Color(0xFF20242C) else Color(0xFFF5F6F8)
+@Composable private fun agentChip(): Color = if (LocalIsDarkTheme.current) Color(0xFF1E3250) else Color(0xFFEAF3FF)
+@Composable private fun agentUserBubble(): Color = if (LocalIsDarkTheme.current) Color(0xFF3A475C) else AgentInkLight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,13 +114,13 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
             val d = with(LocalDensity.current) { s.size.dp.roundToPx() }
             val area = DockBounds(w, 0, 0, w, h, 0, w)
             val range = (w - d).coerceAtLeast(1)
-            // 奶龙悬浮球：与 App 图标同款黄底 + 头像，白描边 + 暖色投影
+            // 悬浮球：新 Logo 完整构图 + 品牌蓝底，白描边 + 中性投影
             Box(
                 modifier = Modifier.offset { IntOffset((range * s.x).roundToInt(), DockMath.y(s.y, area, d)) }
-                    .size(s.size.dp).shadow(10.dp, CircleShape, ambientColor = Color(0x40B98A00), spotColor = Color(0x40B98A00))
+                    .size(s.size.dp).shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.20f))
                     .clip(CircleShape)
-                    .background(Color(0xFFFFD400))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.72f), CircleShape)
+                    .background(XiaouBlue)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.88f), CircleShape)
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
                         onLongClick = { if (!s.busy) speak() }, onClick = { focusChat = true; s.ask() })
                     .pointerInput(area, d) {
@@ -134,7 +134,7 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.nailong_avatar),
+                    painter = painterResource(R.drawable.xiaou_brand),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -200,19 +200,19 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
     if (callOpen) VoiceCallSheet(s, graph) { callOpen = false }
 }
 
-/** 助手面板底：暖奶白纵向渐变 + 奶龙黄柔光 + 大圆角，和卡片/图标同一套纸面语言。 */
+/** 助手面板底：白底/深灰纵向渐变 + 中性边线，与整体白底墨黑语言一致。 */
 @Composable
 private fun GlassAgentSheet(fillHeight: Boolean = false, content: @Composable () -> Unit) {
     val dark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
-    val bg = if (dark) listOf(Color(0xFF1B1915), Color(0xFF211D16), Color(0xFF191712))
-    else listOf(Color(0xFFFFFDF8), Color(0xFFFFF8EA), Color(0xFFFFFCF6))
-    val edge = if (dark) listOf(Color.White.copy(alpha = 0.14f), Color(0x33FFD84D))
-    else listOf(Color.White.copy(alpha = 0.98f), Color(0xFFFFE6A6).copy(alpha = 0.45f))
+    val bg = if (dark) listOf(Color(0xFF14161A), Color(0xFF181B21), Color(0xFF14161A))
+    else listOf(Color.White, Color(0xFFFAFBFD), Color.White)
+    val edge = if (dark) listOf(Color.White.copy(alpha = 0.12f), Color.Transparent)
+    else listOf(Color.White.copy(alpha = 0.98f), Color(0xFFE8EAEE).copy(alpha = 0.65f))
     Column(
         Modifier.fillMaxWidth()
             .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-            .shadow(18.dp, shape, ambientColor = Color(0x1FB98A00), spotColor = Color(0x24B98A00))
+            .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
             .clip(shape)
             .background(Brush.verticalGradient(bg))
             .border(width = 1.dp, brush = Brush.verticalGradient(edge), shape = shape)
@@ -246,7 +246,7 @@ private fun GlassCircleButton(icon: ImageVector, label: String, enabled: Boolean
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.size(40.dp).shadow(4.dp, CircleShape, ambientColor = Color(0x14B98A00), spotColor = Color(0x18B98A00)),
+            modifier = Modifier.size(40.dp).shadow(4.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.08f)),
             shape = CircleShape,
             color = agentCard(),
             border = BorderStroke(1.dp, agentLine()),
@@ -376,13 +376,13 @@ private fun Chat(
     val greeting = when (hour) { in 5..8 -> "早安"; in 9..11 -> "上午好"; in 12..13 -> "中午好"; in 14..17 -> "下午好"; else -> "晚上好" }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 10.dp)) {
-        // 顶部：奶龙圆章 + 状态，右四个暖白圆钮（问这一屏 / 通话 / 模型设置 / 清空）
+        // 顶部：新 Logo 圆章 + 状态，右四个白底圆钮（问这一屏 / 通话 / 模型设置 / 清空）
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
-                painter = painterResource(R.drawable.nailong_avatar),
+                painter = painterResource(R.drawable.xiaou_brand),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(38.dp).clip(CircleShape).border(1.5.dp, Color.White, CircleShape),
+                modifier = Modifier.size(38.dp).clip(CircleShape).border(1.5.dp, XiaouBlue.copy(alpha = 0.55f), CircleShape),
             )
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
@@ -406,17 +406,32 @@ private fun Chat(
                 Spacer(Modifier.height(5.dp))
                 Text("今天想让我帮你做点什么？", fontSize = 14.sp, color = agentMuted())
                 Spacer(Modifier.height(18.dp))
-                // 奶龙黄品牌 hero 卡（没配模型=接模型引导；配了=已经就绪）
+                // 白底品牌 hero 卡（没配模型=接模型引导；配了=已经就绪）
+                val cardDark = LocalIsDarkTheme.current
+                val heroShape = RoundedCornerShape(26.dp)
+                val heroInk = agentInk()
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFFFFE75C), AgentBrand, Color(0xFFFFCB00))))
-                        .border(1.dp, Color.White.copy(alpha = 0.58f), RoundedCornerShape(26.dp))
+                    Modifier.fillMaxWidth().clip(heroShape)
+                        .background(
+                            Brush.linearGradient(
+                                if (cardDark) listOf(Color(0xFF1F242D), Color(0xFF181C24))
+                                else listOf(Color.White, Color(0xFFF4F8FE)),
+                            ),
+                        )
+                        .border(1.dp, agentLine(), heroShape)
                         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = configure),
                 ) {
                     Box(Modifier.matchParentSize()) {
                         Box(
                             Modifier.align(Alignment.BottomEnd).size(150.dp).offset(x = 34.dp, y = 30.dp)
-                                .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Transparent))),
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            XiaouBlue.copy(alpha = if (cardDark) 0.12f else 0.18f),
+                                            Color.Transparent,
+                                        ),
+                                    ),
+                                ),
                         )
                     }
                     Row(
@@ -426,27 +441,32 @@ private fun Chat(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 if (s.config.url() == null) "先接一个模型" else "小U已就绪",
-                                fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = AgentInkLight,
+                                fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = heroInk,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 if (s.config.url() == null) "填好 API Key 就能开聊，推荐 DeepSeek" else "${s.config.model.ifBlank { "已接模型" }} · 还能查课表、公告和办事指南",
-                                fontSize = 13.sp, lineHeight = 18.sp, color = AgentInkLight.copy(alpha = 0.74f),
+                                fontSize = 13.sp, lineHeight = 18.sp, color = agentMuted(),
                             )
                             Spacer(Modifier.height(14.dp))
-                            Surface(shape = CircleShape, color = AgentInkLight) {
-                                Text("去配置 →", Modifier.padding(horizontal = 16.dp, vertical = 9.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Surface(shape = CircleShape, color = heroInk) {
+                                Text(
+                                    "去配置 →",
+                                    Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                    color = if (cardDark) Color(0xFF14161A) else Color.White,
+                                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
                         Spacer(Modifier.width(10.dp))
                         Image(
-                            painter = painterResource(R.drawable.nailong_avatar),
+                            painter = painterResource(R.drawable.xiaou_brand),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(78.dp)
                                 .clip(CircleShape)
-                                .border(2.dp, Color.White.copy(alpha = 0.92f), CircleShape),
+                                .border(2.dp, XiaouBlue.copy(alpha = 0.50f), CircleShape),
                         )
                     }
                 }
@@ -485,10 +505,10 @@ private fun Chat(
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                         if (!mine) Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
-                                painter = painterResource(R.drawable.nailong_avatar),
+                                painter = painterResource(R.drawable.xiaou_brand),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(22.dp).clip(CircleShape).border(1.dp, Color.White, CircleShape),
+                                modifier = Modifier.size(22.dp).clip(CircleShape).border(1.dp, XiaouBlue.copy(alpha = 0.45f), CircleShape),
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(if (line.role == "local") "小U · 本机" else "小U · 联网", style = MaterialTheme.typography.labelMedium, color = agentMuted())
@@ -512,7 +532,7 @@ private fun Chat(
 
         if (s.busy) {
             Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = AgentBrand, trackColor = Color(0x1F8A6500))
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = agentAccent(), trackColor = agentAccent().copy(alpha = 0.14f))
             if (s.liveText.isNotBlank()) {
                 Text(s.liveText, Modifier.padding(top = 6.dp), fontSize = 12.sp, color = agentMuted(), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -528,8 +548,9 @@ private fun Chat(
             }
         }
         Spacer(Modifier.height(8.dp))
-        // 暖白胶囊输入条：与豆包/小布同款「底部单条输入 + 右侧品牌黄主按钮」
+        // 白底胶囊输入条：豆包式「底部单条输入 + 右侧墨黑主按钮」
         val canSend = !s.busy && (s.draft.isNotBlank() || s.photo != null)
+        val sendDark = LocalIsDarkTheme.current
         Surface(
             shape = RoundedCornerShape(30.dp),
             color = agentCard(),
@@ -571,14 +592,16 @@ private fun Chat(
                     Surface(
                         modifier = Modifier.size(40.dp),
                         shape = CircleShape,
-                        color = if (canSend) AgentBrand else agentField(),
+                        color = if (canSend) agentInk() else agentField(),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.Send,
                                 null,
                                 Modifier.size(19.dp),
-                                tint = if (canSend) AgentInkLight else agentMuted().copy(alpha = 0.6f),
+                                tint = if (canSend) {
+                                    if (sendDark) Color(0xFF14161A) else Color.White
+                                } else agentMuted().copy(alpha = 0.6f),
                             )
                         }
                     }

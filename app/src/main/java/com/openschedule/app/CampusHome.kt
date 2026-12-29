@@ -82,7 +82,7 @@ internal fun pins(raw: String?): List<String> = (raw.orEmpty().split(',') + DEFA
 
 @Composable
 internal fun tone(index: Int): Color {
-    val hues = listOf(0xFF8A6500, 0xFF4F7260, 0xFFA65E32, 0xFF655A7C, 0xFF9A5B6E, 0xFF3F6E8A)
+    val hues = listOf(0xFF2F6FD6, 0xFF4F6B8A, 0xFF5B6B82, 0xFF3F6E8A, 0xFF5A6B9A, 0xFF4E7C8A)
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.45f
     return lerp(Color(hues[index.mod(hues.size)]), if (dark) Color.White else Color.Black, if (dark) 0.42f else 0.12f)
 }

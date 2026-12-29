@@ -491,7 +491,7 @@ private fun CustomColorDialog(
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initialColor = initial?.let { Color(it.toInt()) } ?: Color(0xFFD4A017)
+    val initialColor = initial?.let { Color(it.toInt()) } ?: Color(0xFF6B9BC0)
     var hue by remember(initial) { mutableFloatStateOf(hsvHue(initialColor)) }
     var hex by remember(initial) { mutableStateOf(formatHex(initialColor)) }
     val preview = parseHexColor(hex) ?: initialColor

@@ -83,9 +83,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 小U 品牌强调色：蜜糖棕（浅色）/ 奶龙黄（深色），仅在浅底保证可读。 */
-private val BrandAccentLight = XiaouHoney
-private val BrandAccentDark = XiaouYellowBright
+/** 小U 品牌强调色：浅色用高可读品牌蓝，深色用浅品牌蓝，只做小面积高亮。 */
+private val BrandAccentLight = XiaouAccent
+private val BrandAccentDark = XiaouAccentDark
 
 /**
  * 画液态透镜底部的透光层与球面高光，画在放大内容之下，避免把图标/文字洗白。
@@ -139,7 +139,7 @@ fun DrawScope.drawLiquidGlassLensBackdrop(
     drawRoundRect(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFFFFE6A6).copy(alpha = if (isDark) 0.08f else 0.16f),
+                XiaouBlue.copy(alpha = if (isDark) 0.06f else 0.10f),
                 Color.Transparent,
             ),
             center = Offset(w * 0.78f - shift * 0.4f, h * 1.04f),
@@ -275,7 +275,7 @@ fun LiquidGlassSurface(
                         rimAlpha = if (isDark) 0.72f else 0.90f,
                         fallbackAlpha = if (isDark) 0.48f else 0.38f,
                         surfaceTint = if (isDark) Color(0xFF141416) else Color.White,
-                        fallbackColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFCF5),
+                        fallbackColor = if (isDark) Color(0xFF1C1F25) else Color.White,
                     )
                 } else {
                     // 背景源录制中（页面内玻璃）或未提供 backdrop：清透无白雾玻璃，只留反光、冷色焦散与镜面高光边。
@@ -301,7 +301,7 @@ fun LiquidGlassSurface(
                     )
                     drawRoundRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0xFFFFE7AE).copy(alpha = if (isDark) 0.07f else 0.12f)),
+                            colors = listOf(Color.Transparent, XiaouBlue.copy(alpha = if (isDark) 0.05f else 0.08f)),
                             startY = h * 0.55f,
                             endY = h,
                         ),
