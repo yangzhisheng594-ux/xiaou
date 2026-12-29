@@ -144,9 +144,8 @@ fun SettingsScreen(
     campusAccountStore: CampusAccountStore? = null,
     onCampusAccountChanged: () -> Unit = {},
     onCampusLoggedIn: () -> Unit = onCampusAccountChanged,
-    assistantQuickSettings: @Composable () -> Unit = {},
     assistantAdvancedSettings: @Composable () -> Unit = {},
-    brandHeader: @Composable () -> Unit = {},
+    profileLogoRes: Int? = null,
     onReplayOnboarding: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -442,36 +441,15 @@ fun SettingsScreen(
                 }
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                ScreenHeader(title = "我的")
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    brandHeader()
-                    if (campusAccountStore != null) {
-                        CampusAccountSection(
-                            store = campusAccountStore,
-                            onLoginRequest = { showLoginSheet = true },
-                        )
-                    }
-                    assistantQuickSettings()
-                    SectionTitle("更多")
-                    SettingsCard {
-                        SettingsEntryRow(
-                            icon = Icons.Filled.Settings,
-                            title = "全部设置",
-                            subtitle = "外观、账号与退出、小组件、日志与关于",
-                            onClick = { showAllSettings = true },
-                        )
-                    }
-                }
-            }
+            ProfileHome(
+                store = campusAccountStore,
+                profileLogoRes = profileLogoRes,
+                versionName = versionName,
+                onOpenSettings = { showAllSettings = true },
+                onAccountChanged = onCampusAccountChanged,
+                onLoggedIn = onCampusLoggedIn,
+                onOpenLoginSheet = { showLoginSheet = true },
+            )
         }
 
         SnackbarHost(

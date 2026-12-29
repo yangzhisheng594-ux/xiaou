@@ -674,9 +674,8 @@ fun AppShell(
                         autoImportTimetable(true, true)
                     },
                     onReplayOnboarding = { onboardingReplayOpen = true },
-                    assistantQuickSettings = { AssistantSettings(assistant, launchTool, quickOnly = true) },
                     assistantAdvancedSettings = { AssistantSettings(assistant, launchTool) },
-                    brandHeader = { BrandProfileCard() },
+                    profileLogoRes = R.drawable.xiaou_brand,
                 )
             },
         ),
@@ -1381,78 +1380,6 @@ private object WallpaperCache {
             ?: return null
         cache.put(fileName, bitmap)
         return bitmap
-    }
-}
-
-@Composable
-private fun BrandProfileCard() {
-    val shape = RoundedCornerShape(26.dp)
-    val dark = LocalIsDarkTheme.current
-    val ink = MaterialTheme.colorScheme.onSurface
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 10.dp)
-            .shadow(
-                elevation = 2.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.18f else 0.022f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.044f),
-            )
-            .liquidGlassFill(shape, alpha = 0.92f),
-    ) {
-        // 中性玻璃卡只留一点极淡的品牌蓝柔光，品牌色不铺满整张卡
-        Box(Modifier.matchParentSize()) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .size(150.dp)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                XiaouBlue.copy(alpha = if (dark) 0.08f else 0.10f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Image(
-                painter = painterResource(R.drawable.xiaou_brand),
-                contentDescription = "小U",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(58.dp)
-                    .shadow(
-                        elevation = 4.dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.08f),
-                        spotColor = Color.Black.copy(alpha = 0.14f),
-                    )
-                    .clip(CircleShape),
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("小U", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = ink)
-                Spacer(Modifier.height(2.dp))
-                Text("你的华农校园搭子", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(19.dp), tint = ink)
-            }
-        }
     }
 }
 
