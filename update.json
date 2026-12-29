@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha20",
-  "title": "小U · 0.1.0-alpha20 助手面板动效对标岱宗盒子",
-  "notes": "重做小U助手悬浮球与面板：点球后小U合入卡片右上沿，面板从底部输入胶囊弹簧长成约 80% 白色卡片；点输入条后键盘升起，卡片顺势顶到键盘上沿铺满，输入条贴键盘上方，不再被键盘挤压成半成品。顶部把手可点击在弹窗与铺满间切换、下拉收起；点遮罩或返回键收起；设置面板复用同卡片并保留截屏保护。全站继续沿用 alpha19 白底白卡与新Logo视觉。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha20",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha20/xiaou-0.1.0-alpha20.apk",
-  "sha256": "1ec83cc6312739c710a5eadc31f5f0c53e00a8b0f5af56b284f40997f2734340",
+  "version": "0.1.0-alpha21",
+  "title": "小U · 0.1.0-alpha21 修复输入法要弹两下",
+  "notes": "修复一加13 / ColorOS 上点小U后输入法不出、要再点一下才弹的问题：自动聚焦后同时用 Compose show()、WindowInsetsController.show(ime) 与 IMM.showSoftInput 拉起键盘，并短暂重试到键盘真正可见；输入区触摸高度扩大到 44dp，点输入条任意位置都能一次拉起键盘。其余沿用 alpha20 的助手面板动效与白底视觉。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha21",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha21/xiaou-0.1.0-alpha21.apk",
+  "sha256": "e21bb112b6e344b9ddffbeffff40dc7133ada59d67312250f7a862eb1153b016",
   "sizeBytes": 73075024
 }

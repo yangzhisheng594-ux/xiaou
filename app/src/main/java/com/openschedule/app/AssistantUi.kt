@@ -45,7 +45,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.os.Build
+import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,11 +60,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlinx.coroutines.delay
 import com.openschedule.R
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouBlue
@@ -89,6 +97,24 @@ private val AgentLineLight = Color(0xFFE8EAEE)
 @Composable private fun agentField(): Color = if (LocalIsDarkTheme.current) Color(0xFF20242C) else Color(0xFFF5F6F8)
 @Composable private fun agentChip(): Color = if (LocalIsDarkTheme.current) Color(0xFF1E3250) else Color(0xFFEAF3FF)
 @Composable private fun agentUserBubble(): Color = if (LocalIsDarkTheme.current) Color(0xFF3A475C) else AgentInkLight
+
+/**
+ * 把输入法唤出来。ColorOS 上只调一次 SoftwareKeyboardController.show() 经常被吞（需要再点一下），
+ * 这里同时走 Compose show()、WindowInsetsController.show(ime) 和 IMM.showSoftInput，并短暂重试到键盘真的可见。
+ */
+private suspend fun showKeyboardReliably(view: View, show: () -> Unit) {
+    val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+    repeat(4) { attempt ->
+        if (ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true) return
+        runCatching { show() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { view.windowInsetsController?.show(android.view.WindowInsets.Type.ime()) }
+        }
+        runCatching { imm?.showSoftInput(view, 0) }
+        if (attempt == 3) return
+        delay(if (attempt == 0) 90 else 140)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -279,18 +305,26 @@ private fun Chat(
     var clearing by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val view = LocalView.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    val requestKeyboard = rememberUpdatedState<() -> Unit> {
+        scope.launch {
+            runCatching { focusRequester.requestFocus() }
+            withFrameNanos { }
+            showKeyboardReliably(view) { keyboard?.show() }
+        }
+    }
     LaunchedEffect(autoFocus) {
         if (!autoFocus) return@LaunchedEffect
-        withFrameNanos { }
         runCatching { focusRequester.requestFocus() }
-        keyboard?.show()
+        withFrameNanos { }
+        showKeyboardReliably(view) { keyboard?.show() }
         onAutoFocusConsumed()
     }
     var speaker by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(Unit) { onDispose { speaker?.shutdown(); speaker = null } }
-    val scope = rememberCoroutineScope()
     val agentVoice = remember { AgentHost.of(context.applicationContext).voice }
     var voiceSession by remember { mutableStateOf<AgentVoiceSession?>(null) }
     var listening by remember { mutableStateOf(false) }
@@ -550,7 +584,18 @@ private fun Chat(
                     onClick = { runCatching { picker.launch("image/*") }.onFailure { s.failure = "找不到图片选择器" } },
                     enabled = !s.busy, modifier = Modifier.size(48.dp),
                 ) { Icon(Icons.Rounded.Image, "选择图片", tint = agentInk().copy(alpha = 0.78f)) }
-                Box(Modifier.weight(1f).padding(horizontal = 2.dp), contentAlignment = Alignment.CenterStart) {
+                Box(
+                    Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 2.dp)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.type == PointerEventType.Press && !s.busy) requestKeyboard.value()
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     if (s.draft.isEmpty()) Text(if (listening) "正在听，再点一次麦克风结束" else "发消息或问小U…", fontSize = 15.sp, color = agentMuted().copy(alpha = 0.72f), maxLines = 1)
                     BasicTextField(
                         value = s.draft,
