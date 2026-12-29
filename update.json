@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha31",
-  "title": "小U · 0.1.0-alpha31 围棋落子音效修复",
-  "notes": "修复围棋落子像「落了两个子」的问题：去掉页面层重复播放的落子音效，普通落子只响一声干脆的棋子落盘声，提子只响提子音；数子阶段点死子仍保留轻提示音。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha31",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha31/xiaou-0.1.0-alpha31.apk",
-  "sha256": "5225f495dd1dda2360f47109cbd116dfb7657308c401af10d24fe332ef1e1832",
-  "sizeBytes": 72718928
+  "version": "0.1.0-alpha32",
+  "title": "小U · 0.1.0-alpha32 学堂岱宗盒子彩色卡片版",
+  "notes": "学堂首页改回岱宗盒子卡片组风格：深紫液态头卡 + 4 列彩色便当格，按岱宗盒子 HomeCardTint 色号还原淡彩渐变、水印图标和彩色小标签；保留学校入口和原有功能。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha32",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha32/xiaou-0.1.0-alpha32.apk",
+  "sha256": "f5a59e189db004231fa5d047e8be57a15f15bbaf328cf68ffc1c463470326187",
+  "sizeBytes": 72735312
 }
