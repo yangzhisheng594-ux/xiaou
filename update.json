@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha21",
-  "title": "小U · 0.1.0-alpha21 修复输入法要弹两下",
-  "notes": "修复一加13 / ColorOS 上点小U后输入法不出、要再点一下才弹的问题：自动聚焦后同时用 Compose show()、WindowInsetsController.show(ime) 与 IMM.showSoftInput 拉起键盘，并短暂重试到键盘真正可见；输入区触摸高度扩大到 44dp，点输入条任意位置都能一次拉起键盘。其余沿用 alpha20 的助手面板动效与白底视觉。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha21",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha21/xiaou-0.1.0-alpha21.apk",
-  "sha256": "e21bb112b6e344b9ddffbeffff40dc7133ada59d67312250f7a862eb1153b016",
+  "version": "0.1.0-alpha22",
+  "title": "小U · 0.1.0-alpha22 悬浮球去掉白描边",
+  "notes": "悬浮球去掉外圈白描边和多余白环，新 Logo 直接做成干净圆形，投影调轻；助手卡片上沿的小U圆徽同步去掉白边。沿用 alpha21 的输入法修复与 alpha20 面板动效。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha22",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha22/xiaou-0.1.0-alpha22.apk",
+  "sha256": "89d4270c2290bf1085109b2ed73d6558146ec362f9d1d64a0f9df9e847eed2f9",
   "sizeBytes": 73075024
 }

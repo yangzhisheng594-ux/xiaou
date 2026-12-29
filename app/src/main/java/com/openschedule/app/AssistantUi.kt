@@ -161,13 +161,12 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
             val d = with(LocalDensity.current) { s.size.dp.roundToPx() }
             val area = DockBounds(w, 0, 0, w, h, 0, w)
             val range = (w - d).coerceAtLeast(1)
-            // 悬浮球：新 Logo 完整构图 + 品牌蓝底，白描边 + 中性投影
+            // 悬浮球：新 Logo 完整构图直接做成圆形，不加白描边，只留轻投影
             Box(
                 modifier = Modifier.offset { IntOffset((range * s.x).roundToInt(), DockMath.y(s.y, area, d)) }
-                    .size(s.size.dp).shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.20f))
+                    .size(s.size.dp).shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
                     .clip(CircleShape)
                     .background(XiaouBlue)
-                    .border(1.5.dp, Color.White.copy(alpha = 0.88f), CircleShape)
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
                         onLongClick = { if (!s.busy) speak() }, onClick = { focusChat = true; s.ask() })
                     .pointerInput(area, d) {
