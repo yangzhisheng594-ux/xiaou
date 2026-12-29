@@ -100,7 +100,7 @@ fun LiquidGlassNavBar(
     if (items.isEmpty()) return
     val lastIndex = items.lastIndex
     val safeSelected = selectedIndex.coerceIn(0, lastIndex)
-    val idleColor = if (dark) Color.White.copy(alpha = 0.64f) else XiaouInk.copy(alpha = 0.56f)
+    val idleColor = if (dark) Color.White.copy(alpha = 0.72f) else XiaouInk.copy(alpha = 0.74f)
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val backdrop = LocalLiquidBackdrop.current
@@ -190,11 +190,11 @@ fun LiquidGlassNavBar(
                     scaleY = 1f + 0.016f * press
                 }
                 .shadow(
-                    elevation = 14.dp,
+                    elevation = 9.dp,
                     shape = RoundedCornerShape(32.dp),
                     clip = false,
-                    ambientColor = Color.Black.copy(alpha = if (dark) 0.30f else 0.10f),
-                    spotColor = Color.Black.copy(alpha = if (dark) 0.38f else 0.16f)
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.26f else 0.055f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.34f else 0.10f)
                 )
                 .onGloballyPositioned { barCoords = it }
         ) {
@@ -207,17 +207,17 @@ fun LiquidGlassNavBar(
                 val w = size.width
                 val h = size.height
                 val style = LiquidFusionStyle(
-                    blurPx = (3.2f + 2.4f * press).dp.toPx(),
-                    lensHeightPx = (21f + 8f * press).dp.toPx(),
-                    lensAmountPx = (23f + 10f * press).dp.toPx(),
-                    dispersion = 0.15f + 0.06f * press,
-                    saturation = 1.38f,
-                    depthEffect = 0.42f + 0.12f * press,
+                    blurPx = (3.6f + 2.2f * press).dp.toPx(),
+                    lensHeightPx = (19f + 7f * press).dp.toPx(),
+                    lensAmountPx = (21f + 9f * press).dp.toPx(),
+                    dispersion = 0.06f + 0.03f * press,
+                    saturation = 1.12f,
+                    depthEffect = 0.50f + 0.12f * press,
                     paddingPx = 24.dp.toPx(),
                     fusionPx = 0f,
-                    tintAlpha = (0.015f + 0.045f * navOpacity).coerceIn(0.015f, 0.06f),
-                    rimAlpha = 0.96f,
-                    glow = 0.18f + 0.16f * press
+                    tintAlpha = (0.005f + 0.016f * navOpacity).coerceIn(0.005f, 0.026f),
+                    rimAlpha = 0.84f,
+                    glow = 0.10f + 0.08f * press
                 )
                 drawFusedLiquidGlass(
                     backdrop = backdrop,
@@ -225,7 +225,7 @@ fun LiquidGlassNavBar(
                     owner = barCoords,
                     lobes = listOf(LiquidLobe(w / 2f, h / 2f, w / 2f, h / 2f)),
                     style = style,
-                    fallbackAlpha = (0.52f + 0.26f * navOpacity).coerceIn(0.52f, 0.78f)
+                    fallbackAlpha = (0.30f + 0.20f * navOpacity).coerceIn(0.28f, 0.52f)
                 )
             }
 
@@ -233,61 +233,62 @@ fun LiquidGlassNavBar(
             Canvas(Modifier.matchParentSize()) {
                 val sw = slotPx
                 val cy = size.height / 2f
-                val restW = sw - 6.dp.toPx()
-                val restH = 50.dp.toPx()
+                // 选中玻璃透镜比整个格子略窄，形成一颗独立的清透气泡，而不是整格蓝底胶囊
+                val restW = (sw * 0.78f).coerceAtLeast(60.dp.toPx())
+                val restH = 48.dp.toPx()
                 val cx = (sw * (lensPos + 0.5f)).coerceIn(-sw * 0.26f, size.width + sw * 0.26f)
 
-                val moving = dragging || abs(velocityPx) > 0.35f
+                val moving = dragging || abs(velocityPx) > 0.30f
                 val stretch = if (moving) {
-                    (abs(velocityPx) / (sw * 0.52f)).coerceIn(0f, 0.20f)
+                    (abs(velocityPx) / (sw * 0.50f)).coerceIn(0f, 0.22f)
                 } else 0f
                 val cw = restW * (1f + stretch) * (1f + 0.018f * press)
-                val ch = restH * (1f - 0.42f * stretch) * (1f + 0.012f * press)
+                val ch = restH * (1f - 0.40f * stretch) * (1f + 0.012f * press)
                 val left = cx - cw / 2f
                 val top = cy - ch / 2f
                 val radius = ch / 2f
 
-                // 水波光圈：选中变化/松手吸附时扩散
+                // 水波光圈：中性折射环，不做彩色描边
                 val rp = ripple.value
                 if (rp > 0.002f && rp < 0.998f) {
-                    val r0 = restH * 0.55f
+                    val r0 = restH * 0.52f
                     for (k in 0..1) {
                         val pk = (rp * 1.22f - k * 0.22f).coerceIn(0f, 1f)
                         if (pk <= 0.01f || pk >= 0.99f) continue
-                        val rr = r0 * (0.72f + 1.34f * pk)
-                        val a = (1f - pk) * (if (k == 0) 0.34f else 0.14f)
+                        val rr = r0 * (0.72f + 1.30f * pk)
+                        val a = (1f - pk) * (if (k == 0) 0.26f else 0.10f)
                         drawCircle(
-                            color = accent.copy(alpha = a * 0.50f),
+                            color = Color(0xFF8A93A2).copy(alpha = a * 0.42f),
                             radius = rr,
                             center = Offset(cx, cy),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.4.dp.toPx() * (1f - k * 0.2f))
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.0.dp.toPx() * (1f - k * 0.2f))
                         )
                         drawCircle(
-                            color = Color.White.copy(alpha = a * 0.92f),
+                            color = Color.White.copy(alpha = a * 0.55f),
                             radius = rr,
                             center = Offset(cx, cy),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f.dp.toPx() * (1f - k * 0.2f))
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx() * (1f - k * 0.2f))
                         )
                     }
                 }
 
-                // 拖动/吸附时的尾部液滴：速度越快拖得越远，越远越小，过远自动断开
-                val tailShift = if (moving) (velocityPx * 3.8f).coerceIn(-sw * 0.9f, sw * 0.9f) else 0f
-                val tailActive = moving && abs(tailShift) > 4.dp.toPx()
+                // 拖动/吸附时的尾部圆液滴：速度越快拖得越远，越远越小，过远自动断开
+                val tailShift = if (moving) (velocityPx * 4.4f).coerceIn(-sw * 0.9f, sw * 0.9f) else 0f
+                val tailActive = moving && abs(tailShift) > 3.dp.toPx()
                 val tailScale = if (tailActive) {
-                    (1f - (abs(tailShift) / (sw * 1.65f)).coerceIn(0f, 0.78f))
+                    (1f - (abs(tailShift) / (sw * 1.55f)).coerceIn(0f, 0.78f))
                 } else 0f
-                val tailHalfW = restW * 0.24f * tailScale
-                val tailHalfH = restH * 0.25f * tailScale
+                val tailHalfW = restH * 0.16f * tailScale
+                val tailHalfH = tailHalfW
                 val rawTailCx = cx - tailShift
-                val tailCx = rawTailCx.coerceIn(restW * 0.25f, size.width - restW * 0.25f)
+                val tailCx = rawTailCx.coerceIn(restH * 0.30f, size.width - restH * 0.30f)
                 val gap = abs(cx - tailCx) - (cw * 0.5f + tailHalfW)
                 val fusionK = if (tailActive) {
                     liquidFusionK(gapPx = gap, minPx = 14.dp.toPx(), maxPx = 34.dp.toPx())
                 } else 0f
                 val lobes = buildList {
                     add(LiquidLobe(cx, cy, cw * 0.5f, ch * 0.5f))
-                    if (tailActive && tailHalfW > 0.5f && tailHalfH > 0.5f) {
+                    if (tailActive && tailHalfW > 0.5f) {
                         add(LiquidLobe(tailCx, cy, tailHalfW, tailHalfH))
                     }
                 }
@@ -299,22 +300,22 @@ fun LiquidGlassNavBar(
                     w = cw,
                     h = ch,
                     radiusPx = radius,
-                    offsetY = (2.2f + 0.8f * press).dp.toPx(),
-                    alpha = 0.18f + 0.10f * press
+                    offsetY = (2.0f + 0.8f * press).dp.toPx(),
+                    alpha = 0.12f + 0.08f * press
                 )
 
                 val style = LiquidFusionStyle(
-                    blurPx = (0.6f + 0.8f * press).dp.toPx(),
-                    lensHeightPx = (19f + 8f * press).dp.toPx(),
-                    lensAmountPx = (22f + 10f * press).dp.toPx(),
-                    dispersion = 0.22f + 0.08f * press,
-                    saturation = 1.56f,
-                    depthEffect = 0.50f + 0.15f * press,
+                    blurPx = (2.8f + 2.0f * press).dp.toPx(),
+                    lensHeightPx = (17f + 7f * press).dp.toPx(),
+                    lensAmountPx = (20f + 9f * press).dp.toPx(),
+                    dispersion = 0.04f + 0.02f * press,
+                    saturation = 1.08f,
+                    depthEffect = 0.52f + 0.14f * press,
                     paddingPx = 24.dp.toPx(),
                     fusionPx = fusionK,
-                    tintAlpha = 0.012f + 0.022f * navOpacity + 0.03f * press,
-                    rimAlpha = 1f,
-                    glow = 0.30f + 0.22f * press
+                    tintAlpha = 0.007f + 0.014f * navOpacity + 0.016f * press,
+                    rimAlpha = 0.86f,
+                    glow = 0.22f + 0.16f * press
                 )
                 drawFusedLiquidGlass(
                     backdrop = backdrop,
@@ -322,14 +323,7 @@ fun LiquidGlassNavBar(
                     owner = barCoords,
                     lobes = lobes,
                     style = style,
-                    fallbackAlpha = 0.66f
-                )
-                drawRoundRect(
-                    color = if (dark) Color(0xFF8FBEFF).copy(alpha = 0.14f)
-                    else accent.copy(alpha = 0.16f),
-                    topLeft = Offset(left, top),
-                    size = Size(cw, ch),
-                    cornerRadius = CornerRadius(radius, radius)
+                    fallbackAlpha = 0.34f
                 )
             }
 
@@ -382,7 +376,7 @@ fun LiquidGlassNavBar(
             ) {
                 items.forEachIndexed { i, item ->
                     val proximity = (1f - abs(lensPos - i).coerceIn(0f, 1.45f)).coerceIn(0f, 1f)
-                    val iconScale = 1f + 0.14f * proximity
+                    val iconScale = 1f + 0.18f * proximity
                     val contentColor = lerp(idleColor, accent, proximity)
                     val selected = i == safeSelected
                     val interactionSource = remember { MutableInteractionSource() }
@@ -412,7 +406,7 @@ fun LiquidGlassNavBar(
                                     .graphicsLayer {
                                         scaleX = iconScale
                                         scaleY = iconScale
-                                        translationY = -1.6.dp.toPx() * proximity
+                                        translationY = -2.4.dp.toPx() * proximity
                                     }
                             )
                             if (item.badge) {
@@ -439,7 +433,7 @@ fun LiquidGlassNavBar(
                             modifier = Modifier
                                 .padding(horizontal = 2.dp)
                                 .graphicsLayer {
-                                    val s = 1f + 0.05f * proximity
+                                    val s = 1f + 0.06f * proximity
                                     scaleX = s
                                     scaleY = s
                                 }

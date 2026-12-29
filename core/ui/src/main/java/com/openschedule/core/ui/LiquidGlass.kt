@@ -114,15 +114,15 @@ fun DrawScope.drawLiquidGlassLensBackdrop(
         brush = Brush.verticalGradient(
             if (isDark) {
                 listOf(
-                    Color.White.copy(alpha = 0.13f),
-                    Color.White.copy(alpha = 0.025f),
-                    accent.copy(alpha = 0.05f),
+                    Color.White.copy(alpha = 0.11f),
+                    Color.White.copy(alpha = 0.02f),
+                    Color(0xFFB9C1CE).copy(alpha = 0.05f),
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.10f),
-                    Color.White.copy(alpha = 0.02f),
-                    accent.copy(alpha = 0.03f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.015f),
+                    Color(0xFFE8ECF2).copy(alpha = 0.10f),
                 )
             },
         ),
@@ -132,8 +132,8 @@ fun DrawScope.drawLiquidGlassLensBackdrop(
     drawRoundRect(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (isDark) 0.14f else 0.34f),
-                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = if (isDark) 0.12f else 0.28f),
+                Color.White.copy(alpha = 0.08f),
                 Color.Transparent,
             ),
             center = Offset(w * 0.32f - shift * 0.85f, h * 0.0f),
@@ -141,11 +141,11 @@ fun DrawScope.drawLiquidGlassLensBackdrop(
         ),
         cornerRadius = CornerRadius(radius, radius),
     )
-    // 右下冷色聚光
+    // 右下中性回光：不做蓝色染色
     drawRoundRect(
         brush = Brush.radialGradient(
             colors = listOf(
-                XiaouBlue.copy(alpha = if (isDark) 0.06f else 0.10f),
+                Color.White.copy(alpha = if (isDark) 0.05f else 0.14f),
                 Color.Transparent,
             ),
             center = Offset(w * 0.78f - shift * 0.4f, h * 1.04f),
@@ -164,37 +164,22 @@ fun DrawScope.drawLiquidGlassLensRim(
     val w = size.width
     val h = size.height
     val radius = h / 2f
-    // 内沿折射边：中性高光/暗边，不做彩虹描边
+    // 单层内沿折射边：中性上高光/下暗边，不套双层白描边
     val edgeInset = 0.8.dp.toPx()
     val edgeRadius = (radius - edgeInset).coerceAtLeast(0f)
     drawRoundRect(
         brush = Brush.linearGradient(
-            0f to Color.White.copy(alpha = if (isDark) 0.24f else 0.42f),
-            0.35f to Color.White.copy(alpha = 0.10f),
-            0.65f to Color.Black.copy(alpha = if (isDark) 0.12f else 0.045f),
-            1f to Color.White.copy(alpha = if (isDark) 0.20f else 0.38f),
+            0f to Color.White.copy(alpha = if (isDark) 0.22f else 0.46f),
+            0.34f to Color.White.copy(alpha = if (isDark) 0.06f else 0.14f),
+            0.66f to Color.Black.copy(alpha = if (isDark) 0.10f else 0.04f),
+            1f to Color.Black.copy(alpha = if (isDark) 0.20f else 0.09f),
         ),
         topLeft = Offset(edgeInset, edgeInset),
         size = Size(w - edgeInset * 2, h - edgeInset * 2),
         cornerRadius = CornerRadius(edgeRadius, edgeRadius),
-        style = Stroke(width = 1.15.dp.toPx()),
+        style = Stroke(width = 1.0.dp.toPx()),
     )
-    // 镜面描边：左上强高光，右下淡回光
-    val rimInset = 0.9.dp.toPx()
-    val rimRadius = (radius - rimInset).coerceAtLeast(0f)
-    drawRoundRect(
-        brush = Brush.linearGradient(
-            0f to Color.White.copy(alpha = if (isDark) 0.70f else 0.98f),
-            0.30f to Color.White.copy(alpha = 0.34f),
-            0.62f to Color.White.copy(alpha = 0.08f),
-            1f to Color.White.copy(alpha = if (isDark) 0.36f else 0.54f),
-        ),
-        topLeft = Offset(rimInset, rimInset),
-        size = Size(w - rimInset * 2, h - rimInset * 2),
-        cornerRadius = CornerRadius(rimRadius, rimRadius),
-        style = Stroke(width = 1.1.dp.toPx()),
-    )
-    // 内沿底部暗边，制造球面厚度
+    // 内沿底部暗边，制造球面厚度与真实折射
     val innerInset = 1.6.dp.toPx()
     val innerRadius = (radius - innerInset).coerceAtLeast(0f)
     drawRoundRect(
@@ -202,7 +187,7 @@ fun DrawScope.drawLiquidGlassLensRim(
             colors = listOf(
                 Color.Transparent,
                 Color.Transparent,
-                Color.Black.copy(alpha = if (isDark) 0.22f else 0.08f),
+                Color.Black.copy(alpha = if (isDark) 0.24f else 0.075f),
             ),
         ),
         topLeft = Offset(innerInset, innerInset),
@@ -268,7 +253,7 @@ fun LiquidGlassSurface(
                 val w = size.width
                 val h = size.height
                 val radiusPx = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
-                val a = (0.56f + 0.36f * opacity).coerceIn(0f, 1f)
+                val a = (0.50f + 0.34f * opacity).coerceIn(0f, 1f)
                 if (isDark) {
                     drawRoundRect(
                         brush = Brush.linearGradient(
@@ -291,9 +276,9 @@ fun LiquidGlassSurface(
                 } else {
                     drawRoundRect(
                         brush = Brush.linearGradient(
-                            0f to Color.White.copy(alpha = 0.92f * a),
-                            0.52f to Color(0xFFF7FAFF).copy(alpha = 0.78f * a),
-                            1f to Color(0xFFE7EFFA).copy(alpha = 0.66f * a),
+                            0f to Color.White.copy(alpha = 0.90f * a),
+                            0.52f to Color(0xFFFBFCFE).copy(alpha = 0.74f * a),
+                            1f to Color(0xFFEEF1F5).copy(alpha = 0.62f * a),
                             start = Offset(0f, 0f),
                             end = Offset(0f, h),
                         ),
@@ -301,7 +286,7 @@ fun LiquidGlassSurface(
                     )
                     drawRoundRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.72f * a), Color.Transparent),
+                            colors = listOf(Color.White.copy(alpha = 0.62f * a), Color.Transparent),
                             center = Offset(w * 0.16f, 0f),
                             radius = w * 0.95f,
                         ),
@@ -310,7 +295,7 @@ fun LiquidGlassSurface(
                 }
                 drawRoundRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = (if (isDark) 0.14f else 0.075f) * a), Color.Transparent),
+                        colors = listOf(accent.copy(alpha = (if (isDark) 0.10f else 0.026f) * a), Color.Transparent),
                         center = Offset(w * 0.92f, h * 1.02f),
                         radius = w * 0.82f,
                     ),
@@ -328,7 +313,7 @@ fun LiquidGlassSurface(
                     brush = Brush.linearGradient(
                         0f to Color.White.copy(alpha = if (isDark) 0.26f else 0.86f),
                         0.36f to Color.White.copy(alpha = if (isDark) 0.05f else 0.24f),
-                        0.72f to accent.copy(alpha = if (isDark) 0.10f else 0.08f),
+                        0.72f to Color(0xFFB7C0CC).copy(alpha = if (isDark) 0.08f else 0.10f),
                         1f to Color.Black.copy(alpha = if (isDark) 0.24f else 0.055f),
                     ),
                     cornerRadius = CornerRadius(radiusPx, radiusPx),
@@ -387,7 +372,7 @@ fun LiquidGlassTabBar(
             val lensHeight = 38.dp
             val pillShape = RoundedCornerShape(19.dp)
             val bulge by animateFloatAsState(
-                targetValue = if (dragging) 1.035f else 1f,
+                targetValue = if (dragging) 1.05f else 1f,
                 animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
                 label = "tabLensBulge",
             )
@@ -482,7 +467,7 @@ fun LiquidGlassTabBar(
             ) {
                 titles.forEachIndexed { i, title ->
                     val proximity = (1f - abs(tokenPos - i).coerceIn(0f, 1.45f)).coerceIn(0f, 1f)
-                    val scale = 1f + 0.045f * proximity
+                    val scale = 1f + 0.065f * proximity
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -529,11 +514,11 @@ fun LiquidGlassTabBar(
                         transformOrigin = TransformOrigin.Center
                     }
                     .shadow(
-                        elevation = 8.dp,
+                        elevation = 5.dp,
                         shape = pillShape,
                         clip = false,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.10f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.16f),
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.26f else 0.06f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.10f),
                     )
                     .clip(pillShape)
                     .drawBehind {

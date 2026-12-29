@@ -90,16 +90,16 @@ fun Modifier.liquidGlassFill(
             } else {
                 drawRect(
                     Brush.linearGradient(
-                        0f to Color.White.copy(alpha = 0.92f * a),
-                        0.52f to Color(0xFFF7FAFF).copy(alpha = 0.78f * a),
-                        1f to Color(0xFFE7EFFA).copy(alpha = 0.66f * a),
+                        0f to Color.White.copy(alpha = 0.88f * a),
+                        0.52f to Color(0xFFFBFCFE).copy(alpha = 0.74f * a),
+                        1f to Color(0xFFEEF1F5).copy(alpha = 0.62f * a),
                         start = Offset(0f, 0f),
                         end = Offset(0f, h)
                     )
                 )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.72f * a), Color.Transparent),
+                        colors = listOf(Color.White.copy(alpha = 0.62f * a), Color.Transparent),
                         center = Offset(w * 0.16f, 0f),
                         radius = w * 0.95f
                     )
@@ -109,7 +109,7 @@ fun Modifier.liquidGlassFill(
                 drawRect(
                     Brush.radialGradient(
                         colors = listOf(
-                            accent.copy(alpha = (if (isDark) 0.16f else 0.075f) * a),
+                            accent.copy(alpha = (if (isDark) 0.12f else 0.032f) * a),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.92f, h * 1.02f),
@@ -132,7 +132,7 @@ fun Modifier.liquidGlassFill(
             brush = Brush.linearGradient(
                 0f to Color.White.copy(alpha = if (isDark) 0.26f else 0.88f),
                 0.36f to Color.White.copy(alpha = if (isDark) 0.05f else 0.26f),
-                0.72f to accent.copy(alpha = if (isDark) 0.10f else 0.08f),
+                0.72f to Color(0xFFB7C0CC).copy(alpha = if (isDark) 0.08f else 0.10f),
                 1f to Color.Black.copy(alpha = if (isDark) 0.24f else 0.055f)
             ),
             shape = shape

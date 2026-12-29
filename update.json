@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha27",
-  "title": "小U · 0.1.0-alpha27 液态玻璃全 App 统一",
-  "notes": "底部导航选中透镜与分段标签支持跟手拖动、拉伸、液滴融合和弹簧吸附，图标和文字随透镜距离连续缩放回弹；液态玻璃材质统一到首页卡片、设置卡片、公告、小游戏卡片、课表星期条和悬浮球，适配浅色/深色。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha27",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha27/xiaou-0.1.0-alpha27.apk",
-  "sha256": "7f60ccb5162e2b111dc51ce58f5ada7b11582f51ffda281bc30e82431450e5c3",
+  "version": "0.1.0-alpha28",
+  "title": "小U · 0.1.0-alpha28 液态玻璃清透镜体微调",
+  "notes": "去掉底部选中项蓝色胶囊，改为窄一圈的清透玻璃透镜与中性折射环；拖动尾滴改为圆液滴并加强液桥融合，图标放大上浮更接近参考视频；降低色散避免彩色毛边、提高透镜背景模糊让页面文字在玻璃下干净虚化；卡片渐变和边框改中性白/浅灰，不再整页泛蓝，设置/分段/卡片玻璃材质同步清透。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha28",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha28/xiaou-0.1.0-alpha28.apk",
+  "sha256": "8bc26b425fd6b4a89d59a9f5ce6771650f94e324c6aa1bd9a1336722aed449c4",
   "sizeBytes": 73091408
 }
