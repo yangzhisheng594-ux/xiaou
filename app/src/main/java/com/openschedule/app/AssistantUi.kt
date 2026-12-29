@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -123,7 +124,13 @@ private suspend fun showKeyboardReliably(view: View, show: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (String) -> Unit) {
+internal fun AssistantOverlay(
+    s: AssistantState,
+    graph: AppGraph,
+    launch: (String) -> Unit,
+    dockBounds: () -> Rect? = { null },
+    onDockCoverChange: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val words = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -224,6 +231,8 @@ internal fun AssistantOverlay(s: AssistantState, graph: AppGraph, launch: (Strin
     AssistantPanelHost(
         panel = s.panel,
         focusOnOpen = focusChat,
+        dock = dockBounds,
+        onDockCoverChange = onDockCoverChange,
         collapsedHint = when {
             s.config.url() == null -> "先接一个模型，填好 API Key 就能开聊"
             s.lines.isEmpty() -> "今天想让我帮你做点什么？"

@@ -458,6 +458,8 @@ fun AppShell(
     }
     var showTasks by rememberSaveable { mutableStateOf(false) }
     var campusImmersive by remember { mutableStateOf(false) }
+    var navDockRect by remember { mutableStateOf<Rect?>(null) }
+    var assistantCoversDock by remember { mutableStateOf(false) }
     LaunchedEffect(requestedDestination, requestedScreenshotPath, showOnboarding) {
         if (requestedDestination == "todos" && !showOnboarding) {
             openDestination("home")
@@ -910,8 +912,9 @@ fun AppShell(
             }
             }
             }
-            if (!campusImmersive) {
+            if (!campusImmersive && !assistantCoversDock) {
             FloatingNav(
+                onDockBounds = { navDockRect = it },
                 slots = navSlots,
                 destinations = destinations,
                 activeId = when {
@@ -936,7 +939,11 @@ fun AppShell(
 
 
             if (!showOnboarding && active.id != "games" && !campusImmersive) {
-                AssistantOverlay(assistant, graph, launchTool)
+                AssistantOverlay(
+                    assistant, graph, launchTool,
+                    dockBounds = { navDockRect },
+                    onDockCoverChange = { assistantCoversDock = it },
+                )
                 SkillControls(assistant, { key -> openDestination("home"); launchTool(key) }, Modifier.align(Alignment.TopCenter))
             }
             if (showOnboarding) {
@@ -1458,6 +1465,7 @@ private fun FloatingNav(
     badgedIds: Set<String> = emptySet(),
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onDockBounds: (Rect) -> Unit = {},
 ) {
     val items = remember(slots, destinations, badgedIds) {
         slots.map { slot ->
@@ -1478,6 +1486,7 @@ private fun FloatingNav(
         },
         modifier = modifier.fillMaxWidth().padding(horizontal = 44.dp),
         opacity = opacity,
+        onDockBounds = onDockBounds,
     )
 }
 @Composable

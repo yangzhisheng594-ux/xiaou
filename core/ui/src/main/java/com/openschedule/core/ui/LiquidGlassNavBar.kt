@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,6 +59,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -147,7 +149,8 @@ fun LiquidGlassNavBar(
     modifier: Modifier = Modifier,
     opacity: Float = 1f,
     dark: Boolean = LocalIsDarkTheme.current,
-    accent: Color = LocalBrandAccent.current
+    accent: Color = LocalBrandAccent.current,
+    onDockBounds: (Rect) -> Unit = {},
 ) {
     if (items.isEmpty()) return
     val lastIndex = items.lastIndex
@@ -240,7 +243,10 @@ fun LiquidGlassNavBar(
             Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .onGloballyPositioned { barCoords = it }
+                .onGloballyPositioned {
+                    barCoords = it
+                    onDockBounds(it.boundsInWindow())
+                }
         ) {
             val slots = items.size.coerceAtLeast(1)
             val slotW = maxWidth / slots

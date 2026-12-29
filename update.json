@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha34",
-  "title": "小U · 0.1.0-alpha34 通知公告/成绩按岱宗盒子源码重做与华农网页修复",
-  "notes": "1. 通知公告按岱宗盒子 v6.6.7 源码 1:1 移植：40sp 展开大标题、13sp 副标题、40dp 白玻璃圆钮、45dp #F0F0F0 搜索胶囊（17sp）、32dp 白玻璃/半透明灰胶囊（14sp）、16dp 圆角白卡（16sp 标题/13sp 底行/8dp 卡距）、#F0F1F2 页底、#3482FF 主题色，待办收进右上角更多；2. 成绩页按岱宗 GpaCard/TermPanel/ScoreRow 源码重排：白底主题色流动主卡四列统计、学期白卡、20sp 分档分数、#E94634/#3482FF 分色；3. 华农网页（校园卡、选课、课程查询、评教、门户、黄页）统一改用系统浏览器，修复内嵌 WebView 白屏/卡死；4. 空教室筛选与刷新改为原地局部更新，切楼栋/楼层/日期/节次不再整页重建跳动；5. 卡片打开/返回缩放淡入动效保留。鸣谢：岱宗盒子 XJTUToolbox（GPL-3.0）及 Miuix 组件库，详见仓库 NOTICE 与 third_party/dzhz/。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha34",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha34/xiaou-0.1.0-alpha34.apk",
-  "sha256": "abd113345c68b2d3a49e56d8961542a4438a97648162eeeb7bea2a8a68dc6171",
+  "version": "0.1.0-alpha35",
+  "title": "小U · 0.1.0-alpha35 悬浮球输入栏由底部导航栏变形衔接",
+  "notes": "1. 对照岱宗盒子 PidaiInputPanel/PidaiStage 源码重做悬浮球展开衔接：记录液态玻璃底栏真实窗口矩形，面板第一帧从底栏本体长出来（同一矩形、同帧重合），底栏长过 12% 才隐藏、收回降到 12% 前恢复，不再从屏幕中部另起一条 280dp 胶囊；2. 输入栏态底色改为岱宗同款 #F0F0F0（surfaceContainer），展开成弹窗后过渡到 #FFFFFF；3. 点悬浮球后等 170ms（岱宗 HOP_MS）再唤起键盘，避免键盘抢在底栏变形前顶乱面板；4. 无底栏子页仍回退到底部输入胶囊起点。鸣谢：岱宗盒子 XJTUToolbox（GPL-3.0）。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha35",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha35/xiaou-0.1.0-alpha35.apk",
+  "sha256": "16482d13e5047888abc29730140d75089f5c516b21102db012b638e67a65bfc5",
   "sizeBytes": 72751696
 }

@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -32,8 +33,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +80,7 @@ import com.openschedule.core.ui.XiaouBlue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -163,6 +168,8 @@ internal fun AssistantPanelHost(
     panel: String,
     focusOnOpen: Boolean,
     collapsedHint: String,
+    dock: () -> Rect? = { null },
+    onDockCoverChange: (Boolean) -> Unit = {},
     onFocusConsumed: () -> Unit,
     onDismissRequest: () -> Unit,
     onVisibilityChange: (Boolean) -> Unit,
@@ -181,6 +188,12 @@ internal fun AssistantPanelHost(
     val visibility by rememberUpdatedState(onVisibilityChange)
 
     if (visible) BackHandler(onBack = dismiss)
+    val latestDockCover by rememberUpdatedState(onDockCoverChange)
+    // 与岱宗 PidaiStage 同一个交接点：面板长过底栏 12% 才把底栏藏起，收回时降到 12% 前恢复。
+    LaunchedEffect(Unit) {
+        snapshotFlow { visible && state.open.value > 0.12f }.collect { latestDockCover(it) }
+    }
+    DisposableEffect(Unit) { onDispose { onDockCoverChange(false) } }
 
     LaunchedEffect(panel) {
         if (panel.isNotEmpty()) {
@@ -196,14 +209,18 @@ internal fun AssistantPanelHost(
                 visible = true
                 visibility(true)
                 if (barOpen) {
-                    state.open.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 440f))
+                    // 岱宗 PidaiInputPanel：底栏先稳住、小U落位（HOP_MS=170ms）后才把焦点交给输入框，
+                    // 键盘不会抢在底栏变形前面把面板顶乱。
+                    launch { state.open.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 440f)) }
+                    delay(170)
+                    landed = true
                 } else {
                     coroutineScope {
                         launch { state.open.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 460f)) }
                         launch { state.level.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 380f)) }
                     }
+                    landed = true
                 }
-                landed = true
             } else if (state.open.value < 1f) {
                 // 收到一半又点开：接着长回去，不重新弹一次。
                 landed = false
@@ -240,7 +257,16 @@ internal fun AssistantPanelHost(
     val corner = with(density) { 28.dp.toPx() }
     val orb = with(density) { 44.dp.toPx() }
     val dark = LocalIsDarkTheme.current
-    val paper = if (dark) Color(0xFF171A20) else Color.White
+    val collapsedForPaper by remember { derivedStateOf { state.level.value < 0.04f } }
+    // 岱宗 PidaiInputPanel：输入栏态是 surfaceContainer(#F0F0F0)，展开成弹窗变 surface(#FFFFFF)。
+    val paper by animateColorAsState(
+        targetValue = if (collapsedForPaper) {
+            if (dark) Color(0xFF26282D) else Color(0xFFF0F0F0)
+        } else {
+            if (dark) Color(0xFF171A20) else Color.White
+        },
+        label = "assistantPanelPaper",
+    )
     val rim = if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFF1C1B18).copy(alpha = 0.08f)
     val handleColor = if (dark) Color.White.copy(alpha = 0.34f) else Color(0xFF6E737D).copy(alpha = 0.38f)
     val scrimColor = Color.Black
@@ -270,9 +296,10 @@ internal fun AssistantPanelHost(
         val kWidth = lerp(barWidth, width, k)
         val end = Rect((width - kWidth) / 2f, bottom - h, (width + kWidth) / 2f, bottom)
         val p = state.open.value
-        // 从底部中间一条输入胶囊开始长出来，比卡片窄，宽度随 k 舒展。
+        // 岱宗 PidaiInputPanel：主界面有底栏时，从底栏本体的窗口矩形（dock）长出来，第一帧两者完全重合。
+        // 子页没有底栏时才退回底部中间一条输入胶囊的兜底起点。
         val fromW = minOf(width - 2 * side, startWidth)
-        val from = Rect(
+        val from = dock() ?: Rect(
             (width - fromW) / 2f, floating - minBar,
             (width + fromW) / 2f, floating,
         )
@@ -380,7 +407,7 @@ internal fun AssistantPanelHost(
                     ) { (current, isCollapsed) ->
                         content(
                             current,
-                            focusOnOpen && current == "chat" && (isCollapsed || landed),
+                            focusOnOpen && current == "chat" && landed,
                             onFocusConsumed,
                             isCollapsed,
                             expand,
