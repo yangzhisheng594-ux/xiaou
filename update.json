@@ -1,13 +1,12 @@
 {
-  "version": "0.1.0-alpha59",
+  "version": "0.1.0-alpha60",
   "title": "小U · 更新页重做 + 资源热更 + 崩溃预警",
   "notes": "更新页重新设计：新版本标签、安装包大小、版本变化和「更新了哪些内容」说明卡\n新增资源热更新：资料库清单与常用网页入口不发版也能更新\n新增崩溃预警：闪退后下次启动自动推送到企业微信机器人\n多线路下载 + SHA-256 校验，失败可直接重试",
   "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha59",
   "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk",
   "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk"
   ],
   "sha256": "c0c2704357062ff962ca1ca584e72c31445706eef5b067b95a0827917d96d124",
   "sizeBytes": 50842415,
