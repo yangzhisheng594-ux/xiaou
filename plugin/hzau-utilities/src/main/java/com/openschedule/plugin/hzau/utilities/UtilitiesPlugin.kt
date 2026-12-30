@@ -474,15 +474,14 @@ class UtilitiesPlugin : HostPlugin {
                             renderRoomGrid()
                         }
                     })
-                    val roomScroll = ScrollView(context).apply {
-                        isFillViewport = true
-                        addView(roomGridBox)
-                        layoutParams = LinearLayout.LayoutParams(
+                    // 直接铺开房间网格，不再用固定高度内层 ScrollView（内层竖滑会截走宿主页面手势）。
+                    pickerCard.addView(
+                        roomGridBox,
+                        LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
-                            if (roomPairs.size > 20) LiquidGlass.dp(context, 230) else ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ).apply { topMargin = LiquidGlass.dp(context, 4) }
-                    }
-                    pickerCard.addView(roomScroll)
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = LiquidGlass.dp(context, 4) },
+                    )
                 } else {
                     pickerCard.addView(
                         LiquidGlass.text(context, "该楼层暂无房间数据，换一层试试", 12.5f, LiquidGlass.textSecondary(context))
@@ -651,41 +650,34 @@ class UtilitiesPlugin : HostPlugin {
 
     private fun buildPaymentsScreen(context: Context): View {
         val root = LiquidGlass.pageRoot(context)
-        val channels = listOf("网费充值", "电费充值", "学费缴费")
+        val channels = listOf(
+            Triple("网费充值", "校园网自助缴费，自动携带校园账号授权", "http://zizhu.hzau.edu.cn/pays"),
+            Triple("电费充值", "宿舍电费充值，进入华农水电管理官方页", "https://sdgl.hzau.edu.cn/mobile/"),
+            Triple("学费缴费", "学费、住宿费等，进入财务处官方缴费页", "http://jccpay.hzau.edu.cn/"),
+        )
         val urls = listOf(
             "https://zizhu.hzau.edu.cn/pays",
             "https://sdgl.hzau.edu.cn/mobile/",
             "http://jccpay.hzau.edu.cn/",
         )
-        var selectedIdx = 0
         val holder = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
-        fun loadChannel(idx: Int) {
-            holder.removeAllViews()
-            val top = LiquidGlass.card(context, padV = 10, bottomMarginDp = 10)
-            top.addView(
-                LiquidGlass.chipRow(context, channels, idx, accentBlue) { next ->
-                    selectedIdx = next
-                    loadChannel(next)
-                },
-            )
-            val status = LiquidGlass.text(context, "正在接入官方缴费页面...", 12.5f, LiquidGlass.textSecondary(context))
-            top.addView(status)
-            holder.addView(top)
-
-            val webBox = LiquidGlass.card(context, padH = 6, padV = 6, bottomMarginDp = 10)
-            holder.addView(webBox)
-
-            val fallbackBtn = LiquidGlass.pillButton(context, "在浏览器 / 外部打开官方页", accentOrange, primary = false) {
-                val url = if (idx == 1) HzauPayments.buildWeComDormPowerUrl() else urls[idx]
-                LiquidGlass.openUrl(context, url)
-            }
-            holder.addView(fallbackBtn)
-
+        fun openChannel(idx: Int) {
             val (u, p) = credentials()
             val tgc = casTgc()
+            val browserUrl = if (idx == 1) HzauPayments.buildWeComDormPowerUrl() else urls[idx]
+            fun show(cookies: Map<String, List<String>>) {
+                LiquidGlass.showEmbeddedWebDialog(
+                    context = context,
+                    title = channels[idx].first,
+                    url = urls[idx],
+                    cookiesByDomain = cookies,
+                    browserUrl = browserUrl,
+                )
+            }
             if (idx == 0 && (tgc.isNotBlank() || (u.isNotBlank() && p.isNotBlank()))) {
-                // 网费：后台 CAS 登录 zizhu.hzau.edu.cn 并把已授权 Cookie 注入应用内 WebView
+                // 网费：后台 CAS 登录 zizhu.hzau.edu.cn 并注入 Cookie；期间用 Toast 提示，避免把 WebView 嵌进滚动页。
+                Toast.makeText(context, "正在登录校园网…", Toast.LENGTH_SHORT).show()
                 LiquidGlass.runAsync(
                     work = {
                         val cas = HzauCasSession()
@@ -694,29 +686,41 @@ class UtilitiesPlugin : HostPlugin {
                         cas.cookiesForUrl("https://zizhu.hzau.edu.cn/pays")
                     },
                     onSuccess = { cookies ->
-                        status.text = "已授权校园网官方缴费页"
-                        webBox.removeAllViews()
-                        webBox.addView(
-                            LiquidGlass.embeddedWebView(
-                                context,
-                                urls[0],
-                                mapOf("https://zizhu.hzau.edu.cn" to cookies),
-                            ),
-                        )
+                        show(mapOf("https://zizhu.hzau.edu.cn" to cookies))
                     },
-                    onError = {
-                        status.text = "官方缴费页"
-                        webBox.removeAllViews()
-                        webBox.addView(LiquidGlass.embeddedWebView(context, urls[0]))
-                    },
+                    onError = { show(emptyMap()) },
                 )
             } else {
-                status.text = channels[idx]
-                webBox.addView(LiquidGlass.embeddedWebView(context, urls[idx]))
+                show(emptyMap())
             }
         }
 
-        loadChannel(selectedIdx)
+        val tip = LiquidGlass.card(context, tintColor = accentBlue)
+        tip.addView(LiquidGlass.text(context, "官方缴费通道", 15.5f, LiquidGlass.readableAccent(context, accentBlue), bold = true))
+        tip.addView(
+            LiquidGlass.text(context, "点开通道后全屏加载官方页面，页面内可正常上下滑动；右上角可切到系统浏览器。", 12.5f, LiquidGlass.textSecondary(context))
+                .apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) },
+        )
+        holder.addView(tip)
+
+        channels.forEachIndexed { idx, (name, desc, _) ->
+            val card = LiquidGlass.card(context, padV = 12, bottomMarginDp = 8)
+            card.addView(LiquidGlass.text(context, name, 15f, bold = true))
+            card.addView(
+                LiquidGlass.text(context, desc, 12.5f, LiquidGlass.textSecondary(context))
+                    .apply { setPadding(0, LiquidGlass.dp(context, 4), 0, 0) },
+            )
+            card.addView(
+                LiquidGlass.pillButton(context, "打开${name}", accentBlue) { openChannel(idx) }
+                    .apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = LiquidGlass.dp(context, 10) }
+                    },
+            )
+            holder.addView(card)
+        }
         root.addView(holder)
         return root
     }

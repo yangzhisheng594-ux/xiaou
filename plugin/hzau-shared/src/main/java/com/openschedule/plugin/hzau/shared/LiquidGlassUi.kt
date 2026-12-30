@@ -1,6 +1,7 @@
 package com.openschedule.plugin.hzau.shared
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,6 +10,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -21,6 +23,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.animation.OvershootInterpolator
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -630,12 +633,25 @@ object LiquidGlass {
         return c
     }
 
-    /** 富文本 HTML + 图片展示器（用于生活指南等含图内容）。 */
+    /** 富文本 HTML + 图片展示器（用于生活指南等含图内容）。仅用于独立窗口，禁止固定高度嵌进可滚动页面。 */
     fun richHtmlView(
         context: Context,
         rawHtml: String,
         baseUrl: String = "https://lion.hzau.edu.cn/",
         heightDp: Int = 440,
+    ): WebView {
+        return buildRichHtmlWebView(context, rawHtml, baseUrl).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(context, heightDp),
+            )
+        }
+    }
+
+    private fun buildRichHtmlWebView(
+        context: Context,
+        rawHtml: String,
+        baseUrl: String,
     ): WebView {
         val dark = isDark(context)
         val bgHex = if (dark) "#171B24" else "#F8FAFD"
@@ -660,10 +676,6 @@ object LiquidGlass {
             </html>
         """.trimIndent()
         return WebView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, heightDp),
-            )
             setBackgroundColor(Color.parseColor(bgHex))
             settings.javaScriptEnabled = false
             settings.domStorageEnabled = true
@@ -671,6 +683,106 @@ object LiquidGlass {
             settings.blockNetworkImage = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             loadDataWithBaseURL(baseUrl, htmlDoc, "text/html", "UTF-8", null)
+        }
+    }
+
+    /**
+     * 全屏富文本阅读窗。
+     * 不要在宿主 verticalScroll 页面里固定高度嵌 WebView：WebView 会吃掉纵向手势，外层页面就滑不动了。
+     */
+    fun showRichHtmlDialog(
+        context: Context,
+        title: String,
+        rawHtml: String,
+        baseUrl: String = "https://lion.hzau.edu.cn/",
+    ) {
+        openFullScreenWebDialog(
+            context = context,
+            title = title,
+            web = buildRichHtmlWebView(context, rawHtml, baseUrl),
+            browserUrl = null,
+        )
+    }
+
+    /** 全屏内嵌官方网页窗（取代固定高度嵌在页面卡片里的 WebView）。自动注入 Cookie。 */
+    fun showEmbeddedWebDialog(
+        context: Context,
+        title: String,
+        url: String,
+        cookiesByDomain: Map<String, List<String>> = emptyMap(),
+        browserUrl: String? = url,
+    ) {
+        openFullScreenWebDialog(
+            context = context,
+            title = title,
+            web = buildEmbeddedWebView(context, url, cookiesByDomain),
+            browserUrl = browserUrl,
+        )
+    }
+
+    private fun openFullScreenWebDialog(
+        context: Context,
+        title: String,
+        web: WebView,
+        browserUrl: String?,
+    ) {
+        val dark = isDark(context)
+        val bg = if (dark) Color.parseColor("#12151C") else Color.parseColor("#F5F7FB")
+        var dialogRef: Dialog? = null
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 10))
+        }
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bar.addView(
+            text(context, title.ifBlank { "详情" }, 17f, textPrimary(context), bold = true, maxLines = 1),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        val actionColor = readableAccent(context, Color.parseColor("#0071E3"))
+        if (!browserUrl.isNullOrBlank()) {
+            bar.addView(
+                text(context, "浏览器", 14f, actionColor, bold = true).apply {
+                    setPadding(dp(context, 10), dp(context, 8), dp(context, 6), dp(context, 8))
+                    setOnClickListener { openUrl(context, browserUrl) }
+                },
+            )
+        }
+        bar.addView(
+            text(context, "关闭", 14f, actionColor, bold = true).apply {
+                setPadding(dp(context, 8), dp(context, 8), dp(context, 4), dp(context, 8))
+                setOnClickListener { dialogRef?.dismiss() }
+            },
+        )
+        root.addView(
+            bar,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(context, 8) },
+        )
+        root.addView(
+            web,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+        val dialog = Dialog(context).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(false)
+            setContentView(root)
+            setOnDismissListener { runCatching { web.destroy() } }
+        }
+        dialogRef = dialog
+        dialog.show()
+        dialog.window?.apply {
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundDrawable(ColorDrawable(bg))
         }
     }
 
@@ -688,6 +800,20 @@ object LiquidGlass {
         cookiesByDomain: Map<String, List<String>> = emptyMap(),
         heightDp: Int = 460,
     ): WebView {
+        return buildEmbeddedWebView(context, url, cookiesByDomain).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(context, heightDp),
+            )
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildEmbeddedWebView(
+        context: Context,
+        url: String,
+        cookiesByDomain: Map<String, List<String>>,
+    ): WebView {
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
         cookiesByDomain.forEach { (domain, cookieList) ->
@@ -698,10 +824,6 @@ object LiquidGlass {
         cm.flush()
 
         return WebView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, heightDp),
-            )
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true

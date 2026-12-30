@@ -361,17 +361,13 @@ class AffairsAndGuidePlugin : HostPlugin {
                         LiquidGlass.text(context, title, 15f, bold = true),
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
                     )
-                    val detailBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                     if (id.isNotBlank()) {
                         row.addView(
                             LiquidGlass.pillButton(context, "阅读", accentGreen, primary = false) {
-                                detailBox.removeAllViews()
-                                detailBox.addView(LiquidGlass.text(context, "加载中...", 12f, LiquidGlass.textMuted(context)))
+                                Toast.makeText(context, "正文加载中…", Toast.LENGTH_SHORT).show()
                                 LiquidGlass.runAsync(
                                     work = { HzauLionClient.getGuideDetail(id) },
                                     onSuccess = { d ->
-                                        detailBox.removeAllViews()
-                                        detailBox.addView(LiquidGlass.divider(context))
                                         val rawBody = d.optString("context")
                                             .ifBlank { d.optString("content") }
                                             .ifBlank { d.optString("detail") }
@@ -394,28 +390,25 @@ class AffairsAndGuidePlugin : HostPlugin {
                                         }
                                         val combined = (extraImgs + rawBody).trim()
                                         if (combined.isBlank()) {
-                                            detailBox.addView(LiquidGlass.text(context, "暂无正文", 13.5f))
+                                            Toast.makeText(context, "暂无正文", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            detailBox.addView(
-                                                LiquidGlass.richHtmlView(
-                                                    context = context,
-                                                    rawHtml = combined,
-                                                    baseUrl = "https://lion.hzau.edu.cn/",
-                                                    heightDp = 420,
-                                                ),
+                                            // 全屏阅读窗：页面内固定高度嵌 WebView 会吃掉竖向手势，导致整个指南列表滑不动。
+                                            LiquidGlass.showRichHtmlDialog(
+                                                context = context,
+                                                title = title,
+                                                rawHtml = combined,
+                                                baseUrl = "https://lion.hzau.edu.cn/",
                                             )
                                         }
                                     },
                                     onError = { err ->
-                                        detailBox.removeAllViews()
-                                        detailBox.addView(LiquidGlass.text(context, "加载失败：${err.message}", 12f, accentRose))
+                                        Toast.makeText(context, "加载失败：${err.message}", Toast.LENGTH_SHORT).show()
                                     },
                                 )
                             },
                         )
                     }
                     card.addView(row)
-                    card.addView(detailBox)
                     holder.addView(card)
                 }
             }

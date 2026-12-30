@@ -15,7 +15,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.openschedule.plugin.hzau.calendar.CalendarData.Event
@@ -223,7 +222,8 @@ class CalendarPlugin : HostPlugin {
         activeRenderCallback = renderAll
         renderAll()
         root.addView(dynamicBody)
-        return ScrollView(context).apply { addView(root) }
+        // 宿主 NativePluginView 已包 verticalScroll；再套一层 ScrollView 会截走竖向手势导致页面滑不动。
+        return root
     }
 
     // ---------------------------------------------------------------- 1. 学期概览卡
