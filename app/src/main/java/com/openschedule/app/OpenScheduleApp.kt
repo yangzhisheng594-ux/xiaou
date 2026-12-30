@@ -31,7 +31,9 @@ class OpenScheduleApp : MikaHostApplication() {
         super.onCreate()
         AgentHost.install(MikaPlatform.create(this))
         AppLog.install(this)
+        CrashReporter.install(this)
         graph = AppGraph(this)
+        Thread({ CrashReporter.uploadPending(applicationContext) }, "xiaou-crash-upload").start()
     }
 }
 
@@ -48,6 +50,7 @@ class AppGraph(context: Context) {
     val settingsStore = SettingsStore(context)
     val weatherStore = WeatherStore(context)
     val announcementStore = AnnouncementStore(context)
+    internal val hotUpdates = HotUpdateStore(context)
     val campusAccountStore = CampusAccountStore(context)
     val moduleStore = PluginModuleStore(context)
     val externalAdapters = ExternalAdapterCatalog(context)

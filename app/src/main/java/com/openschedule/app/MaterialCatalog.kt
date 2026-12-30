@@ -27,8 +27,10 @@ internal data class MaterialLink(
 
 private const val LIMIT = 1024 * 1024
 
-internal fun parseMaterials(data: String): List<MaterialLink> {
-    val rows = Json.decodeFromString<List<MaterialLink>>(data.removePrefix("\uFEFF"))
+internal fun parseMaterials(data: String): List<MaterialLink> =
+    validateMaterials(Json.decodeFromString<List<MaterialLink>>(data.removePrefix("\uFEFF")))
+
+internal fun validateMaterials(rows: List<MaterialLink>): List<MaterialLink> {
     require(rows.size <= 2000)
     return rows.onEach { row ->
         require(row.subject.isNotBlank() && row.subject.length <= 60 && row.name.isNotBlank() && row.name.length <= 180)
@@ -57,7 +59,9 @@ private fun InputStream.readCatalog(): List<MaterialLink> = use {
 internal class MaterialCatalog(private val context: Context) {
     private val prefs by lazy { securePreferences(context, "xiaou_materials_v1") }
     private fun builtin() = context.assets.open("materials.json").readCatalog()
-    fun load() = prefs.getString("links", null)?.let(::parseMaterials) ?: builtin()
+    fun load() = prefs.getString("links", null)?.let(::parseMaterials)
+        ?: HotUpdateStore(context).cachedMaterials()
+        ?: builtin()
     fun preview(uri: Uri) = requireNotNull(context.contentResolver.openInputStream(uri)).readCatalog().also { require(it.isNotEmpty()) }
     fun replace(rows: List<MaterialLink>): List<MaterialLink> {
         val updated = rows.ifEmpty { builtin() }

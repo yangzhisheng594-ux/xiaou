@@ -34,6 +34,7 @@ data class UpdateInfo(
     val sha256: String,
     val sizeBytes: Long,
     val mirrors: List<String> = emptyList(),
+    val forced: Boolean = false,
 )
 
 sealed interface UpdateState {
@@ -41,7 +42,7 @@ sealed interface UpdateState {
     data object Checking : UpdateState
     data class UpToDate(val currentVersion: String, val latestVersion: String) : UpdateState
     data class Available(val info: UpdateInfo) : UpdateState
-    data class Downloading(val progress: Float) : UpdateState
+    data class Downloading(val progress: Float, val info: UpdateInfo? = null) : UpdateState
     data class Ready(
         val info: UpdateInfo,
         val file: File,
@@ -126,7 +127,7 @@ class UpdateViewModel(
         }
         if (_state.value is UpdateState.Downloading) return
         job?.cancel()
-        _state.value = UpdateState.Downloading(0f)
+        _state.value = UpdateState.Downloading(0f, info)
         job = viewModelScope.launch {
             try {
                 val file = withContext(Dispatchers.IO) { downloadApk(info) }
@@ -221,38 +222,7 @@ class UpdateViewModel(
                 throw IOException("更新服务 HTTP ${connection.responseCode}")
             }
             val raw = connection.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(raw)
-            val version = json.optString("version").trim()
-            val apkUrl = json.optString("apkUrl").trim()
-            if (version.isBlank()) {
-                throw IOException("更新清单不完整")
-            }
-            if (apkUrl.isNotBlank() && !apkUrl.startsWith("https://")) {
-                throw IOException("更新地址不是 HTTPS")
-            }
-            val mirrors = buildList {
-                json.optJSONArray("mirrors")?.let { array ->
-                    for (index in 0 until array.length()) {
-                        array.optString(index).trim()
-                            .takeIf { it.startsWith("https://") }
-                            ?.let(::add)
-                    }
-                }
-                // 兼容旧清单只写一个 fallbackApkUrl 的格式。
-                json.optString("fallbackApkUrl").trim()
-                    .takeIf { it.startsWith("https://") }
-                    ?.let(::add)
-            }.distinct()
-            return UpdateInfo(
-                version = version,
-                title = json.optString("title").ifBlank { "小U $version" },
-                notes = json.optString("notes"),
-                pageUrl = json.optString("pageUrl").ifBlank { RELEASES_PAGE },
-                apkUrl = apkUrl,
-                sha256 = json.optString("sha256").trim(),
-                sizeBytes = json.optLong("sizeBytes"),
-                mirrors = mirrors,
-            )
+            return parseUpdateInfo(raw)
         } finally {
             connection.disconnect()
         }
@@ -281,7 +251,7 @@ class UpdateViewModel(
             } catch (error: Throwable) {
                 lastError = error
                 AppLog.w("Update", "下载失败 $url: ${error.message}")
-                _state.value = UpdateState.Downloading(0f)
+                _state.value = UpdateState.Downloading(0f, info)
             }
         }
         throw IOException("下载失败，已尝试全部 ${urls.size} 个线路", lastError)
@@ -329,7 +299,7 @@ class UpdateViewModel(
                         }
                         if (percent != shown && (percent == 100 || percent % 2 == 0)) {
                             shown = percent
-                            _state.value = UpdateState.Downloading(percent / 100f)
+                            _state.value = UpdateState.Downloading(percent / 100f, info)
                         }
                     }
                 }
@@ -398,6 +368,35 @@ class UpdateViewModel(
 }
 
 private const val GITHUB_RELEASE_PREFIX = "https://github.com/"
+
+/** 解析更新清单；网络层只负责把原文取回来，格式校验和默认值集中在这里。 */
+internal fun parseUpdateInfo(raw: String): UpdateInfo {
+    val json = JSONObject(raw)
+    val version = json.optString("version").trim()
+    val apkUrl = json.optString("apkUrl").trim()
+    if (version.isBlank()) throw IOException("更新清单不完整")
+    if (apkUrl.isNotBlank() && !apkUrl.startsWith("https://")) throw IOException("更新地址不是 HTTPS")
+    val mirrors = buildList {
+        json.optJSONArray("mirrors")?.let { array ->
+            for (index in 0 until array.length()) {
+                array.optString(index).trim().takeIf { it.startsWith("https://") }?.let(::add)
+            }
+        }
+        // 兼容旧清单只写一个 fallbackApkUrl 的格式。
+        json.optString("fallbackApkUrl").trim().takeIf { it.startsWith("https://") }?.let(::add)
+    }.distinct()
+    return UpdateInfo(
+        version = version,
+        title = json.optString("title").ifBlank { "小U $version" },
+        notes = json.optString("notes"),
+        pageUrl = json.optString("pageUrl").ifBlank { "https://github.com/yangzhisheng594-ux/xiaou/releases" },
+        apkUrl = apkUrl,
+        sha256 = json.optString("sha256").trim(),
+        sizeBytes = json.optLong("sizeBytes"),
+        mirrors = mirrors,
+        forced = json.optBoolean("forced", json.optBoolean("force", false)),
+    )
+}
 private val GITHUB_RELEASE_ACCELERATORS = listOf(
     "https://gh-proxy.com/",
     "https://ghproxy.net/",

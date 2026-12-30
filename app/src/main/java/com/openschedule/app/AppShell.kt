@@ -272,7 +272,7 @@ fun AppShell(
         else -> null
     }
     val showUpdateDot = availableUpdate != null &&
-        (availableUpdate.version != ignoredVersion ||
+        (availableUpdate.forced || availableUpdate.version != ignoredVersion ||
             System.currentTimeMillis() >= ignoredUntil)
     var updateDialogDismissed by rememberSaveable(availableUpdate?.version) { mutableStateOf(false) }
     var autoUpdateDialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -284,6 +284,7 @@ fun AppShell(
         graph.announcementStore.refresh(manual = false)
         updateViewModel.autoCheck()
     }
+    LaunchedEffect(Unit) { graph.hotUpdates.refresh() }
 
     LaunchedEffect(showUpdateDot, updateDialogDismissed, showOnboarding) {
         if (!showOnboarding && showUpdateDot && !updateDialogDismissed) {
@@ -549,11 +550,11 @@ fun AppShell(
                 nativeInitialScreen = "rub"
                 openNativeId = "hzau.exams"
             }
-            key == "evaluate" -> openExternal(STUDY_URL)
-            key == "portal" -> openExternal(PORTAL_URL)
+            key == "evaluate" -> openExternal(graph.hotUpdates.link("evaluate", STUDY_URL))
+            key == "portal" -> openExternal(graph.hotUpdates.link("portal", PORTAL_URL))
             key == "rain" -> yktOpen = true
-            key == "card" -> openExternal(CARD_URL)
-            key == "phone" -> openExternal(PHONE_URL)
+            key == "card" -> openExternal(graph.hotUpdates.link("card", CARD_URL))
+            key == "phone" -> openExternal(graph.hotUpdates.link("phone", PHONE_URL))
             key in settings.disabledPlugins -> {
                 Toast.makeText(context, "已停用，可在插件管理中恢复", Toast.LENGTH_LONG).show()
                 openDestination("plugins")
