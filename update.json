@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha64",
-  "title": "小U 0.1.0-alpha64 · 主动消息气泡",
-  "notes": "悬浮球上方新增蓝色主动气泡：优先播报未读通知公告，点一下直达原文/官网\n没正事时按时间段说华农闲话；点一下先下沉再回弹换下一句，8 秒自动收起\n参考岱宗盒子 ProactiveBubble / ChatterPool 节奏，打开助手或弹窗时自动让开",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha64",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha64/xiaou-0.1.0-alpha64.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha64/xiaou-0.1.0-alpha64.apk",
+  "version": "0.1.0-alpha65",
+  "title": "小U 0.1.0-alpha65 · 设置页重做与致谢开源",
+  "notes": "设置页改为分组列表：外观 / 通用设置 / 公告与引导 / 反馈与日志 / 关于，全部彩色纯图标\\n外观新增主题取色（浅色/深色双档 + 色板 + Hex + 实时预览）、深色模式、界面质感、简化光效\\n关于页补齐版本号与项目主页；新增致谢开源页，写清 OpeningSchool / Mika / 雨课堂 / 岱宗盒子 / 代充盒子等许可与感谢",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha65",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha65/xiaou-0.1.0-alpha65.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha65/xiaou-0.1.0-alpha65.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha64/xiaou-0.1.0-alpha64.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha64/xiaou-0.1.0-alpha64.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha65/xiaou-0.1.0-alpha65.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha65/xiaou-0.1.0-alpha65.apk"
   ],
-  "sha256": "9dff1be15d0751d9c7aed99cd12ced43c0bf7f953191cb08a358e5c841fb93d0",
-  "sizeBytes": 50936790,
+  "sha256": "633549400171d72f534246b7a7ee28c5a745d8642b0f26544334dca9959dd6ad",
+  "sizeBytes": 50990038,
   "forced": false
 }
