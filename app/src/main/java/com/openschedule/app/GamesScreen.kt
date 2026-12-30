@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,6 +80,8 @@ internal fun GamesScreen(onBack: () -> Unit) {
     }
     var game by rememberSaveable { mutableStateOf("") }
     BackHandler(game.isNotEmpty()) { game = "" }
+    // 小游戏页滚动位置放到内层 CardZoomHost 外面，进出单个游戏返回时不丢滚动位置/不闪回顶部。
+    val hubScroll = rememberScrollState()
     CardZoomHost(
         targetState = game,
         stateKey = { it },
@@ -98,7 +101,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
             "go" -> GoGameScreen(onBack = { game = "" })
             "memory" -> MemoryGame(onBack = { game = "" })
             "reaction" -> ReactionGame(onBack = { game = "" })
-            else -> GamesHub(onBack = onBack, open = { game = it })
+            else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
         }
     }
 }
@@ -113,7 +116,7 @@ private data class GameItem(
 )
 
 @Composable
-private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
+private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val arcade = listOf(
@@ -161,7 +164,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
         ),
     )
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().verticalScroll(scroll)
             .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

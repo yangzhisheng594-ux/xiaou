@@ -476,6 +476,9 @@ fun AppShell(
     var profileAllSettingsOpen by remember { mutableStateOf(false) }
     var navDockRect by remember { mutableStateOf<Rect?>(null) }
     var assistantCoversDock by remember { mutableStateOf(false) }
+    // 学堂首页滚动位置提升到 CardZoomHost 外层：转场时页面内容会在 displayed/behind 两个槽位间换位，
+    // 留在页面里的 rememberScrollState 会被重建成 0，返回时页面回到顶部而原卡替身还飞向旧位置（错位残影）。
+    val campusHomeScroll = rememberScrollState()
     LaunchedEffect(requestedDestination, requestedScreenshotPath, showOnboarding) {
         if (requestedDestination == "todos" && !showOnboarding) {
             openDestination("home")
@@ -528,7 +531,8 @@ fun AppShell(
                     { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
                     } }, refreshing, campusStatus, showTasks, scores.unread, openExternal, { showTasks = false },
-                    onImmersiveChange = { campusImmersive = it }, pageBackground = if (campusImmersive) Color(0xFFF0F1F2) else MaterialTheme.colorScheme.background)
+                    onImmersiveChange = { campusImmersive = it }, pageBackground = if (campusImmersive) Color(0xFFF0F1F2) else MaterialTheme.colorScheme.background,
+                    homeScroll = campusHomeScroll)
             },
         ),
         PluginDestination(

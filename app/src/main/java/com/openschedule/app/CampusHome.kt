@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -146,6 +147,7 @@ internal fun CampusHome(
     refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, unreadScores: Boolean,
     open: (String) -> Unit, consumed: () -> Unit, onImmersiveChange: (Boolean) -> Unit = {},
     pageBackground: Color = Color.White,
+    homeScroll: ScrollState = rememberScrollState(),
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
@@ -165,7 +167,7 @@ internal fun CampusHome(
     DisposableEffect(Unit) { onDispose { onImmersiveChange(false) } }
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val select: (CampusTool) -> Unit = { item -> launch(item.key) }
-    val scroll = rememberScrollState()
+    val scroll = homeScroll
     val pageScroll = rememberScrollState()
     LaunchedEffect(page) { pageScroll.scrollTo(0) }
     val routeKey = when {

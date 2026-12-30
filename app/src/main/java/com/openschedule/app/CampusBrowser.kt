@@ -1,5 +1,9 @@
 package com.openschedule.app
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -196,6 +200,13 @@ internal fun CampusBrowser(
                         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                             if (request.isForMainFrame) { loading = false; slow = false; error = "学校或网站拒绝访问（${response.statusCode}），请切换网络或稍后再试。" }
                         }
+                        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, sslError: android.net.http.SslError) {
+                            // 默认实现只会静默取消，页面停在加载遮罩/白屏；这里明确报错并让用户换系统浏览器。
+                            handler.cancel()
+                            loading = false
+                            slow = false
+                            error = "网站证书校验失败，无法安全打开。可点下方按钮用系统浏览器再试。"
+                        }
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onCreateWindow(
@@ -256,7 +267,12 @@ internal fun CampusBrowser(
                 }
             }, onRelease = { it.stopLoading(); callback?.onReceiveValue(null); callback = null; web = null; it.destroy() })
             // 加载/超时/错误时盖一层明确的状态页，避免学校站点慢或校外连不上时只剩一片白。
-            if (error.isNotBlank() || slow || loading) {
+            // 加载完成时淡出而不是一帧抽掉：WebView 首帧还没合成完就撤掉遮罩会闪一下白/黑。
+            androidx.compose.animation.AnimatedVisibility(
+                visible = error.isNotBlank() || slow || loading,
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(220)),
+            ) {
                 Box(
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f)),
                     contentAlignment = Alignment.Center,

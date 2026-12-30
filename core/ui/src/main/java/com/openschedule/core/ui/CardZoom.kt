@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
@@ -144,8 +146,13 @@ fun <S> CardZoomHost(
     val fullCornerPx = 0f
     val saveable = rememberSaveableStateHolder()
 
+    // 两个固定槽位（slotA/slotB）轮流承担“顶页/底页”角色。页面在生命周期内始终留在自己出生的槽位，
+// 转场只翻转 topSlot，不把页面内容从顶层槽搬到 behind 槽（旧写法同一 stateKey 同时两处出现，
+// rememberSaveable 会被重建清零：返回后列表跳回顶部、卡片替身落在旧位置）。
+    var slotA by remember { mutableStateOf<S?>(targetState) }
+    var slotB by remember { mutableStateOf<S?>(null) }
+    var topSlot by remember { mutableIntStateOf(0) }
     var displayed by remember { mutableStateOf(targetState) }
-    var behind by remember { mutableStateOf<S?>(null) }
     var mode by remember { mutableStateOf(CardZoomMode.Idle) }
     var windowRect by remember { mutableStateOf<Rect?>(null) }
     var grown by remember { mutableFloatStateOf(1f) }
@@ -160,6 +167,7 @@ fun <S> CardZoomHost(
     val fullH = fullSize.height.toFloat()
     val active = mode != CardZoomMode.Idle
     val windowed = mode == CardZoomMode.Push || mode == CardZoomMode.Pop
+    val baseState = if (topSlot == 0) slotB else slotA
 
     Box(
         modifier = modifier
@@ -179,6 +187,30 @@ fun <S> CardZoomHost(
             },
     ) {
         LaunchedEffect(targetState) {
+            val curTopSlot = topSlot
+            val curBase = if (curTopSlot == 0) slotB else slotA
+            // 推入动画途中立刻返回：目标又变回底页，取消推入并恢复底页。
+            if (mode == CardZoomMode.Push && targetState == curBase) {
+                origins.removeLastOrNull()
+                if (curTopSlot == 0) slotA = null else slotB = null
+                topSlot = 1 - curTopSlot
+                displayed = targetState
+                mode = CardZoomMode.Idle
+                windowRect = null
+                grown = 1f
+                overlaySnapshot = null
+                return@LaunchedEffect
+            }
+            // 返回动画途中立刻又点回原页：取消返回，清掉刚放进底槽位的目标。
+            if (mode == CardZoomMode.Pop && targetState == displayed) {
+                val baseSlot = 1 - curTopSlot
+                if (baseSlot == 0) slotA = null else slotB = null
+                mode = CardZoomMode.Idle
+                windowRect = null
+                grown = 1f
+                overlaySnapshot = null
+                return@LaunchedEffect
+            }
             if (targetState == displayed) return@LaunchedEffect
             val from = displayed
             val fromDepth = depthOf(from)
@@ -186,8 +218,10 @@ fun <S> CardZoomHost(
             if (toDepth == fromDepth) {
                 if (toDepth == 0) origins.clear()
                 CardZoomOrigins.clear()
+                val baseSlot = 1 - curTopSlot
+                if (baseSlot == 0) slotA = null else slotB = null
+                if (curTopSlot == 0) slotA = targetState else slotB = targetState
                 displayed = targetState
-                behind = null
                 mode = CardZoomMode.Idle
                 windowRect = null
                 grown = 1f
@@ -197,8 +231,10 @@ fun <S> CardZoomHost(
             val fullW = fullSize.width.toFloat()
             val fullH = fullSize.height.toFloat()
             if (fullW <= 1f || fullH <= 1f) {
+                val baseSlot = 1 - curTopSlot
+                if (baseSlot == 0) slotA = null else slotB = null
+                if (curTopSlot == 0) slotA = targetState else slotB = targetState
                 displayed = targetState
-                behind = null
                 mode = CardZoomMode.Idle
                 windowRect = null
                 grown = 1f
@@ -217,7 +253,10 @@ fun <S> CardZoomHost(
                 val rootBounds = snapRect.translate(rootOffset.x, rootOffset.y)
                 val snapshot = captureWindowSnapshot(view, rootBounds)
                 origins.addLast(OriginEntry(origin, snapshot))
-                behind = from
+                // 旧页留在原槽位当底页（不搬家）；新页放进另一个空槽位成为顶页。
+                val newTop = 1 - curTopSlot
+                if (newTop == 0) slotA = targetState else slotB = targetState
+                topSlot = newTop
                 displayed = targetState
                 mode = CardZoomMode.Push
                 originCornerPx = origin.cornerPx
@@ -239,16 +278,20 @@ fun <S> CardZoomHost(
                     grown = motion.grown(origin.bounds, Size(fullW, fullH))
                     if (motion.visuallyAt(fullRect) || elapsed >= 0.46f || now - startedAt > 2_500_000_000L) break
                 }
+                // 推入结束：清掉底页槽位（它的 rememberSaveable 状态存进 saveable holder），顶页一步没挪过槽位。
+                val oldSlot = 1 - topSlot
+                if (oldSlot == 0) slotA = null else slotB = null
                 windowRect = fullRect
                 grown = 1f
-                behind = null
                 mode = CardZoomMode.Idle
                 overlaySnapshot = null
             } else {
                 val entry = origins.removeLastOrNull()
                 val origin = entry?.origin
                     ?: fallbackOrigin(touchPos, fullW, fullH, density)
-                behind = targetState
+                // 目标页放进另一个空槽位当底页（从 saveable holder 恢复状态），当前顶页原地收成卡片。
+                val baseSlot = 1 - curTopSlot
+                if (baseSlot == 0) slotA = targetState else slotB = targetState
                 mode = CardZoomMode.Pop
                 originCornerPx = origin.cornerPx
                 originBounds = origin.bounds
@@ -271,8 +314,10 @@ fun <S> CardZoomHost(
                     if (elapsed >= 0.46f || motion.visuallyAt(origin.bounds) || now - startedAt > 2_500_000_000L) break
                 }
                 if (motion.visuallyAt(origin.bounds) || motion.settled || elapsed >= 0.9f) {
+                    // 清掉旧顶页槽位（存下它的状态），把顶页身份交给已经铺满全屏的目标页槽位。
+                    if (topSlot == 0) slotA = null else slotB = null
+                    topSlot = 1 - topSlot
                     displayed = targetState
-                    behind = null
                     mode = CardZoomMode.Idle
                     windowRect = null
                     grown = 1f
@@ -280,8 +325,9 @@ fun <S> CardZoomHost(
                 } else {
                     // 页面转场时钟到这里就结束了：底页恢复原样（不再模糊/压暗），
                     // 只有原卡替身继续收尾落到原位，避免背景一直糊着等弹簧、看起来在卡片位置卡一下。
+                    if (topSlot == 0) slotA = null else slotB = null
+                    topSlot = 1 - topSlot
                     displayed = targetState
-                    behind = null
                     mode = CardZoomMode.Landing
                     var tailPrev = prevFrame
                     var tailElapsed = 0f
@@ -302,17 +348,61 @@ fun <S> CardZoomHost(
             }
         }
 
-        // 底页：推入时是被盖住的旧页，返回时是正在回来的上一页；缩到 0.9 + 模糊 + 压暗。
-        if (behind != null) {
-            val behindState = behind!!
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
+        // 固定双槽位：先声明 slotA 再声明 slotB（声明顺序永不交换），靠 zIndex 控制层级：
+        // 0 = 底页，1 = 压暗层，2 = 顶页，3 = 卡面替身。转场只翻转 topSlot，页面内容从不换槽位。
+        val renderSlot: @Composable (S?, Boolean) -> Unit = { state, isTop ->
+            if (state != null) {
+                val layer = if (isTop) {
+                    Modifier.graphicsLayer {
+                        renderEffect = null
+                        val rect = if (windowed) windowRect else null
+                        if (rect != null) {
+                            val winWidth = rect.width.coerceAtLeast(1f)
+                            val winHeight = rect.height.coerceAtLeast(1f)
+                            val s = maxOf(winWidth / fullW, winHeight / fullH).coerceIn(0.05f, 1.06f)
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = s
+                            scaleY = s
+                            translationX = rect.left
+                            translationY = rect.top
+                            val radius = (originCornerPx + (fullCornerPx - originCornerPx) * grown) / s
+                            shape = PixelRoundRectShape(
+                                Rect(0f, 0f, winWidth / s, winHeight / s),
+                                radius,
+                            )
+                            clip = true
+                            alpha = when {
+                                overlaySnapshot != null ->
+                                    CardZoomHandoff.pageAlpha(grown, mode == CardZoomMode.Pop)
+                                mode == CardZoomMode.Pop ->
+                                    ((grown - 0.015f) / (0.06f - 0.015f)).coerceIn(0f, 1f)
+                                else -> 1f
+                            }
+                            compositingStrategy = if (alpha <= 0f) CompositingStrategy.Auto else CompositingStrategy.ModulateAlpha
+                        } else {
+                            // 动画结束后必须显式还原，否则 graphicsLayer 会保留上一帧的裁剪/透明度把页头裁没。
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = 1f
+                            scaleY = 1f
+                            translationX = 0f
+                            translationY = 0f
+                            shape = RectangleShape
+                            clip = false
+                            alpha = 1f
+                            // 恢复默认合成策略，避免 WebView 在无离屏图层时闪白。
+                            compositingStrategy = CompositingStrategy.Auto
+                        }
+                    }
+                } else {
+                    // 底页：推入时是被盖住的旧页，返回时是正在回来的上一页；缩到 0.9 + 模糊 + 压暗。
+                    Modifier.graphicsLayer {
                         val depth = recedeDepth(grown)
                         val scale = 1f + (0.9f - 1f) * depth
+                        transformOrigin = TransformOrigin(0.5f, 0.5f)
                         scaleX = scale
                         scaleY = scale
+                        translationX = 0f
+                        translationY = 0f
                         shape = PixelRoundRectShape(
                             Rect(0f, 0f, fullW, fullH),
                             screenCornerPx / scale,
@@ -322,71 +412,38 @@ fun <S> CardZoomHost(
                         renderEffect = if (blur > 0.5f) {
                             BlurEffect(blur, blur, TileMode.Clamp)
                         } else null
-                    },
-            ) {
-                saveable.SaveableStateProvider(stateKey(behindState).toString()) {
-                    content(behindState)
+                        alpha = 1f
+                        compositingStrategy = CompositingStrategy.Auto
+                    }
                 }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(if (isTop) 2f else 0f)
+                        .then(layer)
+                        .drawBehind {
+                            if (isTop && mode != CardZoomMode.Idle) drawRect(pageBackground)
+                        },
+                ) {
+                    saveable.SaveableStateProvider(stateKey(state).toString()) {
+                        content(state)
+                    }
+                }
+            } else {
+                Box(Modifier.fillMaxSize().zIndex(if (isTop) 2f else 0f))
             }
+        }
+        renderSlot(slotA, topSlot == 0)
+        renderSlot(slotB, topSlot == 1)
+        if (baseState != null) {
             Box(
                 Modifier
                     .fillMaxSize()
+                    .zIndex(1f)
                     .drawBehind {
                         drawRect(Color.Black.copy(alpha = 0.42f * recedeDepth(grown)))
                     },
             )
-        }
-
-        // 顶页：全屏本身，或收成卡片窗口后的页面（窗口裁剪、圆角、页面等比铺满）。
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val rect = if (windowed) windowRect else null
-                    if (rect != null) {
-                        val winWidth = rect.width.coerceAtLeast(1f)
-                        val winHeight = rect.height.coerceAtLeast(1f)
-                        val s = maxOf(winWidth / fullW, winHeight / fullH).coerceIn(0.05f, 1.06f)
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = s
-                        scaleY = s
-                        translationX = rect.left
-                        translationY = rect.top
-                        val radius = (originCornerPx + (fullCornerPx - originCornerPx) * grown) / s
-                        shape = PixelRoundRectShape(
-                            Rect(0f, 0f, winWidth / s, winHeight / s),
-                            radius,
-                        )
-                        clip = true
-                        alpha = when {
-                            overlaySnapshot != null ->
-                                CardZoomHandoff.pageAlpha(grown, mode == CardZoomMode.Pop)
-                            mode == CardZoomMode.Pop ->
-                                ((grown - 0.015f) / (0.06f - 0.015f)).coerceIn(0f, 1f)
-                            else -> 1f
-                        }
-                        compositingStrategy = if (alpha <= 0f) CompositingStrategy.Auto else CompositingStrategy.ModulateAlpha
-                    } else {
-                        // 动画结束后必须显式还原，否则 graphicsLayer 会保留上一帧的裁剪/透明度把页头裁没。
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = 1f
-                        scaleY = 1f
-                        translationX = 0f
-                        translationY = 0f
-                        shape = RectangleShape
-                        clip = false
-                        alpha = 1f
-                        // 恢复默认合成策略，避免 WebView 在无离屏图层时闪白。
-                        compositingStrategy = CompositingStrategy.Auto
-                    }
-                }
-                .drawBehind {
-                    if (mode != CardZoomMode.Idle) drawRect(pageBackground)
-                },
-        ) {
-            saveable.SaveableStateProvider(stateKey(displayed).toString()) {
-                content(displayed)
-            }
         }
 
         // 卡面替身：打开时把被点卡片的真实画面铺在窗口上，按 grown 淡出交给页面；
@@ -394,7 +451,7 @@ fun <S> CardZoomHost(
         val snap = overlaySnapshot
         if (active && snap != null) {
             val popNow = mode == CardZoomMode.Pop || mode == CardZoomMode.Landing
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize().zIndex(3f)) {
                 val rect = windowRect ?: return@Canvas
                 val winWidth = rect.width.coerceAtLeast(1f)
                 val winHeight = rect.height.coerceAtLeast(1f)
