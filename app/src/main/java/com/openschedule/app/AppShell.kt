@@ -1306,7 +1306,7 @@ private fun NativePluginScreen(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp)
-                .padding(top = 12.dp, bottom = LocalFloatingNavSpace.current + 24.dp),
+                .padding(top = 12.dp),
         ) {
             if (screens.isEmpty()) {
                 Surface(
@@ -1357,6 +1357,7 @@ private fun NativePluginScreen(
                     NativePluginView(
                         factory = { onCreateView(screens[index].id) },
                         modifier = Modifier.fillMaxSize(),
+                        contentBottomPadding = LocalFloatingNavSpace.current + 24.dp,
                     )
                 }
             }
