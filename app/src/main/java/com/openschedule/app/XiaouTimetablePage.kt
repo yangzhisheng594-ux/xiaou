@@ -157,8 +157,6 @@ internal fun XiaouTimetablePage(
     table: Timetable,
     settings: AppSettings,
     store: TimetableStore,
-    onOpenImport: () -> Unit,
-    onLogin: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -222,11 +220,6 @@ internal fun XiaouTimetablePage(
                         "%04d/%02d/%02d".format(selectedDate.year, selectedDate.monthValue, selectedDate.dayOfMonth),
                         fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, color = toolbarInk,
                         maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
-                    )
-                    TimetableToolButton(
-                        icon = Icons.Rounded.FileUpload, label = "导入课表",
-                        iconTint = toolbarInk.copy(alpha = 0.72f), background = toolbarSurface,
-                        onClick = onOpenImport,
                     )
                     TimetableToolButton(
                         icon = Icons.Rounded.CalendarMonth, label = "查询某一天",
@@ -295,7 +288,7 @@ internal fun XiaouTimetablePage(
                         onSelectDay = { selectedDayIso = it },
                     )
                     if (table.courses.isEmpty()) {
-                        EmptyTimetable(onOpenImport = onOpenImport, onAdd = { editingId = null; editorOpen = true }, onLogin = onLogin)
+                        EmptyTimetable(onAdd = { editingId = null; editorOpen = true })
                     } else {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingNavSpace.current + 24.dp)) {
                             WeekCanvas(
@@ -451,7 +444,7 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyTimetable(onOpenImport: () -> Unit, onAdd: () -> Unit, onLogin: () -> Unit) {
+private fun EmptyTimetable(onAdd: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -460,23 +453,18 @@ private fun EmptyTimetable(onOpenImport: () -> Unit, onAdd: () -> Unit, onLogin:
         Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(44.dp), tint = LocalBrandAccent.current.copy(alpha = 0.55f))
         Spacer(Modifier.height(10.dp))
         Text("还没有课程", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "不登录也能用，手动添加就行",
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(14.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = onOpenImport, shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 18.dp),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text("导入课表", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-            OutlinedButton(
-                onClick = onAdd, shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text("手动添加", fontSize = 14.sp) }
-            TextButton(onClick = onLogin, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("去登录", fontSize = 14.sp) }
-        }
+        Button(
+            onClick = onAdd, shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text("手动添加课程", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 

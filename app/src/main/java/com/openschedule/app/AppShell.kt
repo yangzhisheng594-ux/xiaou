@@ -593,10 +593,6 @@ fun AppShell(
                     table = timetable,
                     settings = settings,
                     store = graph.timetableStore,
-                    onOpenImport = { startImport = true; openDestination("manage") },
-
-                    onLogin = { openDestination("settings") },
-
                 )
             },
         ),
@@ -739,6 +735,7 @@ fun AppShell(
                         autoImportTimetable(true, true)
                     },
                     onReplayOnboarding = { onboardingReplayOpen = true },
+                    onOpenImport = { startImport = true; openDestination("manage") },
                     assistantAdvancedSettings = { AssistantSettings(assistant, launchTool) },
                     profileLogoRes = R.drawable.xiaou_brand,
                     onAllSettingsChange = { profileAllSettingsOpen = it },

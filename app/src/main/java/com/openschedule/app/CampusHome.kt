@@ -85,7 +85,7 @@ internal fun openSchoolUrl(context: Context, url: String): Boolean {
 internal data class CampusTool(val key: String, val title: String, val icon: ImageVector, val hint: String = "")
 internal val sections = linkedMapOf(
     "教务与课程" to listOf(
-        CampusTool("timetable", "我的课表", Icons.Rounded.CalendarMonth, "导入 课程"),
+        CampusTool("timetable", "我的课表", Icons.Rounded.CalendarMonth, "手动 添加"),
         CampusTool("scores", "成绩", Icons.Rounded.BarChart, "绩点 GPA 成绩查询"),
         CampusTool("hzau.exams", "考试安排", Icons.AutoMirrored.Rounded.Assignment, "考场 蹭课"),
         CampusTool("hzau.calendar", "校历", Icons.Rounded.DateRange),

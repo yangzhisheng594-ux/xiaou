@@ -781,7 +781,7 @@ internal fun SchoolHome(
         }
     }
     val scheduleLine = when {
-        timetable.courses.isEmpty() -> "导入课表后查看今日安排"
+        timetable.courses.isEmpty() -> "手动添加课程后查看今日安排"
         todayLessons == 0 -> "今天没课 · 第${week}周"
         else -> "今天 ${todayLessons} 节课 · 第${week}周"
     }

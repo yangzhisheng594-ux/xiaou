@@ -84,7 +84,7 @@ internal fun WelcomeSteps(onFinish: (String?) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     val title = listOf("欢迎来到小U", "试试悬浮球", "按需开启无障碍")[step]
     val detail = listOf(
-        "在「我的」登录华农统一账号，可导入课表、查询成绩。也可以先逛学堂，查看公告和空教室。",
+        "不登录也能用：手动添加课程、看校历和公告。想自动导入课表，再去「我的 → 设置 → 导入课表」，账号只保存在本机。",
         "拖到顺手的位置，点一下打字，长按说话。在「我的」配置模型。发送前请确认内容可交给所选服务商。",
         "普通问答无需授权。使用读屏功能时再开启权限。请勿将验证码、密码或支付信息交给助手。",
     )[step]

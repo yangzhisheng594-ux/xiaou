@@ -205,7 +205,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
             val table = graph.timetableStore.active
             val date = query.date
             val start = WeekMath.parseDate(table.semesterStart)
-            if (table.courses.isEmpty() || start == null) return "请先到「课表 → 导入与编辑」导入课程并设置开学日期。校外请先连接 aTrust。"
+            if (table.courses.isEmpty() || start == null) return "请先在课表页手动添加课程并设置开学日期；需要自动导入可去「我的 → 设置 → 导入课表」。"
             val week = WeekMath.weekOf(date, start)
             if (week !in 1..table.totalWeeks) return "所查日期不在本学期内。请核对课表的开学日期。"
             val day = if (query.wholeWeek) null else date.dayOfWeek.value

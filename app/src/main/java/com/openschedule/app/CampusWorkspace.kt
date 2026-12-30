@@ -99,7 +99,7 @@ private class CampusDisplay(context: Context, private val graph: AppGraph, priva
             val week = WeekMath.parseDate(table.semesterStart)?.let { WeekMath.weekOf(date, it) }
             text.text = when (index) {
                 0 -> when {
-                    table.courses.isEmpty() -> "$date\n\n还没有课程，请先到课表页导入。"
+                    table.courses.isEmpty() -> "$date\n\n还没有课程，到课表页手动添加，或在「我的 → 设置 → 导入课表」导入。"
                     week == null || week !in 1..table.totalWeeks -> "$date\n\n请检查学期及开学日期。"
                     else -> "$date · 第 $week 周\n\n" + table.lessons(week, date.dayOfWeek.value)
                         .joinToString("\n\n") { it.course.name + "\n" + it.describe(table) }.ifBlank { "今天没有课。" }

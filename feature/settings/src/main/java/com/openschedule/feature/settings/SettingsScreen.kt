@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -157,6 +158,7 @@ fun SettingsScreen(
     assistantAdvancedSettings: @Composable () -> Unit = {},
     profileLogoRes: Int? = null,
     onReplayOnboarding: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     onAllSettingsChange: (Boolean) -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -252,6 +254,16 @@ fun SettingsScreen(
                     }
                     assistantAdvancedSettings()
                     DesktopWidgetsSection()
+
+                    SectionTitle("课表")
+                    SettingsCard {
+                        AboutRow(
+                            icon = Icons.Filled.UploadFile,
+                            title = "导入课表",
+                            value = "需登录 · 仅存本机",
+                            onClick = onOpenImport,
+                        )
+                    }
 
                     SectionTitle("外观")
                     SettingsCard {
