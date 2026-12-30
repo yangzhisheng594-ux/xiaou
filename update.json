@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha46",
-  "title": "小U · 0.1.0-alpha46 老板反馈 6 项修复：蹭课热度榜/校历节日/优资料网盘/充电桩地图/寝室快选",
-  "notes": "1. 全校蹭课：新增好课热度榜（按公开慕课选课人数真实数据排序，含葡萄酒/植物学/美食鉴赏等），可展开本学期真实课表；搜索命中热度榜的课程优先置顶。2. 校历：标题改为「华农校历（2026-2027-1）」并自动缩字，补全两季三节、12·31 狮山欢乐节、10·31 渔文化节、11·21 狮山园艺节，日历格直接显示节日短标与隔日提醒。3. 资料库：内置优资料 78 条网盘索引，新增资料投稿与勘误反馈入口及鲤鱼鳞式版本更迭勘误提示。4. 充电桩：新增实时地图选站、可等 10/30/60 分钟筛选、桩位明细、高德导航与关注；页面/NOTICE/README 致谢原作者杨卓恺（墨衫）。5. 寝室电费：楼栋 4 列快选+搜索、楼层直点、房间号网格与楼层缓存校验收敛，几秒选到宿舍。6. 修复寝室房间缓存跨楼栋/楼层串用问题。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha46",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha46/xiaou-0.1.0-alpha46.apk",
-  "sha256": "39f9115819965745f7e8467a5a751788deb0081e21e348779f479908aec07afa",
-  "sizeBytes": 50748207
+  "version": "0.1.0-alpha47",
+  "title": "小U · 0.1.0-alpha47 修复页面滑不动与同类嵌套滚动问题",
+  "notes": "1. 生活指南：点「阅读」改为全屏阅读窗（标题栏+关闭按钮，正文独立上下滑），修复展开「各省老乡群」等长正文后整个页面滑不动/回弹。2. 官方缴费：网费/电费/学费通道改为全屏官方网页窗，右上角可切系统浏览器；网费仍自动带 CAS Cookie。3. 寝室电费：房间号网格去掉固定高度内层 ScrollView，直接随页面铺开，大楼层不再截手势。4. 华农校历：去掉页面外层多余 ScrollView，统一由宿主滚动。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha47",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha47/xiaou-0.1.0-alpha47.apk",
+  "sha256": "54c883bdbd429b06d9d441add8fa2806c1d77b18db4067555018794a726d1445",
+  "sizeBytes": 50752303
 }
