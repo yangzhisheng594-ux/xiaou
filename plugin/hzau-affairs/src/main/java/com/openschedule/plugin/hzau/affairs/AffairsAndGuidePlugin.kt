@@ -418,8 +418,84 @@ class AffairsAndGuidePlugin : HostPlugin {
         var clubsRaw: JSONArray? = host?.getString(KEY_CACHE_CLUBS, null)?.let { runCatching { JSONArray(it) }.getOrNull() }
         var status = ""
         val blueFg = LiquidGlass.readableAccent(context, accentBlue)
+        val details = mutableMapOf<String, JSONObject>()
+        var detailLoadGeneration = 0
 
         lateinit var render: () -> Unit
+
+        fun detailKey(id: String) = "cache_club_detail_$id"
+
+        fun findClubId(c: JSONObject): String =
+            c.optString("id").ifBlank { c.optString("clubId") }.trim()
+
+        fun flatClubs(raw: JSONArray?): List<JSONObject> {
+            val flat = mutableListOf<JSONObject>()
+            if (raw != null) {
+                for (i in 0 until raw.length()) {
+                    val elem = raw.opt(i)
+                    if (elem is JSONArray) {
+                        for (j in 0 until elem.length()) elem.optJSONObject(j)?.let { flat += it }
+                    } else if (elem is JSONObject) {
+                        flat += elem
+                    }
+                }
+            }
+            return flat
+        }
+
+        fun parseContacts(d: JSONObject): List<String> {
+            val out = mutableListOf<String>()
+            val arr = d.optJSONArray("contact")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val s = arr.optString(i).trim()
+                    if (s.isNotBlank()) out += s
+                }
+            } else {
+                val s = d.optString("contact").trim()
+                if (s.isNotBlank()) out += s
+            }
+            return out
+        }
+
+        fun splitContact(raw: String): Pair<String, String> {
+            val s = raw.trim()
+            val idx = s.indexOfFirst { it == ':' || it == '：' }
+            if (idx <= 0) return "QQ群" to s
+            val label = s.substring(0, idx).trim().ifBlank { "QQ群" }
+            val value = s.substring(idx + 1).trim()
+            return label to value
+        }
+
+        fun prefetchDetails(raw: JSONArray) {
+            val gen = ++detailLoadGeneration
+            val pending = flatClubs(raw).map { findClubId(it) }.filter { it.isNotBlank() }.distinct()
+            for (id in pending) {
+                if (!details.containsKey(id)) {
+                    host?.getString(detailKey(id), null)?.let { cached ->
+                        runCatching { JSONObject(cached) }.getOrNull()?.let { details[id] = it }
+                    }
+                }
+            }
+            val missing = pending.filter { it !in details }
+            if (missing.isEmpty()) return
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+            val remaining = java.util.concurrent.atomic.AtomicInteger(missing.size)
+            val batch = java.util.concurrent.atomic.AtomicInteger(0)
+            for (id in missing) {
+                pool.execute {
+                    val d = runCatching { HzauLionClient.getClubDetail(id) }.getOrNull() ?: JSONObject()
+                    LiquidGlass.mainHandler.post {
+                        if (gen != detailLoadGeneration) return@post
+                        details[id] = d
+                        if (d.length() > 0) LiquidGlass.safePut(host, detailKey(id), d.toString())
+                        val left = remaining.decrementAndGet()
+                        if (left == 0 || batch.incrementAndGet() % 8 == 0) render()
+                    }
+                }
+            }
+            pool.shutdown()
+        }
 
         fun load() {
             status = "加载中..."
@@ -430,6 +506,7 @@ class AffairsAndGuidePlugin : HostPlugin {
                     clubsRaw = arr
                     LiquidGlass.safePut(host, KEY_CACHE_CLUBS, arr.toString())
                     status = ""
+                    prefetchDetails(arr)
                     render()
                 },
                 onError = { err ->
@@ -441,35 +518,93 @@ class AffairsAndGuidePlugin : HostPlugin {
 
         render = {
             holder.removeAllViews()
+            val flat = flatClubs(clubsRaw)
             val top = LiquidGlass.card(context, tintColor = accentBlue)
             top.addView(LiquidGlass.text(context, "华农社团", 15.5f, blueFg, bold = true))
             if (status.isNotBlank()) {
-                top.addView(LiquidGlass.text(context, status, 12.5f, LiquidGlass.textSecondary(context)))
+                top.addView(LiquidGlass.text(context, status, 13f, LiquidGlass.textSecondary(context)))
+            }
+            if (flat.isNotEmpty()) {
+                top.addView(
+                    LiquidGlass.text(
+                        context,
+                        "共 ${flat.size} 个社团 · 点群号可复制",
+                        13f,
+                        LiquidGlass.textSecondary(context),
+                    ).apply { setPadding(0, LiquidGlass.dp(context, 4), 0, 0) },
+                )
             }
             top.addView(LiquidGlass.spacer(context, 8))
             top.addView(LiquidGlass.pillButton(context, "刷新社团", accentBlue) { load() })
             holder.addView(top)
 
-            val flat = mutableListOf<JSONObject>()
-            val raw = clubsRaw
-            if (raw != null) {
-                for (i in 0 until raw.length()) {
-                    val elem = raw.opt(i)
-                    if (elem is JSONArray) {
-                        for (j in 0 until elem.length()) elem.optJSONObject(j)?.let { flat += it }
-                    } else if (elem is JSONObject) {
-                        flat += elem
-                    }
-                }
-            }
             if (flat.isNotEmpty()) {
-                val listCard = LiquidGlass.card(context)
-                flat.take(50).forEachIndexed { idx, c ->
-                    if (idx > 0) listCard.addView(LiquidGlass.divider(context))
+                flat.forEach { c ->
+                    val id = findClubId(c)
                     val name = c.optString("name").ifBlank { c.optString("clubName") }
-                    listCard.addView(LiquidGlass.text(context, name, 14.5f, bold = true))
+                    val detail = details[id]
+                    val card = LiquidGlass.card(context, tintColor = accentBlue, padV = 12, bottomMarginDp = 8)
+                    card.addView(LiquidGlass.text(context, name, 15.5f, bold = true))
+                    val intro = detail?.optString("introduction")?.trim().orEmpty()
+                    if (intro.isNotBlank()) {
+                        card.addView(
+                            LiquidGlass.text(
+                                context,
+                                intro,
+                                13.5f,
+                                LiquidGlass.textSecondary(context),
+                                maxLines = 6,
+                            ).apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) },
+                        )
+                    } else if (detail == null) {
+                        card.addView(
+                            LiquidGlass.text(
+                                context,
+                                "正在加载社团介绍…",
+                                13f,
+                                LiquidGlass.textSecondary(context),
+                            ).apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) },
+                        )
+                    } else {
+                        card.addView(
+                            LiquidGlass.text(
+                                context,
+                                "暂无社团介绍",
+                                13f,
+                                LiquidGlass.textSecondary(context),
+                            ).apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) },
+                        )
+                    }
+                    val contacts = detail?.let { parseContacts(it) }.orEmpty()
+                    if (contacts.isNotEmpty()) {
+                        val contactBox = LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(0, LiquidGlass.dp(context, 8), 0, 0)
+                        }
+                        contacts.forEach { rawContact ->
+                            val (label, value) = splitContact(rawContact)
+                            val chip = LiquidGlass.badge(
+                                context,
+                                if (value.isNotBlank() && value != rawContact) "$label $value" else rawContact,
+                                accentBlue,
+                            ).apply {
+                                textSize = 13f
+                                setOnClickListener {
+                                    LiquidGlass.copyText(context, "QQ群号", value.ifBlank { rawContact })
+                                }
+                            }
+                            contactBox.addView(
+                                chip,
+                                LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ).apply { topMargin = LiquidGlass.dp(context, 4) },
+                            )
+                        }
+                        card.addView(contactBox)
+                    }
+                    holder.addView(card)
                 }
-                holder.addView(listCard)
             }
         }
 

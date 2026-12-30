@@ -12,8 +12,8 @@ android {
         applicationId = "com.openschedule.plugin.hzau.venues"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "2.3.4"
+        versionCode = 10
+        versionName = "2.3.5"
     }
 
     sourceSets {

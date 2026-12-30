@@ -16,6 +16,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -24,6 +25,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -759,33 +763,26 @@ object LiquidGlass {
         browserUrl: String?,
     ) {
         val dark = isDark(context)
-        val bg = if (dark) Color.parseColor("#12151C") else Color.parseColor("#F5F7FB")
+        val bg = if (dark) Color.parseColor("#12151C") else Color.WHITE
         var dialogRef: Dialog? = null
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 10))
         }
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(context, 18), dp(context, 8), dp(context, 8), dp(context, 8))
         }
         bar.addView(
-            text(context, title.ifBlank { "详情" }, 17f, textPrimary(context), bold = true, maxLines = 1),
+            text(context, title.ifBlank { "详情" }, 18f, textPrimary(context), bold = true, maxLines = 1),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         val actionColor = readableAccent(context, Color.parseColor("#0071E3"))
-        if (!browserUrl.isNullOrBlank()) {
-            bar.addView(
-                text(context, "浏览器", 14f, actionColor, bold = true).apply {
-                    setPadding(dp(context, 10), dp(context, 8), dp(context, 6), dp(context, 8))
-                    setOnClickListener { openUrl(context, browserUrl) }
-                },
-            )
-        }
         bar.addView(
-            text(context, "关闭", 14f, actionColor, bold = true).apply {
-                setPadding(dp(context, 8), dp(context, 8), dp(context, 4), dp(context, 8))
+            text(context, "关闭浏览器", 14.5f, actionColor, bold = true).apply {
+                setPadding(dp(context, 10), dp(context, 8), dp(context, 6), dp(context, 8))
                 setOnClickListener { dialogRef?.dismiss() }
             },
         )
@@ -794,7 +791,7 @@ object LiquidGlass {
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(context, 8) },
+            ),
         )
         root.addView(
             web,
@@ -804,7 +801,27 @@ object LiquidGlass {
                 1f,
             ),
         )
-        val dialog = Dialog(context).apply {
+        // 全屏沉浸：背景与标题栏铺到状态栏后面，去掉系统灰色/黑色遮条；WebView 撑满剩余全屏区域。
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val top: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout(),
+                )
+                top = bars.top
+                bottom = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                top = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+            }
+            bar.setPadding(dp(context, 18), dp(context, 8) + top, dp(context, 8), dp(context, 8))
+            v.setPadding(0, 0, 0, bottom)
+            insets
+        }
+        val dialog = Dialog(context, android.R.style.Theme_NoTitleBar_Fullscreen).apply {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
             setCanceledOnTouchOutside(false)
             setContentView(root)
@@ -815,7 +832,24 @@ object LiquidGlass {
         dialog.window?.apply {
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundDrawable(ColorDrawable(bg))
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            statusBarColor = Color.TRANSPARENT
+            navigationBarColor = bg
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                setDecorFitsSystemWindows(false)
+                insetsController?.setSystemBarsAppearance(
+                    if (dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    (if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+            }
         }
+        root.requestApplyInsets()
     }
 
     /** 安全持久化（避免超过宿主 PluginDataStore 16 KB 单值限制引发异常）。 */

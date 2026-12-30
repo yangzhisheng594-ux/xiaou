@@ -12,8 +12,8 @@ android {
         applicationId = "com.openschedule.plugin.hzau.utilities"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "2.2.3"
+        versionCode = 8
+        versionName = "2.2.4"
     }
 
     sourceSets {
