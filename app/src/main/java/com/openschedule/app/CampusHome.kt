@@ -46,7 +46,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.ui.CardZoomHost
+import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LiquidGlassSurface
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -123,19 +128,30 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boo
     entries.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             row.forEach { item ->
-                val color = tone(tools.indexOf(item))
-                Box(Modifier.weight(1f).testTag("campus_${item.key}").height(if (columns == 4) 84.dp else 76.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { click(item) }.padding(10.dp)) {
-                    Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
-                    if (item.key == "scores" && unreadScores) {
-                        Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
-                    }
-                    Icon(item.icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
-                }
+                ToolTile(item, columns, unreadScores, click)
             }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
+}
+
+@Composable
+private fun RowScope.ToolTile(item: CampusTool, columns: Int, unreadScores: Boolean, click: (CampusTool) -> Unit) {
+    val color = tone(tools.indexOf(item))
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val cornerPx = with(LocalDensity.current) { 18.dp.toPx() }
+    Box(Modifier.weight(1f).testTag("campus_${item.key}").height(if (columns == 4) 84.dp else 76.dp)
+        .onGloballyPositioned { bounds = it.boundsInRoot() }
+        .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
+        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+            bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.02f) }
+            click(item)
+        }.padding(10.dp)) {
+        Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
+        if (item.key == "scores" && unreadScores) {
+            Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
+        }
+        Icon(item.icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
     }
 }
 

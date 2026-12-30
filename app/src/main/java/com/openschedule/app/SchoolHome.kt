@@ -124,13 +124,13 @@ private fun watermarkSizeDp(widthDp: Float, heightDp: Float): Float {
 @Composable
 private fun GlassRoundButton(icon: ImageVector, label: String, badge: Boolean = false, onClick: () -> Unit) {
     var bounds by remember { mutableStateOf<Rect?>(null) }
-    val cornerPx = with(LocalDensity.current) { 24.dp.toPx() }
     Box(Modifier.onGloballyPositioned { bounds = it.boundsInRoot() }) {
         LiquidGlassIconButton(
             icon = icon,
             contentDescription = label,
             onClick = {
-                bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.025f) }
+                // 顶栏圆钮走岱宗 ButtonZoom 容器变形，不是卡片矩形缩放。
+                bounds?.let { CardZoomOrigins.arm(it, it.minDimension / 2f, 0f, round = true) }
                 onClick()
             },
             size = 48.dp,

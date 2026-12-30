@@ -470,23 +470,22 @@ private fun ProfileTopBar(
         }
         Spacer(Modifier.width(2.dp))
         var settingsBounds by remember { mutableStateOf<Rect?>(null) }
-        val settingsCornerPx = with(LocalDensity.current) { 24.dp.toPx() }
-        Box(Modifier.onGloballyPositioned { settingsBounds = it.boundsInRoot() }) {
-            DzhGlassIconButton(
-                onClick = {
-                    settingsBounds?.let { CardZoomOrigins.arm(it, settingsCornerPx, 0.035f) }
-                    onSettings()
-                },
-                description = "设置",
-                dark = dark,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "设置",
-                    tint = ink,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+        DzhGlassIconButton(
+            onClick = {
+                // 顶栏圆钮走岱宗 ButtonZoom 容器变形（视觉 40dp 圆），不是卡片矩形缩放。
+                settingsBounds?.let { CardZoomOrigins.arm(it, it.minDimension / 2f, 0f, round = true) }
+                onSettings()
+            },
+            onVisualBounds = { settingsBounds = it },
+            description = "设置",
+            dark = dark,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = "设置",
+                tint = ink,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }
@@ -497,6 +496,7 @@ private fun DzhGlassIconButton(
     onClick: () -> Unit,
     description: String,
     dark: Boolean,
+    onVisualBounds: ((Rect) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -523,6 +523,7 @@ private fun DzhGlassIconButton(
         Box(
             modifier = Modifier
                 .size(40.dp)
+                .onGloballyPositioned { onVisualBounds?.invoke(it.boundsInRoot()) }
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
