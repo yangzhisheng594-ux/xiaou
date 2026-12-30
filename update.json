@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha47",
-  "title": "小U · 0.1.0-alpha47 修复页面滑不动与同类嵌套滚动问题",
-  "notes": "1. 生活指南：点「阅读」改为全屏阅读窗（标题栏+关闭按钮，正文独立上下滑），修复展开「各省老乡群」等长正文后整个页面滑不动/回弹。2. 官方缴费：网费/电费/学费通道改为全屏官方网页窗，右上角可切系统浏览器；网费仍自动带 CAS Cookie。3. 寝室电费：房间号网格去掉固定高度内层 ScrollView，直接随页面铺开，大楼层不再截手势。4. 华农校历：去掉页面外层多余 ScrollView，统一由宿主滚动。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha47",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha47/xiaou-0.1.0-alpha47.apk",
-  "sha256": "54c883bdbd429b06d9d441add8fa2806c1d77b18db4067555018794a726d1445",
-  "sizeBytes": 50752303
+  "version": "0.1.0-alpha49",
+  "title": "小U · 0.1.0-alpha49 玩家小游戏投稿页极简改版",
+  "notes": "1. 玩家小游戏投稿页极简改版：只保留「上传小游戏」大按钮和「投稿须知」入口，去掉大段教程。2. 投稿卡片、确认卡和弹窗按钮改成与小游戏大厅一致的彩色渐变风格。3. 支持单个 HTML 小游戏，自动生成配置并打包预检，上传后可试玩或提交审核。4. 移除「可玩的小游戏」里的官方模板「点点星光」，同步去掉大厅卡片的模板示例文案。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha49",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha49/xiaou-0.1.0-alpha49.apk",
+  "sha256": "a2ccbd2b0dda2b379495af872cacc808917b2611165ccaa5c640fa610d47ef65",
+  "sizeBytes": 50772783
 }
