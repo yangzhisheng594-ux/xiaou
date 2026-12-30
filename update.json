@@ -1,9 +1,9 @@
 {
-  "sha256": "d998b2c0877b5fa61bdfc34781da08348ae4229dd3743ed9ce2356e1c08569ab",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha53/xiaou-0.1.0-alpha53.apk",
-  "title": "小U · 0.1.0-alpha53 全屏浏览器与社团介绍",
-  "version": "0.1.0-alpha53",
-  "notes": "插件内嵌校园网页改为沉浸式全屏浏览器：去掉顶部灰黑条，右上角只保留「关闭浏览器」；华农社团补全 84 个社团介绍与 QQ 群号，点群号可复制。同步升级 5 个华农插件，APK 内置全部最新插件包。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha53",
-  "sizeBytes": 50801455
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha54",
+  "notes": "扫码确认后正确用 UserID/Auth 换取 sessionid 并立即进课程；单次长轮询改为 180 秒，回 App 或点刷新不再取消正在等待的连接，确认结果不会丢失。",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha54/xiaou-0.1.0-alpha54.apk",
+  "title": "小U · 0.1.0-alpha54 修复雨课堂扫码登录",
+  "sizeBytes": 50805551,
+  "sha256": "4dd5924e597681f1653fbfd291e8a675c88359def9c64bd33502e7c69769cd02",
+  "version": "0.1.0-alpha54"
 }
