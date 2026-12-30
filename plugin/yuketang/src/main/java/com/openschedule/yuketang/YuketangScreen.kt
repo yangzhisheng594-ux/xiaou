@@ -17,8 +17,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -66,6 +64,7 @@ fun YuketangScreen(onBack: () -> Unit) {
     var lesson by remember { mutableStateOf<YktActivity?>(null) }
     val sid = if (logged) store.sessionId else ""
     val client = remember(region, sid, logged) { YktClient(region, sid) }
+    LaunchedEffect(logged) { if (logged) store.clearUnseenLogin() }
 
     BackHandler(enabled = true) {
         when {
@@ -78,7 +77,7 @@ fun YuketangScreen(onBack: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 92.dp)) {
             when {
-                !logged -> LoginPane(store, region, { region = it }, onLogged = { logged = true })
+                !logged -> LoginPane(store, region, onLogged = { logged = true })
                 lesson != null -> LessonDetailPane(client, lesson!!, onBackPane = { lesson = null })
                 course != null -> CourseDetailPane(client, region, course!!, onBackPane = { course = null }, onOpenLesson = { lesson = it })
                 else -> CourseListPane(client, store, region, onLoginExpired = { logged = false }, onLogout = { logged = false }, onOpenCourse = { course = it })
@@ -109,13 +108,11 @@ private fun YktTop(title: String, subtitle: String = "", onBack: (() -> Unit)? =
     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktRegion) -> Unit, onLogged: () -> Unit) {
+private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val initialPending = remember { store.pendingLogin() }
-    var pendingRegion by remember { mutableStateOf(initialPending?.first) }
     var ticket by remember {
         mutableStateOf(initialPending?.second?.let { YktQrTicket("", it) })
     }
@@ -124,60 +121,40 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
     var busy by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     val qr = remember(ticket) { ticket?.qrContent?.takeIf { it.isNotBlank() }?.let { qrBitmap(it, 640) } }
+    val pollState by YktLoginPoller.state.collectAsState()
 
     if (webLogin) {
         YktWebLoginPane(region, onBack = { webLogin = false }, onLogged = { webLogin = false; onLogged() })
         return
     }
 
-    LaunchedEffect(ticket, region) {
+    LaunchedEffect(ticket?.token, region) {
         val t = ticket ?: return@LaunchedEffect
-        if (pendingRegion != null && pendingRegion != region) {
-            ticket = null
-            pendingRegion = null
-            return@LaunchedEffect
-        }
-        pendingRegion = null
-        busy = true
-        error = ""
-        if (status.isBlank()) status = "等待微信确认登录…"
-        val deadline = System.currentTimeMillis() + 280_000
-        try {
-            while (isActive && System.currentTimeMillis() < deadline) {
-                val result = YktClient.pollLogin(region, t.token)
-                if (result != null) {
-                    store.clearPending()
-                    store.save(region, result.first, result.second.name, result.second.userId)
-                    status = "登录成功"
-                    onLogged()
-                    return@LaunchedEffect
-                }
-            }
-            if (isActive) {
+        status = "等待微信确认登录…"
+        YktLoginPoller.start(context, region, t.token)
+    }
+
+    LaunchedEffect(ticket?.token, pollState) {
+        val t = ticket ?: return@LaunchedEffect
+        if (pollState.token != t.token) return@LaunchedEffect
+        when {
+            pollState.success -> onLogged()
+            pollState.expired -> {
                 store.clearPending()
                 status = "二维码已过期，请重新获取"
                 ticket = null
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            store.clearPending()
-            error = e.message ?: "登录失败，请检查网络"
-            ticket = null
-        } finally {
-            busy = false
+            pollState.error != null -> {
+                store.clearPending()
+                error = pollState.error.orEmpty()
+                status = ""
+                ticket = null
+            }
         }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        YktTop("雨课堂")
-        Spacer(Modifier.height(16.dp))
-        Text("雨课堂分区", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            YktRegion.entries.forEach { r ->
-                FilterChip(selected = region == r, onClick = { if (!busy) { onRegion(r); ticket = null; status = ""; error = "" } }, label = { Text(r.label) })
-            }
-        }
+        YktTop("长江雨课堂")
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = {
@@ -186,11 +163,15 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
                 error = ""
                 status = "正在获取二维码…"
                 ticket = null
+                YktLoginPoller.cancel()
+                store.clearPending()
                 scope.launch {
                     try {
                         val got = YktClient.requestQr(region)
                         store.savePending(region, got.token)
+                        status = "等待微信确认登录…"
                         ticket = got
+                        busy = false
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -210,18 +191,24 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
             }
         }
         if (qr != null) {
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = {
-                        val bmp = qr ?: return@Button
-                        val ok = saveQrToGallery(context, bmp)
-                        status = if (ok) "已保存到相册"
-                        else "保存失败，请检查相册权限"
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("① 保存二维码") }
-                FilledTonalButton(onClick = { openWeChat(context) }, modifier = Modifier.weight(1f)) { Text("② 打开微信") }
-            }
+            Button(
+                onClick = {
+                    val bmp = qr ?: return@Button
+                    val ok = saveQrToGallery(context, bmp)
+                    if (!ok) {
+                        status = "保存失败，请检查相册权限"
+                        return@Button
+                    }
+                    status = "已保存到相册，正在打开微信…"
+                    val opened = openWeChat(context)
+                    status = if (opened) {
+                        "已保存到相册，请用微信扫一扫→相册选择二维码"
+                    } else {
+                        "已保存到相册，但打不开微信"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("保存二维码并打开微信") }
         }
         if (status.isNotBlank()) Text(status, Modifier.padding(top = 12.dp), fontSize = 14.sp)
         if (error.isNotBlank()) Text(error, Modifier.padding(top = 12.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
@@ -249,7 +236,7 @@ private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () 
     var done by remember { mutableStateOf(false) }
     BackHandler { onBack() }
     Column(Modifier.fillMaxSize()) {
-        YktTop("雨课堂 · 网页登录", region.label, onBack = onBack)
+        YktTop("长江雨课堂 · 网页登录", onBack = onBack)
         Text(status, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -354,14 +341,28 @@ private fun saveQrToGallery(context: Context, bitmap: Bitmap): Boolean = runCatc
     true
 }.getOrDefault(false)
 
-private fun openWeChat(context: Context) {
-    val intent = context.packageManager.getLaunchIntentForPackage("com.tencent.mm")
-    if (intent == null) {
+private fun openWeChat(context: Context): Boolean {
+    val pkg = "com.tencent.mm"
+    val pm = context.packageManager
+    val launch = pm.getLaunchIntentForPackage(pkg)
+    if (launch == null) {
         Toast.makeText(context, "未安装微信", Toast.LENGTH_SHORT).show()
-    } else {
-        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { Toast.makeText(context, "打不开微信：${it.message}", Toast.LENGTH_SHORT).show() }
+        return false
     }
+    val scan = Intent(Intent.ACTION_VIEW, Uri.parse("weixin://dl/scan")).apply {
+        setPackage(pkg)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val scanStarted = runCatching {
+        if (scan.resolveActivity(pm) == null) error("no scan activity")
+        context.startActivity(scan)
+    }.isSuccess
+    if (scanStarted) return true
+    return runCatching {
+        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure {
+        Toast.makeText(context, "打不开微信：${it.message}", Toast.LENGTH_SHORT).show()
+    }.isSuccess
 }
 
 @Composable
@@ -388,8 +389,7 @@ private fun CourseListPane(
             }
     }
     YktTop(
-        "雨课堂 · ${store.userName.ifBlank { "已登录" }}",
-        region.label,
+        "长江雨课堂 · ${store.userName.ifBlank { "已登录" }}",
         action = {
             TextButton({ store.clear(); onLogout() }) { Text("退出登录") }
         },

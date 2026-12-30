@@ -805,7 +805,7 @@ internal fun SchoolHome(
                         icon = Icons.Rounded.Cloud,
                         color = Color(0xFF5B5FEF),
                         labelColor = Color(0xFF4346C4),
-                        label = "雨课堂",
+                        label = "长江雨课堂",
                         span = Span(2, 1),
                         action = { launch("rain") },
                     ),

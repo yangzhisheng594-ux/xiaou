@@ -86,7 +86,7 @@ internal val sections = linkedMapOf(
         CampusTool("hzau.freeroom", "空教室", Icons.Rounded.MeetingRoom, "自习 空闲教室"),
         CampusTool("hzau.library", "图书馆", Icons.Rounded.LocalLibrary, "借书 续借 座位"),
         CampusTool("materials", "资料库", Icons.Rounded.Folder, "课件 历年卷 笔记"),
-        CampusTool("rain", "雨课堂", Icons.Rounded.Cloud, "作业"),
+        CampusTool("rain", "长江雨课堂", Icons.Rounded.Cloud, "作业"),
         CampusTool("guide", "办事指南", Icons.Rounded.Explore, "报修 请假 证明 转专业 毕业 奖学金"),
         CampusTool("portal", "校园门户", Icons.Rounded.Language),
     ),

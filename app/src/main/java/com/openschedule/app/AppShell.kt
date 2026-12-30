@@ -420,6 +420,14 @@ fun AppShell(
 
     var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var yktOpen by rememberSaveable { mutableStateOf(false) }
+    val yktSessionStore = remember(context) { com.openschedule.yuketang.YktSessionStore(context) }
+    // 去微信扫码返回时 Activity 可能被系统回收重建：有未完成授权或后台刚完成登录，自动回到雨课堂页。
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        if (!yktOpen && (yktSessionStore.pendingLogin() != null || yktSessionStore.hasUnseenLogin())) {
+            yktOpen = true
+        }
+        onPauseOrDispose {}
+    }
     val openDestination: (String) -> Unit = { id ->
         browserUrl = null
         selectedId = id

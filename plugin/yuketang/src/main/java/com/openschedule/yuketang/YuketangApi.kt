@@ -17,12 +17,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/** 雨课堂分四个区，会话互不通用，host 由区域决定。协议参考 @powercess/yuketang-mcp（MIT）。 */
+/** 华中高校统一走长江雨课堂，其他分区不再展示。 */
 enum class YktRegion(val host: String, val label: String) {
-    STANDARD("www.yuketang.cn", "雨课堂"),
-    CHANGJIANG("changjiang.yuketang.cn", "长江雨课堂"),
-    HETANG("pro.yuketang.cn", "荷塘雨课堂"),
-    HUANGHE("huanghe.yuketang.cn", "黄河雨课堂");
+    CHANGJIANG("changjiang.yuketang.cn", "长江雨课堂");
 
     val base: String get() = "https://$host"
 }
@@ -77,7 +74,7 @@ class YktSessionStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("yuketang_session", Context.MODE_PRIVATE)
 
     var region: YktRegion
-        get() = runCatching { YktRegion.valueOf(prefs.getString("region", YktRegion.STANDARD.name)!!) }.getOrDefault(YktRegion.STANDARD)
+        get() = YktRegion.entries.firstOrNull { it.name == prefs.getString("region", null) } ?: YktRegion.CHANGJIANG
         set(value) = prefs.edit().putString("region", value.name).apply()
 
     val sessionId: String get() = prefs.getString("sessionid", "").orEmpty()
@@ -87,11 +84,18 @@ class YktSessionStore(context: Context) {
 
     fun save(region: YktRegion, sessionId: String, name: String, userId: String) {
         prefs.edit().putString("region", region.name).putString("sessionid", sessionId)
-            .putString("name", name).putString("uid", userId).apply()
+            .putString("name", name).putString("uid", userId)
+            .putBoolean("login_unseen", true).apply()
     }
 
     fun clear() = prefs.edit().remove("sessionid").remove("name").remove("uid")
-        .remove("pending_token").remove("pending_region").remove("pending_at").apply()
+        .remove("pending_token").remove("pending_region").remove("pending_at")
+        .remove("login_unseen").apply()
+
+    /** 后台轮询完成登录后留给前台的一次性提示：回到 App 时自动打开雨课堂展示结果。 */
+    fun hasUnseenLogin(): Boolean = prefs.getBoolean("login_unseen", false)
+
+    fun clearUnseenLogin() = prefs.edit().remove("login_unseen").apply()
 
     /** 扫码登录 pending 的 token：切去微信授权时 App 被回收，回来还能接着轮询完成登录。 */
     fun savePending(region: YktRegion, token: String) =

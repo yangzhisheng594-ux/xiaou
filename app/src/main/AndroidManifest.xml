@@ -24,6 +24,11 @@
             <action android:name="android.speech.RecognitionService" />
         </intent>
         <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.tencent.mm" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="weixin" />
+        </intent>
     </queries>
 
     <application
