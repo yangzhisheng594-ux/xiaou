@@ -428,6 +428,7 @@ fun SettingsScreen(
                                 is UpdateState.Available -> state.info.version
                                 is UpdateState.Downloading -> "下载中"
                                 is UpdateState.Ready -> "待安装"
+                                is UpdateState.DownloadFailed -> "下载失败"
                                 is UpdateState.UpToDate -> "已是最新"
                                 else -> null
                             },
@@ -509,18 +510,13 @@ fun SettingsScreen(
             currentVersion = versionName,
             onCheck = updateViewModel::check,
             onDownload = updateViewModel::download,
-            onInstall = {
-                if (!updateViewModel.install()) {
-                    scope.launch {
-                        snackbar.showSnackbar("无法启动安装器，请允许安装未知应用")
-                    }
-                }
+            onInstall = updateViewModel::install,
+            onCanInstall = updateViewModel::canInstall,
+            onRequestInstallPermission = {
+                updateViewModel.requestInstallPermission()
+                Toast.makeText(context, "允许安装后，返回并点击「继续安装」", Toast.LENGTH_SHORT).show()
             },
             onOpenRelease = updateViewModel::openReleasePage,
-            onIgnore = {
-                updateViewModel.ignoreCurrentUpdate()
-                showUpdate = false
-            },
             onDismiss = { showUpdate = false },
         )
     }
@@ -565,159 +561,6 @@ private fun SettingsEntryRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun UpdateSheet(
-    state: UpdateState,
-    currentVersion: String,
-    onCheck: () -> Unit,
-    onDownload: () -> Unit,
-    onInstall: () -> Unit,
-    onOpenRelease: () -> Unit,
-    onIgnore: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("软件更新", style = MaterialTheme.typography.titleLarge)
-            when (state) {
-                UpdateState.Idle -> {
-                    Text("检查是否有新版本", style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = onCheck, modifier = Modifier.fillMaxWidth()) {
-                        Text("检查更新")
-                    }
-                }
-
-                UpdateState.Checking -> Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text("正在检查更新…", style = MaterialTheme.typography.bodyMedium)
-                }
-
-                is UpdateState.UpToDate -> {
-                    Text("已是最新版本", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "当前 v${state.currentVersion} · 最新 v${state.latestVersion}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = onCheck) { Text("重新检查") }
-                }
-
-                is UpdateState.Available -> {
-                    Text(
-                        text = "发现新版本 ${state.info.version}",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = "当前 v$currentVersion",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (state.info.notes.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = state.info.notes,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(12.dp),
-                                maxLines = 10,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Text(
-                        text = "安装包 ${formatUpdateSize(state.info.sizeBytes)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
-                        Text("下载更新")
-                    }
-                    TextButton(onClick = onIgnore) { Text("忽略更新（48 小时）") }
-                    TextButton(onClick = onCheck) { Text("重新检查") }
-                    TextButton(onClick = onOpenRelease) { Text("在浏览器查看") }
-                }
-
-                is UpdateState.Downloading -> {
-                    Text("正在下载更新", style = MaterialTheme.typography.titleMedium)
-                    LinearProgressIndicator(
-                        progress = { state.progress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = "${(state.progress * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                is UpdateState.Ready -> {
-                    Text("下载完成", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = if (state.verified) "SHA-256 校验通过" else "未校验",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (state.verified) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        },
-                    )
-                    Button(onClick = onInstall, modifier = Modifier.fillMaxWidth()) {
-                        Text("立即安装")
-                    }
-                    Text(
-                        text = "Android 会弹出系统安装确认",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = onCheck) { Text("重新检查") }
-                }
-
-                is UpdateState.Failed -> {
-                    Text("更新失败", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Button(onClick = onCheck, modifier = Modifier.fillMaxWidth()) {
-                        Text("重试")
-                    }
-                    TextButton(onClick = onOpenRelease) { Text("在浏览器打开") }
-                }
-            }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("关闭") }
-        }
-    }
-}
-
-private fun formatUpdateSize(bytes: Long): String = when {
-    bytes <= 0 -> "未知大小"
-    bytes >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
-    else -> "${bytes / 1024} KB"
 }
 
 @Composable

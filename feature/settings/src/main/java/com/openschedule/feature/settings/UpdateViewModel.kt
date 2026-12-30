@@ -3,6 +3,7 @@ package com.openschedule.feature.settings
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,7 @@ import com.openschedule.core.data.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +33,7 @@ data class UpdateInfo(
     val apkUrl: String,
     val sha256: String,
     val sizeBytes: Long,
-    val fallbackApkUrl: String = "",
+    val mirrors: List<String> = emptyList(),
 )
 
 sealed interface UpdateState {
@@ -45,6 +47,8 @@ sealed interface UpdateState {
         val file: File,
         val verified: Boolean,
     ) : UpdateState
+    /** 下载失败但保留版本信息，弹层不用关，用户可以直接重试下载。 */
+    data class DownloadFailed(val info: UpdateInfo, val message: String) : UpdateState
     data class Failed(val message: String) : UpdateState
 }
 
@@ -71,7 +75,11 @@ class UpdateViewModel(
     }
 
     fun ignoreCurrentUpdate() {
-        val info = (_state.value as? UpdateState.Available)?.info ?: return
+        val info = when (val current = _state.value) {
+            is UpdateState.Available -> current.info
+            is UpdateState.DownloadFailed -> current.info
+            else -> return
+        }
         val until = System.currentTimeMillis() + IGNORE_MILLIS
         prefs.edit()
             .putString(KEY_IGNORED_VERSION, info.version)
@@ -111,7 +119,11 @@ class UpdateViewModel(
     }
 
     fun download() {
-        val info = (_state.value as? UpdateState.Available)?.info ?: return
+        val info = when (val current = _state.value) {
+            is UpdateState.Available -> current.info
+            is UpdateState.DownloadFailed -> current.info
+            else -> return
+        }
         if (_state.value is UpdateState.Downloading) return
         job?.cancel()
         _state.value = UpdateState.Downloading(0f)
@@ -127,10 +139,24 @@ class UpdateViewModel(
                 throw error
             } catch (error: Throwable) {
                 AppLog.w("Update", "下载更新失败: ${error.message}")
-                _state.value = UpdateState.Failed(
-                    error.message ?: "下载失败，请检查网络",
+                _state.value = UpdateState.DownloadFailed(
+                    info = info,
+                    message = friendlyDownloadMessage(error),
                 )
             }
+        }
+    }
+
+    fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    fun requestInstallPermission() {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
         }
     }
 
@@ -141,10 +167,12 @@ class UpdateViewModel(
         val uri = runCatching {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", ready.file)
         }.getOrNull() ?: return false
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
+        val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            data = uri
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            putExtra(Intent.EXTRA_RETURN_RESULT, false)
         }
         return runCatching {
             context.startActivity(intent)
@@ -152,8 +180,11 @@ class UpdateViewModel(
     }
 
     fun openReleasePage() {
-        val url = (state.value as? UpdateState.Available)?.info?.pageUrl
-            ?: RELEASES_PAGE
+        val url = when (val current = state.value) {
+            is UpdateState.Available -> current.info.pageUrl
+            is UpdateState.DownloadFailed -> current.info.pageUrl
+            else -> RELEASES_PAGE
+        }
         runCatching {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -175,7 +206,8 @@ class UpdateViewModel(
     }
 
     private fun fetchManifestFrom(baseUrl: String): UpdateInfo {
-        val url = "$baseUrl?t=${System.currentTimeMillis()}"
+        val separator = if ('?' in baseUrl) '&' else '?'
+        val url = "$baseUrl${separator}t=${System.currentTimeMillis()}"
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 6_000
         connection.readTimeout = 8_000
@@ -198,6 +230,19 @@ class UpdateViewModel(
             if (apkUrl.isNotBlank() && !apkUrl.startsWith("https://")) {
                 throw IOException("更新地址不是 HTTPS")
             }
+            val mirrors = buildList {
+                json.optJSONArray("mirrors")?.let { array ->
+                    for (index in 0 until array.length()) {
+                        array.optString(index).trim()
+                            .takeIf { it.startsWith("https://") }
+                            ?.let(::add)
+                    }
+                }
+                // 兼容旧清单只写一个 fallbackApkUrl 的格式。
+                json.optString("fallbackApkUrl").trim()
+                    .takeIf { it.startsWith("https://") }
+                    ?.let(::add)
+            }.distinct()
             return UpdateInfo(
                 version = version,
                 title = json.optString("title").ifBlank { "小U $version" },
@@ -206,47 +251,61 @@ class UpdateViewModel(
                 apkUrl = apkUrl,
                 sha256 = json.optString("sha256").trim(),
                 sizeBytes = json.optLong("sizeBytes"),
-                fallbackApkUrl = json.optString("fallbackApkUrl").trim()
-                    .takeIf { it.startsWith("https://") }
-                    .orEmpty(),
+                mirrors = mirrors,
             )
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun downloadApk(info: UpdateInfo): Pair<File, Boolean> {
-        val urls = listOf(info.apkUrl, info.fallbackApkUrl)
-            .filter { it.startsWith("https://") }
-            .distinct()
+    private suspend fun downloadApk(info: UpdateInfo): Pair<File, Boolean> {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val safeVersion = info.version.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = File(dir, "XiaoU-$safeVersion.apk")
+        val expected = info.sha256.trim().lowercase()
+        if (!expected.matches(Regex("[0-9a-f]{64}"))) {
+            throw IOException("这个版本缺少安装包校验值")
+        }
+        // 上次已经下完并核对过的同一个包，直接拿来安装。
+        if (target.isFile && sha256Hex(target) == expected) return target to true
+        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".part") }?.forEach { it.delete() }
+
+        val urls = buildUpdateDownloadUrls(info.apkUrl, info.mirrors)
+        if (urls.isEmpty()) throw IOException("没有可用的下载线路")
         var lastError: Throwable? = null
         for (url in urls) {
             try {
-                return downloadApkFrom(info, url)
+                return downloadApkFrom(info, url, target, expected) to true
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 lastError = error
                 AppLog.w("Update", "下载失败 $url: ${error.message}")
                 _state.value = UpdateState.Downloading(0f)
             }
         }
-        throw lastError ?: IOException("没有可用的下载地址")
+        throw IOException("下载失败，已尝试全部 ${urls.size} 个线路", lastError)
     }
 
-    private fun downloadApkFrom(info: UpdateInfo, url: String): Pair<File, Boolean> {
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        dir.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
-        val safeVersion = info.version.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val target = File(dir, "XiaoU-$safeVersion.apk")
-        val temp = File(dir, "update.part")
-        var connection: HttpURLConnection? = null
+    private suspend fun downloadApkFrom(
+        info: UpdateInfo,
+        url: String,
+        target: File,
+        expectedSha256: String,
+    ): File {
+        val temp = File(target.parentFile, "${target.name}.${System.nanoTime()}.part")
+        val http = URL(url).openConnection() as HttpURLConnection
+        val job = currentCoroutineContext()[Job]
+        val cancelHook = job?.invokeOnCompletion {
+            if (job.isCancelled) runCatching { http.disconnect() }
+        }
         try {
-            val http = URL(url).openConnection() as HttpURLConnection
-            connection = http
-            http.connectTimeout = 10_000
-            http.readTimeout = 30_000
+            http.connectTimeout = 15_000
+            http.readTimeout = 45_000
             http.requestMethod = "GET"
             http.instanceFollowRedirects = true
             http.setRequestProperty("User-Agent", "XiaoU-Update")
+            http.setRequestProperty("Accept", "application/octet-stream")
             if (http.responseCode !in 200..299) {
                 throw IOException("下载 HTTP ${http.responseCode}")
             }
@@ -256,7 +315,7 @@ class UpdateViewModel(
             var shown = -1
             http.inputStream.use { input ->
                 temp.outputStream().use { output ->
-                    val buffer = ByteArray(16 * 1024)
+                    val buffer = ByteArray(32 * 1024)
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
@@ -275,22 +334,48 @@ class UpdateViewModel(
                     }
                 }
             }
+            if (copied < 100_000L) throw IOException("下载内容不是有效安装包")
+            val header = ByteArray(2)
+            temp.inputStream().use { input -> input.read(header) }
+            if (header[0] != 0x50.toByte() || header[1] != 0x4B.toByte()) {
+                throw IOException("下载内容不是有效安装包")
+            }
             val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            val verified = info.sha256.isNotBlank()
-            if (verified && !hash.equals(info.sha256, ignoreCase = true)) {
-                throw IOException("更新包校验失败")
+            if (!hash.equals(expectedSha256, ignoreCase = true)) {
+                throw IOException("安装包校验没通过")
             }
             if (target.isFile) target.delete()
             if (!temp.renameTo(target)) {
                 temp.copyTo(target, overwrite = true)
                 temp.delete()
             }
-            return target to verified
+            return target
         } finally {
-            connection?.disconnect()
+            cancelHook?.dispose()
+            http.disconnect()
             if (temp.isFile) temp.delete()
         }
     }
+
+    private fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    private fun friendlyDownloadMessage(error: Throwable): String =
+        if (error.message?.contains("校验") == true) {
+            "安装包校验没通过，已自动丢弃，请重试"
+        } else {
+            "下载失败，已自动尝试全部线路，请检查网络后重试"
+        }
 
     private fun appVersionName(context: Context): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -306,9 +391,30 @@ class UpdateViewModel(
         // 不把旧 main 分支放进备用源：它仍指向 1.2.x 旧基座，会被误判为更高版本。
         val MANIFEST_URLS = listOf(
             "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/v0.1.0-alpha04/update.json",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
         )
     }
+}
+
+private const val GITHUB_RELEASE_PREFIX = "https://github.com/"
+private val GITHUB_RELEASE_ACCELERATORS = listOf(
+    "https://gh-proxy.com/",
+    "https://ghproxy.net/",
+)
+
+/**
+ * 组装下载线路：清单给的主地址和 mirrors 优先，GitHub Release 直链再自动补上加速线路。
+ * 和岱宗盒子一样，下载失败就换下一条线路；每条线路下完都会核对 SHA-256。
+ */
+internal fun buildUpdateDownloadUrls(apkUrl: String, mirrors: List<String>): List<String> {
+    val listed = (listOf(apkUrl) + mirrors)
+        .map { it.trim() }
+        .filter { it.startsWith("https://") }
+    val accelerated = listed
+        .filter { it.startsWith(GITHUB_RELEASE_PREFIX) && "/releases/download/" in it }
+        .flatMap { githubUrl -> GITHUB_RELEASE_ACCELERATORS.map { prefix -> prefix + githubUrl } }
+    return (listed + accelerated).distinct()
 }
 
 internal data class AppVersion(

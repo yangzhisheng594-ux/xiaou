@@ -197,6 +197,7 @@ import com.openschedule.feature.settings.AnnouncementDialog
 import com.openschedule.feature.settings.SettingsScreen
 import com.openschedule.feature.settings.SettingsViewModel
 import com.openschedule.feature.settings.UpdateState
+import com.openschedule.feature.settings.UpdateSheet
 import com.openschedule.feature.settings.UpdateViewModel
 import com.openschedule.feature.settings.WallpaperSettingsScreen
 import com.openschedule.feature.timetable.TimetableScreen
@@ -265,7 +266,11 @@ fun AppShell(
     val updateState by updateViewModel.state.collectAsStateWithLifecycle()
     val ignoredVersion by updateViewModel.ignoredVersion.collectAsStateWithLifecycle()
     val ignoredUntil by updateViewModel.ignoredUntil.collectAsStateWithLifecycle()
-    val availableUpdate = (updateState as? UpdateState.Available)?.info
+    val availableUpdate = when (val state = updateState) {
+        is UpdateState.Available -> state.info
+        is UpdateState.DownloadFailed -> state.info
+        else -> null
+    }
     val showUpdateDot = availableUpdate != null &&
         (availableUpdate.version != ignoredVersion ||
             System.currentTimeMillis() >= ignoredUntil)
@@ -1154,20 +1159,24 @@ fun AppShell(
     }
 
     if (autoUpdateDialogOpen) {
-        AutoUpdatePromptDialog(
+        UpdateSheet(
             state = updateState,
             currentVersion = updateViewModel.currentVersion,
+            onCheck = updateViewModel::check,
             onDownload = updateViewModel::download,
             onInstall = {
-                if (!updateViewModel.install()) {
+                val ok = updateViewModel.install()
+                if (!ok) {
                     Toast.makeText(context, "无法启动安装器，请允许安装未知应用", Toast.LENGTH_SHORT).show()
                 }
+                ok
             },
-            onIgnore = {
-                updateViewModel.ignoreCurrentUpdate()
-                autoUpdateDialogOpen = false
-                updateDialogDismissed = true
+            onCanInstall = updateViewModel::canInstall,
+            onRequestInstallPermission = {
+                updateViewModel.requestInstallPermission()
+                Toast.makeText(context, "允许安装后，返回并点击「继续安装」", Toast.LENGTH_SHORT).show()
             },
+            onOpenRelease = updateViewModel::openReleasePage,
             onDismiss = {
                 autoUpdateDialogOpen = false
                 updateDialogDismissed = true
@@ -1194,102 +1203,6 @@ fun AppShell(
                 openExternal(STUDY_URL)
             },
         )
-    }
-}
-
-@Composable
-private fun AutoUpdatePromptDialog(
-    state: UpdateState,
-    currentVersion: String,
-    onDownload: () -> Unit,
-    onInstall: () -> Unit,
-    onIgnore: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    when (state) {
-        is UpdateState.Available -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("发现新版本 ${state.info.version}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "当前版本 v$currentVersion",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (state.info.notes.isNotBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            Text(
-                                text = state.info.notes,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = onDownload) { Text("立即下载") }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onIgnore) { Text("48h 忽略") }
-                    TextButton(onClick = onDismiss) { Text("稍后") }
-                }
-            },
-        )
-
-        is UpdateState.Downloading -> AlertDialog(
-            onDismissRequest = {},
-            title = { Text("正在下载更新") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(
-                        progress = { state.progress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = "已完成 ${(state.progress * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = onDismiss) { Text("后台下载") }
-            },
-        )
-
-        is UpdateState.Ready -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("更新包已就绪") },
-            text = {
-                Text(
-                    if (state.verified) "已完成 SHA-256 校验，可立即安装 ${state.info.version}。" else "已下载 ${state.info.version}。",
-                )
-            },
-            confirmButton = {
-                Button(onClick = onInstall) { Text("立即安装") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) { Text("稍后") }
-            },
-        )
-
-        is UpdateState.Failed -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("下载失败") },
-            text = { Text(state.message) },
-            confirmButton = {
-                TextButton(onClick = onDismiss) { Text("关闭") }
-            },
-        )
-
-        else -> Unit
     }
 }
 
