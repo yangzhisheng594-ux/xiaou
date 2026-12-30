@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha49",
-  "title": "小U · 0.1.0-alpha49 玩家小游戏投稿页极简改版",
-  "notes": "1. 玩家小游戏投稿页极简改版：只保留「上传小游戏」大按钮和「投稿须知」入口，去掉大段教程。2. 投稿卡片、确认卡和弹窗按钮改成与小游戏大厅一致的彩色渐变风格。3. 支持单个 HTML 小游戏，自动生成配置并打包预检，上传后可试玩或提交审核。4. 移除「可玩的小游戏」里的官方模板「点点星光」，同步去掉大厅卡片的模板示例文案。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha49",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha49/xiaou-0.1.0-alpha49.apk",
-  "sha256": "a2ccbd2b0dda2b379495af872cacc808917b2611165ccaa5c640fa610d47ef65",
+  "version": "0.1.0-alpha50",
+  "title": "小U · 0.1.0-alpha50 投稿页收尾修复",
+  "notes": "1. 玩家小游戏页剩余默认黑色元素全部改成平台蓝青色：列表操作按钮、弹窗取消按钮、状态提示。2. 深色模式下「投稿须知」链接和状态提示改用浅蓝色。3. 投稿须知与错误提示统一为「文件不超过 5MB」，同时覆盖 zip 和单个 HTML，补齐「文件是空的」提示。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha50",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha50/xiaou-0.1.0-alpha50.apk",
+  "sha256": "66cc9369501113e7dc957b832cc76cf28eac22aa0d5e384de8bc4de40778a1e9",
   "sizeBytes": 50772783
 }
