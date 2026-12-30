@@ -68,6 +68,26 @@ fun Modifier.liquidGlassFill(
     val isDark = LocalIsDarkTheme.current
     val accent = LocalBrandAccent.current
     val wallpaper = LocalWallpaperActive.current
+    val flat = LocalFlatSurface.current
+    val reduced = LocalReducedEffects.current
+    if (flat || reduced) {
+        val solid = if (flat) {
+            if (isDark) Color(0xFF1B1F26) else Color.White
+        } else {
+            if (isDark) Color(0xFF232831).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.82f)
+        }
+        var simple = this
+            .clip(shape)
+            .drawBehind { drawRect(solid) }
+        if (border) {
+            simple = simple.border(
+                width = 0.85.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFDDE4EC),
+                shape = shape,
+            )
+        }
+        return simple
+    }
     // 苹果式清水玻璃：白底上几乎全透，只留极薄白罩；壁纸上加一点白纱保证字能读
     val veil = if (wallpaper) 0.26f else 0f
     val a = alpha.coerceIn(0f, 1f)

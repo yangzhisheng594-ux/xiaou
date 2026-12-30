@@ -51,3 +51,8 @@ Shizuku API 与 Provider 由 RikkaApps 维护，依据 MIT License 分发，详�
 部分液态玻璃导航/首页布局与小U助手动效移植或参考自岱宗盒子并做华农本土化修改；
 完整许可与来源见 third_party/dzhz/LICENSE、ORIGIN 和 NOTICE。应用整体以
 AGPL-3.0 分发，与 GPL-3.0 兼容。
+雨课堂只读接口协议参考 powercess 的 @powercess/yuketang-mcp
+（https://github.com/powercess/yuketang-mcp），Copyright (c) 2026 powercess，
+依据 MIT License 分发；小U 的雨课堂页面按该项目的公开只读接口协议实现。
+特别感谢「代充盒子」原作者与团队在校园服务产品体验与流程设计上的启发；
+小U 未直接复制其源代码，相关版权归原作者所有，具体许可与署名方式以原作者说明为准。

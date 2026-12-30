@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -25,6 +26,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -112,6 +114,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -174,8 +177,12 @@ fun SettingsScreen(
     var showWallpaper by remember { mutableStateOf(false) }
     var showAnnouncements by remember { mutableStateOf(false) }
     var showAllSettings by remember { mutableStateOf(false) }
+    var settingsPage by remember { mutableStateOf(SettingsPage.HOME) }
     val latestOnAllSettingsChange by rememberUpdatedState(onAllSettingsChange)
-    LaunchedEffect(showAllSettings) { latestOnAllSettingsChange(showAllSettings) }
+    LaunchedEffect(showAllSettings) {
+        latestOnAllSettingsChange(showAllSettings)
+        if (!showAllSettings) settingsPage = SettingsPage.HOME
+    }
     DisposableEffect(Unit) { onDispose { onAllSettingsChange(false) } }
     var showLoginSheet by remember { mutableStateOf(false) }
     var exportingLog by remember { mutableStateOf(false) }
@@ -193,7 +200,18 @@ fun SettingsScreen(
         else -> "未设置"
     }
 
-    BackHandler(enabled = showAllSettings) { showAllSettings = false }
+    fun closeOrBackSettings() {
+        settingsPage = when (settingsPage) {
+            SettingsPage.HOME -> {
+                showAllSettings = false
+                SettingsPage.HOME
+            }
+            SettingsPage.CREDITS -> SettingsPage.ABOUT
+            else -> SettingsPage.HOME
+        }
+    }
+
+    BackHandler(enabled = showAllSettings) { closeOrBackSettings() }
 
     if (showWallpaper) {
         WallpaperSettingsScreen(
@@ -218,6 +236,15 @@ fun SettingsScreen(
         viewModel.consumeMessage()
     }
 
+    val openUrl: (String) -> Unit = { url ->
+        val opened = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.isSuccess
+        if (!opened) {
+            scope.launch { snackbar.showSnackbar("没有可用的浏览器") }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         CardZoomHost(
             targetState = showAllSettings,
@@ -229,128 +256,97 @@ fun SettingsScreen(
         if (allSettings) {
             Column(modifier = Modifier.fillMaxSize()) {
                 ScreenHeader(
-                    title = "设置",
+                    title = settingsPage.title,
                     leading = {
-                        IconButton(onClick = { showAllSettings = false }) {
+                        IconButton(onClick = { closeOrBackSettings() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
                     },
                 )
 
+                val pageScroll = remember(settingsPage) { ScrollState(0) }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(detailScrollState)
+                        .verticalScroll(pageScroll)
                         .padding(horizontal = 16.dp)
                         .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (campusAccountStore != null) {
-                        CampusAccountSettingsCard(
-                            store = campusAccountStore,
-                            onChanged = onCampusAccountChanged,
-                            onOpenLogin = { showLoginSheet = true },
-                        )
-                    }
-                    assistantAdvancedSettings()
-                    DesktopWidgetsSection()
+                    when (settingsPage) {
+                        SettingsPage.HOME -> SettingsHomeContent(onOpen = { settingsPage = it })
 
-                    SectionTitle("课表")
-                    SettingsCard {
-                        AboutRow(
-                            icon = Icons.Filled.UploadFile,
-                            title = "导入课表",
-                            value = "需登录 · 仅存本机",
-                            onClick = onOpenImport,
+                        SettingsPage.APPEARANCE -> AppearanceSettingsContent(
+                            settings = settings,
+                            wallpaperStatus = wallpaperStatus,
+                            onUpdate = viewModel::update,
+                            onOpenWallpaper = { showWallpaper = true },
                         )
-                    }
 
-                    SectionTitle("外观")
-                    SettingsCard {
-                        Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                            Text("主题", style = MaterialTheme.typography.bodyLarge)
-                            Spacer(Modifier.size(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ThemeChoice("系统", Icons.Filled.BrightnessAuto, settings.themeMode == ThemeMode.SYSTEM) {
-                                    viewModel.update { it.copy(themeMode = ThemeMode.SYSTEM) }
-                                }
-                                ThemeChoice("浅色", Icons.Filled.LightMode, settings.themeMode == ThemeMode.LIGHT) {
-                                    viewModel.update { it.copy(themeMode = ThemeMode.LIGHT) }
-                                }
-                                ThemeChoice("深色", Icons.Filled.DarkMode, settings.themeMode == ThemeMode.DARK) {
-                                    viewModel.update { it.copy(themeMode = ThemeMode.DARK) }
+                        SettingsPage.GENERAL -> {
+                            if (campusAccountStore != null) {
+                                CampusAccountSettingsCard(
+                                    store = campusAccountStore,
+                                    onChanged = onCampusAccountChanged,
+                                    onOpenLogin = { showLoginSheet = true },
+                                )
+                            }
+                            SectionTitle("课表")
+                            SettingsCard {
+                                SettingsIconRow(
+                                    icon = Icons.Filled.UploadFile,
+                                    tint = SettingsColors.Blue,
+                                    title = "导入课表",
+                                    subtitle = "需登录 · 仅存本机",
+                                    value = "导入",
+                                    onClick = onOpenImport,
+                                )
+                            }
+                            DesktopWidgetsSection()
+                            assistantAdvancedSettings()
+                            SectionTitle("插件")
+                            SettingsCard {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    SettingsIcon(Icons.Filled.Extension, SettingsColors.Purple)
+                                    Spacer(Modifier.size(14.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "自动更新插件",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            "有新版本时自动下载并启用",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = settings.autoUpdatePlugins,
+                                        onCheckedChange = { enabled ->
+                                            viewModel.update { it.copy(autoUpdatePlugins = enabled) }
+                                        },
+                                    )
                                 }
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showWallpaper = true }
-                                .padding(vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Filled.Image,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = "壁纸",
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 10.dp),
-                            )
-                            Text(
-                                text = wallpaperStatus,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Icon(
-                                Icons.Filled.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
 
-                    SectionTitle("公告与引导")
-                    SettingsCard {
-                        AboutRow(
-                            icon = Icons.Filled.Campaign,
-                            title = "历史公告",
-                            value = when {
-                                announcementUnread > 0 -> "$announcementUnread 条未读"
-                                announcements.isNotEmpty() -> "全部已读"
-                                else -> "暂无"
-                            },
-                            onClick = { showAnnouncements = true },
+                        SettingsPage.NOTICE -> NoticeSettingsContent(
+                            announcementUnread = announcementUnread,
+                            announcementCount = announcements.size,
+                            onOpenAnnouncements = { showAnnouncements = true },
+                            onReplayOnboarding = onReplayOnboarding,
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        AboutRow(
-                            icon = Icons.Filled.AutoAwesome,
-                            title = "新手引导",
-                            value = "功能介绍与初始化",
-                            onClick = onReplayOnboarding,
-                        )
-                    }
 
-                    SectionTitle("反馈与日志")
-                    SettingsCard {
-                        AboutRow(
-                            icon = Icons.Filled.Feedback,
-                            title = "反馈",
-                            value = "应用内直接提交",
-                            onClick = { feedback = true },
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        AboutRow(
-                            icon = Icons.Filled.Description,
-                            title = "导出日志",
-                            value = if (exportingLog) "正在导出" else null,
-                            onClick = {
+                        SettingsPage.FEEDBACK -> FeedbackSettingsContent(
+                            exportingLog = exportingLog,
+                            onOpenFeedback = { feedback = true },
+                            onExportLogs = {
                                 if (!exportingLog) {
                                     exportingLog = true
                                     scope.launch {
@@ -389,50 +385,13 @@ fun SettingsScreen(
                                 }
                             },
                         )
-                    }
 
-                    SectionTitle("关于")
-                    SettingsCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("小U", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = "本项目基于开源大学（OpeningSchool）修改\n原作者 PanSomeone · AGPL-3.0\n部分助手组件来自 Mika · wangzan101 · Apache-2.0",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                text = "v$versionName",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        AboutRow(
-                            icon = Icons.Filled.Person,
-                            title = "作者",
-                            value = AUTHOR,
-                            onClick = null,
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        AboutRow(
-                            icon = Icons.Filled.SystemUpdate,
-                            title = "检查更新",
-                            value = when (val state = updateState) {
-                                is UpdateState.Available -> state.info.version
-                                is UpdateState.Downloading -> "下载中"
-                                is UpdateState.Ready -> "待安装"
-                                is UpdateState.DownloadFailed -> "下载失败"
-                                is UpdateState.UpToDate -> "已是最新"
-                                else -> null
-                            },
-                            onClick = {
+                        SettingsPage.ABOUT -> AboutSettingsContent(
+                            versionName = versionName,
+                            author = AUTHOR,
+                            profileLogoRes = profileLogoRes,
+                            updateState = updateState,
+                            onCheckUpdate = {
                                 showUpdate = true
                                 when (updateState) {
                                     is UpdateState.Idle,
@@ -443,34 +402,15 @@ fun SettingsScreen(
                                     else -> Unit
                                 }
                             },
+                            onOpenProjectHome = {
+                                openUrl("https://github.com/yangzhisheng594-ux/xiaou")
+                            },
+                            onOpenCredits = { settingsPage = SettingsPage.CREDITS },
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Extension,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = "自动更新插件",
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 10.dp),
-                            )
-                            Switch(
-                                checked = settings.autoUpdatePlugins,
-                                onCheckedChange = { enabled ->
-                                    viewModel.update { it.copy(autoUpdatePlugins = enabled) }
-                                },
-                            )
-                        }
+
+                        SettingsPage.CREDITS -> CreditsSettingsContent(
+                            onOpenUrl = { url -> openUrl(url) },
+                        )
                     }
                 }
             }

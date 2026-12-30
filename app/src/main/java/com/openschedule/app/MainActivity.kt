@@ -45,7 +45,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            OpenScheduleTheme(themeMode = settings.themeMode) {
+            OpenScheduleTheme(
+                themeMode = settings.themeMode,
+                accentLightHex = settings.customAccentLight,
+                accentDarkHex = settings.customAccentDark,
+                reducedEffects = settings.reducedEffects,
+                flatSurface = settings.flatSurface,
+            ) {
                 AppShell(
                     graph = graph,
                     requestedDestination = requestedTab.value,

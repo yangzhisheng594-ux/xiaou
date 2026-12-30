@@ -159,6 +159,8 @@ fun LiquidGlassNavBar(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val backdrop = LocalLiquidBackdrop.current
+    val reducedEffects = LocalReducedEffects.current
+    val flatSurface = LocalFlatSurface.current
     val scope = rememberCoroutineScope()
     val latestOnSelect by rememberUpdatedState(onSelect)
     val latestSafeSelected by rememberUpdatedState(safeSelected)
@@ -283,16 +285,23 @@ fun LiquidGlassNavBar(
                     fusionPx = 0f,
                     tintAlpha = (0.005f + 0.016f * navOpacity).coerceIn(0.005f, 0.026f),
                     rimAlpha = 0.84f,
-                    glow = 0.10f + 0.08f * press
+                    glow = if (reducedEffects) 0f else 0.10f + 0.08f * press
                 )
-                drawFusedLiquidGlass(
-                    backdrop = backdrop,
-                    renderer = barRenderer,
-                    owner = barCoords,
-                    lobes = listOf(LiquidLobe(w / 2f, h / 2f, w / 2f, h / 2f)),
-                    style = style,
-                    fallbackAlpha = (0.30f + 0.20f * navOpacity).coerceIn(0.28f, 0.52f)
-                )
+                if (flatSurface) {
+                    drawRoundRect(
+                        color = if (dark) Color(0xFF1B1F26) else Color.White,
+                        cornerRadius = CornerRadius(32.dp.toPx(), 32.dp.toPx()),
+                    )
+                } else {
+                    drawFusedLiquidGlass(
+                        backdrop = backdrop,
+                        renderer = barRenderer,
+                        owner = barCoords,
+                        lobes = listOf(LiquidLobe(w / 2f, h / 2f, w / 2f, h / 2f)),
+                        style = style,
+                        fallbackAlpha = (0.30f + 0.20f * navOpacity).coerceIn(0.28f, 0.52f)
+                    )
+                }
             }
 
             // 会跟手拖动、拉伸、液滴融合的选中透镜
@@ -320,49 +329,58 @@ fun LiquidGlassNavBar(
                     }
                 }
 
-                drawLiquidSoftShadow(
-                    paint = pillShadowPaint,
-                    x = left,
-                    y = top,
-                    w = cw,
-                    h = ch,
-                    radiusPx = radius,
-                    offsetY = (2.4f + 0.6f * press).dp.toPx(),
-                    alpha = 0.09f + 0.05f * press
-                )
-
-                val style = LiquidFusionStyle(
-                    blurPx = (2.8f + 2.0f * press).dp.toPx(),
-                    lensHeightPx = (17f + 7f * press).dp.toPx(),
-                    lensAmountPx = (20f + 9f * press).dp.toPx(),
-                    dispersion = 0.04f + 0.02f * press,
-                    saturation = 1.08f,
-                    depthEffect = 0.52f + 0.14f * press,
-                    paddingPx = 24.dp.toPx(),
-                    fusionPx = fusionK,
-                    tintAlpha = 0.007f + 0.014f * navOpacity + 0.016f * press,
-                    rimAlpha = 0.86f,
-                    glow = 0.22f + 0.16f * press
-                )
-                drawFusedLiquidGlass(
-                    backdrop = backdrop,
-                    renderer = pillRenderer,
-                    owner = barCoords,
-                    lobes = lobes,
-                    style = style,
-                    fallbackAlpha = 0.34f
-                )
-                // 只保留一根很淡的玻璃外沿，不套第二层圈、不做彩色描边；
-                // 玻璃本身靠上面的真实背景采样 + 内沿折射/高光体现，内容直接从玻璃下面透出来
-                drawRoundRect(
-                    color = Color(0xFF9AA3B0).copy(alpha = 0.17f + 0.04f * press.coerceIn(0f, 1f)),
-                    topLeft = Offset(left, top),
-                    size = Size(cw, ch),
-                    cornerRadius = CornerRadius(radius, radius),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = 0.9f.dp.toPx()
+                if (flatSurface) {
+                    drawRoundRect(
+                        color = if (dark) Color(0xFF2A3140) else Color(0xFFEDF1F7),
+                        topLeft = Offset(left, top),
+                        size = Size(cw, ch),
+                        cornerRadius = CornerRadius(radius, radius),
                     )
-                )
+                } else {
+                    drawLiquidSoftShadow(
+                        paint = pillShadowPaint,
+                        x = left,
+                        y = top,
+                        w = cw,
+                        h = ch,
+                        radiusPx = radius,
+                        offsetY = (2.4f + 0.6f * press).dp.toPx(),
+                        alpha = 0.09f + 0.05f * press
+                    )
+
+                    val style = LiquidFusionStyle(
+                        blurPx = (2.8f + 2.0f * press).dp.toPx(),
+                        lensHeightPx = (17f + 7f * press).dp.toPx(),
+                        lensAmountPx = (20f + 9f * press).dp.toPx(),
+                        dispersion = 0.04f + 0.02f * press,
+                        saturation = 1.08f,
+                        depthEffect = 0.52f + 0.14f * press,
+                        paddingPx = 24.dp.toPx(),
+                        fusionPx = fusionK,
+                        tintAlpha = 0.007f + 0.014f * navOpacity + 0.016f * press,
+                        rimAlpha = 0.86f,
+                        glow = if (reducedEffects) 0f else 0.22f + 0.16f * press
+                    )
+                    drawFusedLiquidGlass(
+                        backdrop = backdrop,
+                        renderer = pillRenderer,
+                        owner = barCoords,
+                        lobes = lobes,
+                        style = style,
+                        fallbackAlpha = 0.34f
+                    )
+                    // 只保留一根很淡的玻璃外沿，不套第二层圈、不做彩色描边；
+                    // 玻璃本身靠上面的真实背景采样 + 内沿折射/高光体现，内容直接从玻璃下面透出来
+                    drawRoundRect(
+                        color = Color(0xFF9AA3B0).copy(alpha = 0.17f + 0.04f * press.coerceIn(0f, 1f)),
+                        topLeft = Offset(left, top),
+                        size = Size(cw, ch),
+                        cornerRadius = CornerRadius(radius, radius),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 0.9f.dp.toPx()
+                        )
+                    )
+                }
             }
 
             Row(
@@ -370,7 +388,7 @@ fun LiquidGlassNavBar(
                     .fillMaxSize()
                     .drawWithContent {
                         val active = press > 0.002f || dragging
-                        if (!active || !itemsRenderer.available) {
+                        if (!active || !itemsRenderer.available || reducedEffects || flatSurface) {
                             drawContent()
                             return@drawWithContent
                         }

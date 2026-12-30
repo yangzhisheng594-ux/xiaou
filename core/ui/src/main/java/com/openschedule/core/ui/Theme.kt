@@ -11,11 +11,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.core.model.ThemeMode
+import java.util.Locale
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 data class CourseColors(
     val container: Color,
@@ -35,6 +39,78 @@ val XiaouSoft = Color(0xFFF5F6F8)
 
 /** 浅色用高可读品牌蓝，深色用浅品牌蓝；只用于选中态文字/图标与小面积点缀。 */
 val LocalBrandAccent = staticCompositionLocalOf { XiaouAccent }
+
+/** 简化光效：关闭卡片高光、折射与底部图标透镜，保留基础玻璃质感。 */
+val LocalReducedEffects = staticCompositionLocalOf { false }
+
+/** 界面质感：true 时卡片改为纯色扁平底，不再画玻璃渐变与高光。 */
+val LocalFlatSurface = staticCompositionLocalOf { false }
+
+private val HexColorRegex = Regex("^#?([0-9a-fA-F]{6})$")
+
+/** 解析 #RRGGBB / RRGGBB；非法输入返回 null。 */
+fun parseHexColor(hex: String?): Color? {
+    val raw = hex?.trim().orEmpty()
+    val match = HexColorRegex.matchEntire(raw) ?: return null
+    val rgb = match.groupValues[1].toLongOrNull(16) ?: return null
+    return Color(0xFF000000L or rgb)
+}
+
+/** Color 转 #RRGGBB（大写）。 */
+fun toHexColor(color: Color): String = String.format(
+    Locale.US,
+    "#%02X%02X%02X",
+    (color.red.coerceIn(0f, 1f) * 255f).roundToInt(),
+    (color.green.coerceIn(0f, 1f) * 255f).roundToInt(),
+    (color.blue.coerceIn(0f, 1f) * 255f).roundToInt(),
+)
+
+internal fun relativeLuminance(color: Color): Float {
+    fun channel(v: Float): Float =
+        if (v <= 0.03928f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
+    return 0.2126f * channel(color.red) + 0.7152f * channel(color.green) + 0.0722f * channel(color.blue)
+}
+
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = relativeLuminance(a)
+    val lb = relativeLuminance(b)
+    val lighter = maxOf(la, lb)
+    val darker = minOf(la, lb)
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
+/**
+ * 主题色可读性门：小面积文字/图标要落在背景上读得清。
+ * 不达标时向背景的反方向混色（浅底往黑收、深底往白提），直到达到 [minRatio]。
+ */
+fun ensureAccentContrast(
+    color: Color,
+    background: Color,
+    minRatio: Float = 4.5f,
+): Color {
+    if (contrastRatio(color, background) >= minRatio) return color
+    val target = if (relativeLuminance(background) > 0.5f) Color.Black else Color.White
+    var t = 0.05f
+    while (t < 1f) {
+        val candidate = lerp(color, target, t)
+        if (contrastRatio(candidate, background) >= minRatio) return candidate
+        t += 0.05f
+    }
+    return target
+}
+
+/** 主题色按钮上的字色：亮色用深字，暗色用白字，保证和自选主色对比达到 4.5:1。 */
+fun onAccentColor(accent: Color): Color {
+    val ink = Color(0xFF10233F)
+    val preferred = if (contrastRatio(ink, accent) >= contrastRatio(Color.White, accent)) ink else Color.White
+    if (contrastRatio(preferred, accent) >= 4.5f) return preferred
+    // 极少数中间亮度色：深墨色还差一点，退到纯黑/纯白保证可读
+    return if (contrastRatio(Color.Black, accent) >= contrastRatio(Color.White, accent)) {
+        Color.Black
+    } else {
+        Color.White
+    }
+}
 
 private val LightColors = lightColorScheme(
     primary = XiaouInk,
@@ -175,9 +251,33 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(30.dp),
 )
 
+private fun lightSchemeWithAccent(accent: Color) = LightColors.copy(
+    secondary = accent,
+    onSecondary = onAccentColor(accent),
+    secondaryContainer = lerp(accent, Color.White, 0.86f),
+    onSecondaryContainer = ensureAccentContrast(accent, lerp(accent, Color.White, 0.86f)),
+    primaryContainer = lerp(accent, Color.White, 0.90f),
+    onPrimaryContainer = ensureAccentContrast(lerp(accent, Color.Black, 0.12f), lerp(accent, Color.White, 0.90f)),
+    tertiary = accent,
+)
+
+private fun darkSchemeWithAccent(accent: Color) = DarkColors.copy(
+    secondary = accent,
+    onSecondary = onAccentColor(accent),
+    secondaryContainer = lerp(accent, Color(0xFF0E1014), 0.72f),
+    onSecondaryContainer = ensureAccentContrast(accent, lerp(accent, Color(0xFF0E1014), 0.72f)),
+    primaryContainer = lerp(accent, Color(0xFF0E1014), 0.80f),
+    onPrimaryContainer = ensureAccentContrast(accent, lerp(accent, Color(0xFF0E1014), 0.80f)),
+    tertiary = accent,
+)
+
 @Composable
 fun OpenScheduleTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    accentLightHex: String? = null,
+    accentDarkHex: String? = null,
+    reducedEffects: Boolean = false,
+    flatSurface: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -185,13 +285,19 @@ fun OpenScheduleTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+    val lightAccent = ensureAccentContrast(parseHexColor(accentLightHex) ?: XiaouAccent, Color.White)
+    val darkBackground = Color(0xFF0E1014)
+    val darkAccent = ensureAccentContrast(parseHexColor(accentDarkHex) ?: XiaouAccentDark, darkBackground)
+    val accent = if (dark) darkAccent else lightAccent
     CompositionLocalProvider(
         LocalCourseColors provides if (dark) DarkCourseColors else LightCourseColors,
         LocalIsDarkTheme provides dark,
-        LocalBrandAccent provides if (dark) XiaouAccentDark else XiaouAccent,
+        LocalBrandAccent provides accent,
+        LocalReducedEffects provides reducedEffects,
+        LocalFlatSurface provides flatSurface,
     ) {
         MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
+            colorScheme = if (dark) darkSchemeWithAccent(darkAccent) else lightSchemeWithAccent(lightAccent),
             typography = AppTypography,
             shapes = AppShapes,
             content = content,
