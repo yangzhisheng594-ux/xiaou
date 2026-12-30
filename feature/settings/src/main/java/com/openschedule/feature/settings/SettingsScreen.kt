@@ -86,6 +86,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -126,7 +127,9 @@ import com.openschedule.core.data.CampusLoginResult
 import com.openschedule.core.model.MAX_NAV_SLOTS
 import com.openschedule.core.model.NavSlot
 import com.openschedule.core.model.ThemeMode
+import com.openschedule.core.ui.CardZoomHost
 import com.openschedule.core.ui.IconPickerDialog
+import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.LiquidGlassButton
 import com.openschedule.core.ui.LiquidGlassSlideToConfirm
 import com.openschedule.core.ui.LiquidGlassTabBar
@@ -154,6 +157,7 @@ fun SettingsScreen(
     assistantAdvancedSettings: @Composable () -> Unit = {},
     profileLogoRes: Int? = null,
     onReplayOnboarding: () -> Unit = {},
+    onAllSettingsChange: (Boolean) -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -164,10 +168,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val versionName = remember(context) { appVersionName(context) }
     var feedback by remember { mutableStateOf(false) }
-    if (feedback) FeedbackDialog("小U $versionName 使用反馈") { feedback = false }
+    if (feedback) FeedbackDialog("使用反馈") { feedback = false }
     var showWallpaper by remember { mutableStateOf(false) }
     var showAnnouncements by remember { mutableStateOf(false) }
     var showAllSettings by remember { mutableStateOf(false) }
+    val latestOnAllSettingsChange by rememberUpdatedState(onAllSettingsChange)
+    LaunchedEffect(showAllSettings) { latestOnAllSettingsChange(showAllSettings) }
+    DisposableEffect(Unit) { onDispose { onAllSettingsChange(false) } }
     var showLoginSheet by remember { mutableStateOf(false) }
     var exportingLog by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf(false) }
@@ -210,18 +217,12 @@ fun SettingsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedContent(
+        CardZoomHost(
             targetState = showAllSettings,
-            transitionSpec = {
-                if (targetState) {
-                    (fadeIn(tween(190)) + scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.95f)) togetherWith
-                        (fadeOut(tween(120)) + scaleOut(tween(180), targetScale = 1.02f))
-                } else {
-                    (fadeIn(tween(190)) + scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.94f)) togetherWith
-                        (fadeOut(tween(130)) + scaleOut(tween(190), targetScale = 0.94f))
-                }
-            },
-            label = "settingsAllTransition",
+            stateKey = { it.toString() },
+            depthOf = { if (it) 1 else 0 },
+            modifier = Modifier.fillMaxSize(),
+            pageBackground = if (LocalIsDarkTheme.current) Color.Black else if (showAllSettings) Color(0xFFF7F7F7) else Color(0xFFF0F1F2),
         ) { allSettings ->
         if (allSettings) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -329,7 +330,7 @@ fun SettingsScreen(
                         AboutRow(
                             icon = Icons.Filled.Feedback,
                             title = "反馈",
-                            value = "选择分享方式",
+                            value = "应用内直接提交",
                             onClick = { feedback = true },
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -764,35 +765,6 @@ private fun appVersionName(context: Context): String = runCatching {
 }.getOrNull().orEmpty().ifBlank { "1.0.0" }
 
 private const val AUTHOR = "友友 · 小U"
-
-@Composable
-fun FeedbackDialog(subject: String, close: () -> Unit) {
-    val context = LocalContext.current
-    var message by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(subject) },
-        text = {
-            Column {
-                OutlinedTextField(message, { message = it.take(1500) }, shape = RoundedCornerShape(12.dp), minLines = 3, maxLines = 7,
-                    label = { Text("问题描述") })
-                if (error) Text("未找到可用的分享应用。", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = message.isNotBlank(), onClick = {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, subject)
-                    putExtra(Intent.EXTRA_TEXT, "$subject\n${message.trim()}")
-                }
-                error = runCatching { context.startActivity(Intent.createChooser(send, "分享反馈")) }.isFailure
-            }) { Text("选择分享方式") }
-        },
-        dismissButton = { TextButton(onClick = close) { Text("关闭") } },
-    )
-}
 
 @Composable
 private fun ThemeChoice(

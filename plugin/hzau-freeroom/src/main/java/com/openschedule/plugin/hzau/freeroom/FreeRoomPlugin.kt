@@ -66,6 +66,7 @@ class FreeRoomPlugin : HostPlugin {
             ?.takeIf { host?.getString(KEY_CACHE_SITE, null) == "${buildings[buildIdx]}${floors[floorIdx]}" }
         var matrixKey = ""
         var statusMsg = ""
+        var loading = false
         var requestSeq = 0
 
         fun currentSite(): String = "${buildings[buildIdx]}${floors[floorIdx]}"
@@ -97,16 +98,36 @@ class FreeRoomPlugin : HostPlugin {
         val periodRow = SelectableChipRow(context, listOf("全部") + periods, accentGreen)
         ctrl.addView(periodRow.view)
 
+        val statusRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val statusSpinner = android.widget.ProgressBar(context).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(indigoFg)
+            visibility = View.INVISIBLE
+        }
+        statusRow.addView(
+            statusSpinner,
+            LinearLayout.LayoutParams(LiquidGlass.dp(context, 14), LiquidGlass.dp(context, 14)),
+        )
         val statusView = LiquidGlass.text(context, "", 12.5f, LiquidGlass.textSecondary(context)).apply {
             gravity = Gravity.CENTER_VERTICAL
-            minHeight = LiquidGlass.dp(context, 18)
-            setPadding(0, LiquidGlass.dp(context, 2), 0, 0)
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(LiquidGlass.dp(context, 6), 0, 0, 0)
         }
-        ctrl.addView(statusView)
+        // 固定高度：查询时只显示转圈，卡片高度不变，下面内容不抖。
+        statusRow.addView(
+            statusView,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f),
+        )
+        ctrl.addView(
+            statusRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, LiquidGlass.dp(context, 20)),
+        )
         ctrl.addView(LiquidGlass.spacer(context, 6))
-        var onRefreshClick: () -> Unit = {}
-        val refreshButton = LiquidGlass.pillButton(context, "", accentIndigo) { onRefreshClick() }
-        ctrl.addView(refreshButton)
         holder.addView(ctrl)
 
         val tableCard = LiquidGlass.card(context)
@@ -125,11 +146,11 @@ class FreeRoomPlugin : HostPlugin {
             val site = currentSite()
             titleView.text = "$site 空教室"
             dateBadge.text = currentDate().substring(5)
-            refreshButton.text = "刷新 $site"
         }
 
         fun updateStatus() {
-            statusView.text = statusMsg
+            statusSpinner.visibility = if (loading) View.VISIBLE else View.INVISIBLE
+            statusView.text = if (loading) "" else statusMsg
         }
 
         fun makeTextCell(text: String, fg: Int, bg: Int, stroke: Int, bold: Boolean): TextView =
@@ -157,12 +178,11 @@ class FreeRoomPlugin : HostPlugin {
         fun updateTable() {
             val m = matrix
             if (m == null || m.length() == 0) {
-                val message = if (matrixKey == currentKey() && m != null && m.length() == 0) {
-                    "今日 ${currentSite()} 暂无排课矩阵数据"
-                } else if (statusMsg.startsWith("查询失败")) {
-                    statusMsg
-                } else {
-                    "正在加载 ${currentSite()} 空教室…"
+                val message = when {
+                    loading -> ""
+                    matrixKey == currentKey() && m != null && m.length() == 0 -> "今日 ${currentSite()} 暂无排课矩阵数据"
+                    statusMsg.startsWith("查询失败") -> statusMsg
+                    else -> ""
                 }
                 showTablePlaceholder(message)
                 return
@@ -267,14 +287,16 @@ class FreeRoomPlugin : HostPlugin {
                 matrix = null
             }
             val seq = ++requestSeq
-            statusMsg = "查询中..."
+            loading = true
+            statusMsg = ""
             updateHeader()
             updateStatus()
-            if (matrix == null) showTablePlaceholder("正在加载 $site 空教室…")
+            if (matrix == null) showTablePlaceholder("")
             LiquidGlass.runAsync(
                 work = { HzauLionClient.getFreeRooms(site, date) },
                 onSuccess = { arr ->
                     if (seq != requestSeq || host == null) return@runAsync
+                    loading = false
                     matrix = arr
                     matrixKey = key
                     host?.putString(KEY_BUILDING, buildings[buildIdx])
@@ -287,6 +309,7 @@ class FreeRoomPlugin : HostPlugin {
                 },
                 onError = { err ->
                     if (seq != requestSeq || host == null) return@runAsync
+                    loading = false
                     matrix = null
                     matrixKey = ""
                     statusMsg = "查询失败：${err.message}"
@@ -331,7 +354,6 @@ class FreeRoomPlugin : HostPlugin {
             }
         }
 
-        onRefreshClick = { fetch(forCurrent = true) }
         setSelected()
         updateHeader()
         updateStatus()

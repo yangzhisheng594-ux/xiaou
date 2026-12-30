@@ -65,14 +65,17 @@ fun AnnouncementDialog(
         title = {
             Column {
                 Text(announcement.title)
-                if (announcement.date.isNotBlank()) {
-                    Text(
-                        text = announcement.date,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
+                val meta = buildList {
+                    if (announcement.date.isNotBlank()) add(announcement.date)
+                    add(if (announcement.sourceUrl.isBlank()) "小U精选" else "官方通知")
+                    if (announcement.category.isNotBlank()) add(announcement.category)
+                }.joinToString(" · ")
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         },
         text = {
@@ -88,8 +91,16 @@ fun AnnouncementDialog(
             }
         },
         dismissButton = {
-            if (openSource != null && com.openschedule.core.data.verifiedNoticeUrl(announcement.sourceUrl)) {
-                TextButton({ onDismiss(); openSource(announcement.sourceUrl) }) { Text("学校原文") }
+            when {
+                openSource != null && announcement.linkUrl.startsWith("http") -> {
+                    TextButton({ onDismiss(); openSource(announcement.linkUrl) }) {
+                        Text(announcement.linkLabel.ifBlank { "查看详情" })
+                    }
+                }
+                openSource != null && com.openschedule.core.data.verifiedNoticeUrl(announcement.sourceUrl) -> {
+                    TextButton({ onDismiss(); openSource(announcement.sourceUrl) }) { Text("学校原文") }
+                }
+                else -> Unit
             }
         },
         confirmButton = {

@@ -53,7 +53,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
@@ -356,13 +355,16 @@ internal fun AssistantPanelHost(
                     }
                 }
                 .graphicsLayer {
+                    // 默认离屏合成淡出。这里不能用 ModulateAlpha：它会让半透明收尾帧把
+                    // 关闭中的输入卡片渲染成一条压灰胶囊 + 横穿底栏的白条。
                     alpha = (state.open.value / 0.12f).coerceIn(0f, 1f)
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
                 .graphicsLayer {
                     shape = shape()
                     clip = true
-                    shadowElevation = 14.dp.toPx() * (state.open.value / 0.12f).coerceIn(0f, 1f)
+                    // 投影在收尾淡出段按 s^4 提前退场，避免从半透明底色里透出来压灰底栏。
+                    val s = (state.open.value / 0.12f).coerceIn(0f, 1f)
+                    shadowElevation = 14.dp.toPx() * s * s * s * s
                 }
                 .background(paper)
                 .semantics {

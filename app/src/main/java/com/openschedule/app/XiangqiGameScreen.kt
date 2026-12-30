@@ -31,6 +31,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.app.hop.GameSound
@@ -183,6 +184,9 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 statusText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 color = if (snap.inCheck && playing) Color(0xFFC73A32) else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )

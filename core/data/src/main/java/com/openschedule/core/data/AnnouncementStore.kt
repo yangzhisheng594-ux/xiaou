@@ -21,6 +21,9 @@ data class Announcement(
     val date: String = "",
     val pinned: Boolean = false,
     val sourceUrl: String = "",
+    val category: String = "",
+    val linkLabel: String = "",
+    val linkUrl: String = "",
 )
 
 @Serializable

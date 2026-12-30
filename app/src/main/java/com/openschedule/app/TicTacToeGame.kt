@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.app.hop.GameSound
@@ -168,6 +169,10 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
             },
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
             color = if (over) Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
         )
         Column(

@@ -21,7 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import android.webkit.*
 import androidx.activity.compose.BackHandler
@@ -29,78 +32,326 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.viewinterop.AndroidView
 import com.openschedule.app.support.chooserMimeTypes
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 // WebTab.kt and UserBrowser.kt, adapted from Mika (Apache-2.0, wangzan101).
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun CampusBrowser(start: String, close: () -> Unit) {
+internal fun CampusBrowser(
+    start: String,
+    close: () -> Unit,
+    autofillUsername: String? = null,
+    autofillPassword: String? = null,
+    casTgc: String? = null,
+    onCasTgc: (String) -> Unit = {},
+    onNeedTgc: suspend () -> String = { "" },
+) {
+    val autofillUser = rememberUpdatedState(autofillUsername)
+    val autofillPass = rememberUpdatedState(autofillPassword)
+    var cookieSeed by remember { mutableStateOf(casTgc.orEmpty()) }
+    var bootstrapDone by remember {
+        mutableStateOf(cookieSeed.isNotBlank() || autofillPassword.isNullOrBlank())
+    }
+    LaunchedEffect(Unit) {
+        if (!bootstrapDone) {
+            val tgc = try {
+                withTimeoutOrNull(6_000L) { onNeedTgc() }.orEmpty()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ""
+            }
+            if (tgc.isNotBlank()) {
+                cookieSeed = tgc
+                onCasTgc(tgc)
+            }
+            bootstrapDone = true
+        }
+    }
     var web by remember { mutableStateOf<WebView?>(null) }
     var host by remember { mutableStateOf(Uri.parse(start).host.orEmpty()) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var slow by remember { mutableStateOf(false) }
     var callback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val context = LocalContext.current
+    LaunchedEffect(loading, host) {
+        if (loading) {
+            slow = false
+            delay(8_000L)
+            if (loading) slow = true
+        }
+    }
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         callback?.onReceiveValue(uri?.let { arrayOf(it) }); callback = null
+    }
+    val reload: () -> Unit = {
+        val v = web
+        error = ""
+        slow = false
+        loading = v != null
+        v?.reload()
+        Unit
+    }
+    val openInSystem = {
+        val url = web?.url ?: start
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            error = "没有可用的系统浏览器，请安装夸克或其他浏览器后重试。"
+        } catch (_: Exception) {
+            error = "无法在系统浏览器打开，请复制链接手动访问。"
+        }
     }
     val back = { val v = web; if (v != null && v.canGoBack()) v.goBack() else close() }
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize().padding(bottom = 84.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.zIndex(2f).fillMaxWidth().background(MaterialTheme.colorScheme.background), verticalAlignment = Alignment.CenterVertically) {
             IconButton(back) { Icon(Icons.Rounded.ChevronLeft, "上一页") }
             Text(host, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton({ web?.reload() }) { Icon(Icons.Rounded.Refresh, "刷新") }
+            IconButton(reload) { Icon(Icons.Rounded.Refresh, "刷新") }
             IconButton(close) { Icon(Icons.Rounded.Close, "关闭浏览器") }
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error.isNotBlank()) Text(error, Modifier.padding(14.dp), color = MaterialTheme.colorScheme.error)
-        AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { context ->
-            WebView(context).apply {
-                web = this
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    safeBrowsingEnabled = true
-                    setGeolocationEnabled(false)
-                    javaScriptCanOpenWindowsAutomatically = false
-                    builtInZoomControls = true
-                    displayZoomControls = false
+        if (loading) LinearProgressIndicator(Modifier.zIndex(2f).fillMaxWidth())
+        if (!bootstrapDone) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text("正在准备校园账号…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        if (request.url.scheme == "https") return false
-                        if (request.isForMainFrame) error = "该链接不是 HTTPS，请从学校门户重新进入。"
-                        return true
-                    }
-                    override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                        host = Uri.parse(url).host.orEmpty(); loading = true; error = ""
-                    }
-                    override fun onPageFinished(view: WebView, url: String) { loading = false; CookieManager.getInstance().flush() }
-                    override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
-                        if (request.isForMainFrame) { loading = false; error = "网页无法加载。请检查网络，校外请连接 aTrust 后重试。" }
-                    }
-                    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                        if (request.isForMainFrame) error = "学校或网站拒绝访问（${response.statusCode}），请切换网络或稍后再试。"
-                    }
-                }
-                webChromeClient = object : WebChromeClient() {
-                    override fun onShowFileChooser(v: WebView, result: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                        callback?.onReceiveValue(null); callback = result
-                        val types = chooserMimeTypes(params.acceptTypes.orEmpty().toList()) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
-                        runCatching { chooser.launch(types.ifEmpty { listOf("*/*") }.toTypedArray()) }
-                            .onFailure { result.onReceiveValue(null); callback = null; error = "无法打开文件选择器，请检查系统设置。" }
-                        return true
-                    }
-                }
-                setDownloadListener { url, _, _, _, _ ->
-                    if (Uri.parse(url).scheme == "https") runCatching {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
-                    }.onFailure { error = "请在系统浏览器打开网页下载。" }
-                }
-                loadUrl(start)
             }
-        }, onRelease = { it.stopLoading(); callback?.onReceiveValue(null); callback = null; web = null; it.destroy() })
+            return@Column
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
+                WebView(context).apply {
+                    web = this
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        safeBrowsingEnabled = true
+                        setGeolocationEnabled(false)
+                        javaScriptCanOpenWindowsAutomatically = false
+                        builtInZoomControls = true
+                        displayZoomControls = false
+                    }
+                    val cookieManager = CookieManager.getInstance()
+                    cookieManager.setAcceptCookie(true)
+                    cookieManager.setAcceptThirdPartyCookies(this, true)
+                    injectCasCookie(cookieManager, cookieSeed)
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            if (request.url.scheme == "https") return false
+                            if (request.isForMainFrame) error = "该链接不是 HTTPS，请从学校门户重新进入。"
+                            return true
+                        }
+                        override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                            host = Uri.parse(url).host.orEmpty(); loading = true; slow = false; error = ""
+                        }
+                        override fun onPageFinished(view: WebView, url: String) {
+                            loading = false
+                            slow = false
+                            cookieManager.flush()
+                            val liveTgc = readCasTgc(cookieManager)
+                            if (liveTgc.isNotBlank() && liveTgc != cookieSeed) {
+                                cookieSeed = liveTgc
+                                onCasTgc(liveTgc)
+                            }
+                            val isCasLogin = Uri.parse(url).let { host ->
+                                host.host.orEmpty().endsWith("hzau.edu.cn") && host.path.orEmpty().contains("/cas/login")
+                            }
+                            if (!isCasLogin) return
+                            // 已保存 CAS 会话时优先靠 TGC 免密直达；TGC 过期才自动填学号+密码并点登录。
+                            val user = autofillUser.value.orEmpty()
+                            val pass = autofillPass.value.orEmpty()
+                            if (user.isNotBlank() && pass.isNotBlank()) {
+                                view.evaluateJavascript(campusAutofillScript(user, pass), null)
+                            }
+                        }
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
+                            if (request.isForMainFrame) { loading = false; slow = false; error = "网页无法加载。校内系统（教务、校园卡等）在校外需先连接 aTrust；也可点下方按钮换系统浏览器再试。" }
+                        }
+                        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                            if (request.isForMainFrame) { loading = false; slow = false; error = "学校或网站拒绝访问（${response.statusCode}），请切换网络或稍后再试。" }
+                        }
+                    }
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onShowFileChooser(v: WebView, result: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                            callback?.onReceiveValue(null); callback = result
+                            val types = chooserMimeTypes(params.acceptTypes.orEmpty().toList()) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+                            runCatching { chooser.launch(types.ifEmpty { listOf("*/*") }.toTypedArray()) }
+                                .onFailure { result.onReceiveValue(null); callback = null; error = "无法打开文件选择器，请检查系统设置。" }
+                            return true
+                        }
+                    }
+                    setDownloadListener { url, _, _, _, _ ->
+                        if (Uri.parse(url).scheme == "https") runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }.onFailure { error = "请在系统浏览器打开网页下载。" }
+                    }
+                    loadUrl(start)
+                }
+            }, onRelease = { it.stopLoading(); callback?.onReceiveValue(null); callback = null; web = null; it.destroy() })
+            // 加载/超时/错误时盖一层明确的状态页，避免学校站点慢或校外连不上时只剩一片白。
+            if (error.isNotBlank() || slow || loading) {
+                Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        when {
+                            error.isNotBlank() -> {
+                                Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(16.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    FilledTonalButton(onClick = reload) { Text("重新加载") }
+                                    Button(onClick = openInSystem) { Text("用系统浏览器打开") }
+                                }
+                            }
+                            slow -> {
+                                Icon(Icons.Rounded.WifiOff, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(12.dp))
+                                Text("${host} 加载较慢", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "校内系统（教务、校园卡等）在校外通常需要先连接 aTrust。可以继续等，或换系统浏览器打开。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    FilledTonalButton(onClick = reload) { Text("继续重试") }
+                                    Button(onClick = openInSystem) { Text("用系统浏览器打开") }
+                                }
+                            }
+                            else -> {
+                                CircularProgressIndicator()
+                                Spacer(Modifier.height(12.dp))
+                                Text("正在加载 ${host}…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
+}
+
+private const val CAS_COOKIE_URL = "https://cas-paas.hzau.edu.cn/cas/"
+private const val CAS_COOKIE_FALLBACK_URL = "https://cas-paas.hzau.edu.cn/"
+
+/** 把原生登录保存的 CAS TGC 注入 WebView，让教务/门户等统一认证子系统直接免密跳转。 */
+private fun injectCasCookie(cookieManager: CookieManager, tgc: String) {
+    // 清掉旧路径下的同名 Cookie，避免和本次注入的 TGC 重复。
+    cookieManager.setCookie(CAS_COOKIE_FALLBACK_URL, "TGC=; Path=/; Max-Age=0")
+    cookieManager.setCookie(CAS_COOKIE_URL, "TGC=; Path=/cas/; Max-Age=0")
+    if (tgc.isNotBlank()) {
+        cookieManager.setCookie(CAS_COOKIE_URL, "TGC=$tgc; Path=/cas")
+    }
+    cookieManager.flush()
+}
+
+private fun readCasTgc(cookieManager: CookieManager): String {
+    val all = cookieManager.getCookie(CAS_COOKIE_URL).orEmpty()
+    return Regex("(?:^|;\\s*)TGC=([^;]+)").find(all)?.groupValues?.getOrNull(1).orEmpty()
+}
+
+/**
+ * 华农统一认证页面由 Vue 远端微前端渲染，输入框异步出现且 v-model 绑在组件内部。
+ * 这里用原生 value setter + input/change 事件把学号、密码写进当前可见输入框，并短时重试等待渲染完成。
+ */
+private fun campusAutofillScript(username: String, password: String): String {
+    val userLit = org.json.JSONObject.quote(username)
+    val passLit = org.json.JSONObject.quote(password)
+    return """
+(function() {
+  var USER = $userLit;
+  var PASS = $passLit;
+  var attempts = 0;
+  function visible(el) {
+    if (!el) return false;
+    var rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return false;
+    var style = window.getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+  }
+  function setValue(el, value) {
+    var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) { desc.set.call(el, value); } else { el.value = value; }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function findFields() {
+    var inputs = document.querySelectorAll('input');
+    var user = null, pass = null, fallback = null;
+    for (var i = 0; i < inputs.length; i++) {
+      var el = inputs[i];
+      if (!visible(el) || el.disabled || el.readOnly) continue;
+      var type = (el.getAttribute('type') || el.type || 'text').toLowerCase();
+      if (type === 'password') { if (!pass) pass = el; continue; }
+      if (type === 'hidden' || type === 'checkbox' || type === 'radio' || type === 'submit' || type === 'button' || type === 'file' || type === 'image') continue;
+      if (!fallback) fallback = el;
+      var hint = [el.placeholder, el.name, el.id, el.autocomplete, el.getAttribute('aria-label')].join(' ');
+      if (/学号|工号|账号|帐号|用户名|统一身份|username|account|netid|phone|mobile|手机|邮箱|email/i.test(hint)) { user = el; }
+    }
+    if (!user) {
+      var formInputs = document.querySelectorAll('.login-form input');
+      for (var j = 0; j < formInputs.length; j++) {
+        var f = formInputs[j];
+        var ft = (f.getAttribute('type') || f.type || 'text').toLowerCase();
+        if (visible(f) && ft !== 'password' && ft !== 'hidden') { user = f; break; }
+      }
+    }
+    if (!user) user = fallback;
+    return { user: user, pass: pass };
+  }
+  function tick() {
+    var fields = findFields();
+    var u = fields.user, p = fields.pass;
+    var done = true;
+    if (u) {
+      if (u.value !== USER) { setValue(u, USER); }
+      if (u.value !== USER) done = false;
+    } else { done = false; }
+    if (p) {
+      if (p.value !== PASS) { setValue(p, PASS); }
+      if (p.value !== PASS) done = false;
+    } else { done = false; }
+    if (!done) {
+      attempts++;
+      if (attempts < 30) window.setTimeout(tick, 250);
+      return;
+    }
+    // 同步隐藏表单 #fm1，提交函数会直接读它的 username/password。
+    var hu = document.querySelector('#fm1 #username');
+    var hp = document.querySelector('#fm1 #password');
+    if (hu && hu.value !== USER) setValue(hu, USER);
+    if (hp && hp.value !== PASS) setValue(hp, PASS);
+    window.setTimeout(function() {
+      if (window.__xiaouAutoSubmitted) return;
+      // 直接调用 CAS 页自带的密码登录函数最稳：它只读 #fm1 隐藏表单，不依赖 Vue 组件状态同步。
+      if (typeof window._passwordLogin === 'function') {
+        window.__xiaouAutoSubmitted = true;
+        window._passwordLogin();
+        return;
+      }
+      var btn = document.querySelector('button.login-btn, .login-btn');
+      if (btn && !btn.disabled) {
+        window.__xiaouAutoSubmitted = true;
+        btn.click();
+      }
+    }, 800);
+  }
+  tick();
+})();
+""".trimIndent()
 }

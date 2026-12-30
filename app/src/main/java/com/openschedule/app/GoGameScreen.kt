@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.app.go.GoAi
@@ -156,7 +157,8 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatChip("轮到", if (phase == GoPhase.PLAYING) {
-                if (aiMode) { if (turn == Stone.BLACK) "你·黑" else if (thinking) "思考中" else "小U·白" }
+                // 思考态只改下方状态行；这里文案不换行、不撑高，棋盘始终钉在原位。
+                if (aiMode) { if (turn == Stone.BLACK) "你·黑" else "小U" }
                 else "${sideName(turn)}棋"
             } else "—", Modifier.weight(1f))
             StatChip("阶段", when (phase) { GoPhase.PLAYING -> "对弈"; GoPhase.SCORING -> "数子"; GoPhase.FINISHED -> "终局" }, Modifier.weight(1f))
@@ -166,6 +168,10 @@ internal fun GoGameScreen(onBack: () -> Unit) {
             statusText,
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
             color = when {
                 rejection != null && phase == GoPhase.PLAYING -> Color(0xFFC73A32)
                 phase == GoPhase.FINISHED -> Color(0xFF2E9B6E)

@@ -44,8 +44,13 @@ import androidx.compose.ui.unit.sp
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.model.Timetable
 import com.openschedule.core.model.WeekMath
+import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LiquidGlassIconButton
 import com.openschedule.core.ui.LocalIsDarkTheme
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
@@ -118,14 +123,21 @@ private fun watermarkSizeDp(widthDp: Float, heightDp: Float): Float {
 
 @Composable
 private fun GlassRoundButton(icon: ImageVector, label: String, badge: Boolean = false, onClick: () -> Unit) {
-    LiquidGlassIconButton(
-        icon = icon,
-        contentDescription = label,
-        onClick = onClick,
-        size = 48.dp,
-        iconSize = 21.dp,
-        badge = badge,
-    )
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val cornerPx = with(LocalDensity.current) { 24.dp.toPx() }
+    Box(Modifier.onGloballyPositioned { bounds = it.boundsInRoot() }) {
+        LiquidGlassIconButton(
+            icon = icon,
+            contentDescription = label,
+            onClick = {
+                bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.025f) }
+                onClick()
+            },
+            size = 48.dp,
+            iconSize = 21.dp,
+            badge = badge,
+        )
+    }
 }
 
 /** 卡片材质：白纸底 + 岱宗盒子同款 7%→16% 同色渐变 + 右下角 34% 同色水印图标 + 7% 墨色发丝边。 */
@@ -147,6 +159,8 @@ private fun BentoCard(
     val painter = rememberVectorPainter(icon)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val cornerPx = with(LocalDensity.current) { 20.dp.toPx() }
     // 在 graphicsLayer 里读动画值，按压回弹只重绘图层，不逐帧重组整张卡
     val pressScale = animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
@@ -154,6 +168,7 @@ private fun BentoCard(
         label = "bentoPress",
     )
     var m = modifier
+        .onGloballyPositioned { bounds = it.boundsInRoot() }
         .graphicsLayer {
             scaleX = pressScale.value
             scaleY = pressScale.value
@@ -189,7 +204,10 @@ private fun BentoCard(
             indication = null,
             role = Role.Button,
             onClickLabel = onClickLabel,
-            onClick = onClick,
+            onClick = {
+                bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.02f) }
+                onClick()
+            },
         )
     }
     Box(modifier = m, content = content)

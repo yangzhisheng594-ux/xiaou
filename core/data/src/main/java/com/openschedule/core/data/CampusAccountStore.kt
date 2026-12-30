@@ -88,6 +88,7 @@ class CampusAccountStore(context: Context) {
     val scores = _scores.asStateFlow()
     private val scoreLock = kotlinx.coroutines.sync.Mutex()
     private val autoImportLock = Mutex()
+    private val casTgcLock = Mutex()
 
     @Synchronized
     private fun updateScores(transform: (ScoreSnapshot) -> ScoreSnapshot) {
@@ -368,12 +369,73 @@ class CampusAccountStore(context: Context) {
         }
     }
 
+    /**
+     * 打开内嵌网页前确保手上有 CAS TGC：有就直接复用；没有则用已保存的学号密码走一次
+     * 原生 HTTP 统一认证，拿到 TGC 后缓存共享，避免教务/门户 WebView 再弹一次登录页。
+     */
+    suspend fun ensureCasTgc(): String = casTgcLock.withLock {
+        withContext(Dispatchers.IO) {
+            val acc = current
+            if (acc.casTgc.isNotBlank()) return@withContext acc.casTgc
+            if (acc.username.isBlank() || acc.password.isBlank()) return@withContext ""
+            runCatching { loginCasByPassword(acc.username.trim(), acc.password) }
+                .onSuccess { putSharedKey(KEY_CAS_TGC, it) }
+                .getOrDefault("")
+        }
+    }
+
+    private fun loginCasByPassword(username: String, password: String): String {
+        val cookies = linkedMapOf<String, MutableMap<String, String>>()
+        val (_, loginHtml) = casRequest(
+            "GET", CAS_PORTAL_LOGIN_URL, cookies,
+            connectTimeoutMs = 5_000, readTimeoutMs = 5_000,
+        )
+        val execution = extractCasExecution(loginHtml)
+            ?: error("未能获取 CAS 认证参数")
+        val (_, pubPem) = casRequest(
+            "GET", "https://cas-paas.hzau.edu.cn/cas/jwt/publicKey", cookies,
+            connectTimeoutMs = 5_000, readTimeoutMs = 5_000,
+        )
+        val encPwd = encryptCasPassword(password, pubPem)
+        val form = listOf(
+            "username" to username,
+            "password" to encPwd,
+            "execution" to execution,
+            "currentMenu" to "1",
+            "failN" to "-1",
+            "_eventId" to "submit",
+        ).joinToString("&") { (k, v) -> "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}" }
+        val (finalUrl, _) = casRequest(
+            "POST", CAS_PORTAL_LOGIN_URL, cookies, form,
+            connectTimeoutMs = 5_000, readTimeoutMs = 5_000,
+        )
+        if (finalUrl.contains("/cas/login")) error("CAS 密码登录未通过，可能需要二次验证")
+        val tgc = cookies["cas-paas.hzau.edu.cn"]?.get("TGC").orEmpty()
+        if (tgc.isBlank()) error("CAS 登录未返回 TGC")
+        return tgc
+    }
+
+    private fun encryptCasPassword(plain: String, pemPublicKey: String): String {
+        val clean = pemPublicKey
+            .replace("-----BEGIN PUBLIC KEY-----", "")
+            .replace("-----END PUBLIC KEY-----", "")
+            .replace(Regex("\\s+"), "")
+        val keyBytes = Base64.decode(clean, Base64.DEFAULT)
+        val pubKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(keyBytes))
+        val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
+        cipher.init(Cipher.ENCRYPT_MODE, pubKey)
+        val encrypted = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
+        return "__RSA__" + Base64.encodeToString(encrypted, Base64.NO_WRAP)
+    }
+
     private fun casRequest(
         method: String,
         url: String,
         cookiesByHost: MutableMap<String, MutableMap<String, String>>,
         formBody: String? = null,
         maxRedirects: Int = 10,
+        connectTimeoutMs: Int = 15_000,
+        readTimeoutMs: Int = 15_000,
     ): Pair<String, String> {
         var currentUrl = url
         var currentMethod = method
@@ -382,8 +444,8 @@ class CampusAccountStore(context: Context) {
             val u = URL(currentUrl)
             val conn = (u.openConnection() as HttpURLConnection).apply {
                 requestMethod = currentMethod
-                connectTimeout = 15_000
-                readTimeout = 15_000
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "Mozilla/5.0")
                 val merged = linkedMapOf<String, String>()

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.app.gomoku.GOMOKU_BOARD_SIZE
@@ -176,6 +177,10 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
             status,
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
             color = if (outcome != GomokuOutcome.ONGOING) Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
         )
         Canvas(

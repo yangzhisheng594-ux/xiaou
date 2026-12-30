@@ -93,21 +93,24 @@ private val NoticeChipIdle = Color(0xFFE6E7E8)
 private val NoticePrimary = Color(0xFF3482FF)
 private val NoticeInfoBg = Color(0xFFEAF2FF)
 
-private const val SOURCE_ALL = "全部来源"
-private const val SOURCE_SCHOOL = "华农官网"
-private const val SOURCE_LOCAL = "小U公告"
+private const val SOURCE_ALL = "全部"
+private const val SOURCE_SCHOOL = "官方通知"
+private const val SOURCE_LOCAL = "小U精选"
 
 private fun noticeSource(item: Announcement): String =
     if (item.sourceUrl.isBlank()) SOURCE_LOCAL else SOURCE_SCHOOL
 
 /** 华农本土化：按公告标题归到常用教务/校园分类，代替岱宗按来源配置的 tag。 */
 private fun noticeTag(item: Announcement): String {
+    if (item.category.isNotBlank()) return item.category
     if (item.pinned) return "置顶"
     val title = item.title
     val rules = listOf(
+        "四六级" to "四六级", "六级" to "四六级", "四级" to "四六级",
+        "保研" to "保研", "夏令营" to "保研", "推免" to "保研",
         "选课" to "选课", "考试" to "考试", "缓考" to "考试", "补考" to "考试",
         "成绩" to "成绩", "评教" to "评教", "转专业" to "转专业",
-        "推免" to "推免", "保研" to "推免", "毕业" to "毕业", "学位" to "毕业",
+        "毕业" to "毕业", "学位" to "毕业",
         "竞赛" to "竞赛", "比赛" to "竞赛", "学籍" to "学籍", "注册" to "学籍",
         "培养" to "培养", "课程" to "课程", "缴费" to "缴费", "收费" to "缴费",
         "招聘" to "招聘", "实习" to "实践", "实践" to "实践", "交流" to "交流",
@@ -147,11 +150,14 @@ internal fun NoticeCenter(
     var tag by rememberSaveable { mutableStateOf("全部") }
     var menuOpen by remember { mutableStateOf(false) }
 
-    val sources = remember(announcements) {
-        listOf(SOURCE_ALL) + announcements.map(::noticeSource).distinct()
-    }
-    val tagOptions = remember(announcements) {
-        val counts = announcements.map(::noticeTag).groupingBy { it }.eachCount()
+    // 两个栏目固定常驻：官方通知 + 小U精选，没有精选内容时也保留入口。
+    val sources = listOf(SOURCE_ALL, SOURCE_SCHOOL, SOURCE_LOCAL)
+    val tagOptions = remember(announcements, source) {
+        val counts = announcements
+            .filter { source == SOURCE_ALL || noticeSource(it) == source }
+            .map(::noticeTag)
+            .groupingBy { it }
+            .eachCount()
         listOf("全部") + counts.entries.sortedByDescending { it.value }.map { it.key }.take(10)
     }
     val activeTag = if (tag == "全部" || tag in tagOptions) tag else "全部"
@@ -255,7 +261,9 @@ internal fun NoticeCenter(
                         when {
                             announcements.isEmpty() -> "暂无通知，点右上角「更多」刷新"
                             q.isNotEmpty() -> "没有匹配的通知"
-                            activeTag != "全部" -> "已加载的通知里没有这个分类"
+                            activeTag != "全部" -> "当前栏目里没有这个分类"
+                            source == SOURCE_LOCAL -> "「小U精选」还没有内容"
+                            source == SOURCE_SCHOOL -> "暂无官方通知"
                             else -> "暂无通知"
                         },
                     )
@@ -264,7 +272,7 @@ internal fun NoticeCenter(
                 itemsIndexed(filtered, key = { _, item -> item.id }) { _, item ->
                     NoticeCard(
                         item = item,
-                        tagLabel = noticeTag(item),
+                        tagLabel = if (source == SOURCE_ALL) "${noticeSource(item)} · ${noticeTag(item)}" else noticeTag(item),
                         onClick = { show(item) },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )

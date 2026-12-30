@@ -94,8 +94,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openschedule.core.data.CampusAccount
 import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.CampusLoginResult
+import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.LocalIsDarkTheme
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -179,12 +184,7 @@ internal fun ProfileHome(
     var showFeedback by rememberSaveable { mutableStateOf(false) }
     var showScanInfo by remember { mutableStateOf(false) }
     var showAccountDetail by remember { mutableStateOf(false) }
-    var showFeedbackDialog by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
-
-    if (showFeedbackDialog) {
-        FeedbackDialog("小U $versionName 使用反馈") { showFeedbackDialog = false }
-    }
 
     BackHandler(enabled = showTips) { showTips = false }
     BackHandler(enabled = showFeedback) { showFeedback = false }
@@ -194,9 +194,9 @@ internal fun ProfileHome(
         return
     }
     if (showFeedback) {
-        FeedbackCenterPage(
+        FeedbackFormScreen(
+            subject = "反馈中心",
             onBack = { showFeedback = false },
-            onWriteFeedback = { showFeedbackDialog = true },
             onOpenTips = {
                 showFeedback = false
                 showTips = true
@@ -468,13 +468,24 @@ private fun ProfileTopBar(
             )
         }
         Spacer(Modifier.width(2.dp))
-        DzhGlassIconButton(onClick = onSettings, description = "设置", dark = dark) {
-            Icon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = "设置",
-                tint = ink,
-                modifier = Modifier.size(24.dp),
-            )
+        var settingsBounds by remember { mutableStateOf<Rect?>(null) }
+        val settingsCornerPx = with(LocalDensity.current) { 24.dp.toPx() }
+        Box(Modifier.onGloballyPositioned { settingsBounds = it.boundsInRoot() }) {
+            DzhGlassIconButton(
+                onClick = {
+                    settingsBounds?.let { CardZoomOrigins.arm(it, settingsCornerPx, 0.035f) }
+                    onSettings()
+                },
+                description = "设置",
+                dark = dark,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = "设置",
+                    tint = ink,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
     }
 }
@@ -1405,59 +1416,3 @@ private fun TipsPage(onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun FeedbackCenterPage(
-    onBack: () -> Unit,
-    onWriteFeedback: () -> Unit,
-    onOpenTips: () -> Unit,
-) {
-    val dark = LocalIsDarkTheme.current
-    val cardBg = if (dark) DarkCardBg else LightCardBg
-    val ink = if (dark) Color(0xFFF2F2F2) else Color.Black
-    val muted = if (dark) DarkMuted else LightMuted
-    DzhSubPage(title = "反馈中心", onBack = onBack) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(PROFILE_RADIUS_DP.dp))
-                .background(cardBg)
-                .padding(20.dp),
-        ) {
-            Text(
-                text = "提反馈",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = ink,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "不用登录，写下遇到的问题、建议或新点子，写好后再选微信、QQ、邮件等任意方式发给小U团队。",
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = muted,
-            )
-            Spacer(Modifier.height(18.dp))
-            DzhPrimaryButton(text = "写反馈", onClick = onWriteFeedback)
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "反馈内容由你手动发送，不会读取账号密码等隐私信息。",
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                color = muted.copy(alpha = 0.6f),
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-        }
-        ProfileMenuGroup(cardBg = cardBg) {
-            DzhMenuRow(
-                icon = Icons.Filled.Lightbulb,
-                tint = TintOrange,
-                title = "小贴士与常见问题",
-                subtitle = "冷门功能和常见问题",
-                ink = ink,
-                muted = muted,
-                onClick = onOpenTips,
-            )
-        }
-    }
-}

@@ -26,25 +26,57 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// Seed once per plugin, respecting subsequent removals and manual upgrades.
+// Seed once per plugin, respecting subsequent removals; also upgrade installed plugins when
+// the APK ships a newer bundled .osplugin (seed prefs alone would keep the stale copy).
 internal suspend fun AppGraph.installCampusPlugins(context: Context) = withContext(Dispatchers.IO) {
     val prefs = context.getSharedPreferences("campus_seed", Context.MODE_PRIVATE)
     val packages = context.assets.list("").orEmpty().filter { it.startsWith("hzau.") && it.endsWith(".osplugin") }
     for (asset in packages) {
         val id = asset.substringBefore('-')
-        if (prefs.getBoolean(id, false)) continue
-        if (moduleStore.modules.value.none { it.manifest.id == id }) {
-            val file = File(context.cacheDir, asset)
-            try {
-                context.assets.open(asset).use { input -> file.outputStream().use { input.copyTo(it) } }
-                if (moduleStore.install(file).isFailure) continue
-            } catch (_: java.io.IOException) {
-                continue
-            } finally { file.delete() }
+        val seeded = prefs.getBoolean(id, false)
+        val installed = moduleStore.modules.value.firstOrNull { it.manifest.id == id }
+        val shouldInstall = when {
+            seeded && installed == null -> false // 用户主动移除过，不重新装回
+            installed == null -> true
+            else -> {
+                val bundledVersion = readBundledPluginVersion(context, asset)
+                bundledVersion != null && comparePluginVersions(bundledVersion, installed.manifest.version) > 0
+            }
         }
+        if (!shouldInstall) continue
+        val file = File(context.cacheDir, asset)
+        try {
+            context.assets.open(asset).use { input -> file.outputStream().use { input.copyTo(it) } }
+            if (moduleStore.install(file).isFailure) continue
+        } catch (_: java.io.IOException) {
+            continue
+        } finally { file.delete() }
         prefs.edit().putBoolean(id, true).apply()
     }
     nativePlugins.refresh()
+}
+
+private fun readBundledPluginVersion(context: Context, asset: String): String? = runCatching {
+    java.util.zip.ZipInputStream(context.assets.open(asset)).use { zip ->
+        var entry = zip.nextEntry
+        while (entry != null) {
+            if (entry.name == "plugin.json") {
+                return@use org.json.JSONObject(zip.bufferedReader().readText()).optString("version")
+            }
+            entry = zip.nextEntry
+        }
+        null
+    }
+}.getOrNull()
+
+private fun comparePluginVersions(a: String, b: String): Int {
+    val pa = a.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+    val pb = b.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+    for (i in 0 until maxOf(pa.size, pb.size)) {
+        val diff = pa.getOrElse(i) { 0 }.compareTo(pb.getOrElse(i) { 0 })
+        if (diff != 0) return diff
+    }
+    return 0
 }
 
 @Composable

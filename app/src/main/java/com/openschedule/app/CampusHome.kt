@@ -35,13 +35,16 @@ import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.openschedule.core.data.Announcement
+import com.openschedule.core.ui.CardZoomHost
 import com.openschedule.core.ui.LiquidGlassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -137,6 +140,7 @@ internal fun CampusHome(
     show: (Announcement) -> Unit, launch: (String) -> Unit, ask: (String) -> Unit,
     refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, unreadScores: Boolean,
     open: (String) -> Unit, consumed: () -> Unit, onImmersiveChange: (Boolean) -> Unit = {},
+    pageBackground: Color = Color.White,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
@@ -159,79 +163,85 @@ internal fun CampusHome(
     val scroll = rememberScrollState()
     val pageScroll = rememberScrollState()
     LaunchedEffect(page) { pageScroll.scrollTo(0) }
-    val campusPageScale = remember(page) { Animatable(0.93f) }
-    LaunchedEffect(page) {
-        campusPageScale.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+    val routeKey = when {
+        guide >= 0 -> "guide:$guide"
+        page == "消息" -> "消息"
+        else -> page
     }
-    if (guide >= 0) {
-        GuideList({ guide = -1 }, open, ask, guide)
-        return
-    }
-    if (page == "消息") {
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            scaleX = campusPageScale.value
-            scaleY = campusPageScale.value
-        }.semantics { testTagsAsResourceId = true }) {
-            NoticeCenter(
-                announcements = announcements,
-                readIds = readIds,
-                show = show,
-                refresh = refresh,
-                refreshing = refreshing,
-                campusStatus = campusStatus,
-                tasks = tasks,
-                onSaveTasks = ::saveTasks,
-                todo = todo,
-                onTodoChange = { todo = it },
-                onBack = back,
-            )
-        }
-        return
-    }
-    Column(Modifier.fillMaxSize().graphicsLayer {
-        scaleX = campusPageScale.value
-        scaleY = campusPageScale.value
-    }.semantics { testTagsAsResourceId = true }.verticalScroll(if (page.isEmpty()) scroll else pageScroll)
-        .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 138.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when (page) {
-            "查找" -> {
-                CampusTitle("搜索学堂", back)
-                OutlinedTextField(keyword, { keyword = it.take(120) }, Modifier.fillMaxWidth().testTag("campus_search_field"), singleLine = true,
-                    placeholder = { Text("搜服务、指南、公告和资料") }, shape = CircleShape)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pinned.forEach { id ->
-                        val item = tools.first { it.key == id }
-                        AssistChip({ select(item) }, { Text(item.title) })
+    // 页内二级页（搜索/编辑/通知/指南详情）也按岱宗式「卡片 → 整页」形变，返回时缩回原处。
+    CardZoomHost(
+        targetState = routeKey,
+        stateKey = { it },
+        depthOf = { key ->
+            when {
+                key.startsWith("guide:") -> 2
+                key.isNotEmpty() -> 1
+                else -> 0
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+        pageBackground = pageBackground,
+    ) { route ->
+        when {
+            route.startsWith("guide:") -> GuideList({ guide = -1 }, open, ask, route.removePrefix("guide:").toIntOrNull() ?: 0)
+            route == "消息" -> Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                NoticeCenter(
+                    announcements = announcements,
+                    readIds = readIds,
+                    show = show,
+                    refresh = refresh,
+                    refreshing = refreshing,
+                    campusStatus = campusStatus,
+                    tasks = tasks,
+                    onSaveTasks = ::saveTasks,
+                    todo = todo,
+                    onTodoChange = { todo = it },
+                    onBack = back,
+                )
+            }
+            else -> Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.verticalScroll(if (route.isEmpty()) scroll else pageScroll)
+                .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 138.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (route) {
+                    "查找" -> {
+                        CampusTitle("搜索学堂", back)
+                        OutlinedTextField(keyword, { keyword = it.take(120) }, Modifier.fillMaxWidth().testTag("campus_search_field"), singleLine = true,
+                            placeholder = { Text("搜服务、指南、公告和资料") }, shape = CircleShape)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pinned.forEach { id ->
+                                val item = tools.first { it.key == id }
+                                AssistChip({ select(item) }, { Text(item.title) })
+                            }
+                        }
+                        FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth(), enabled = keyword.isNotBlank()) { Text("问小U") }
+                        val query = keyword.trim()
+                        val results = tools.filter { (it.title + it.hint).contains(query, true) }
+                        if (query.isNotEmpty()) ResourceResults(query, results.isEmpty(), announcements, show) { guide = it }
+                        ToolTiles(results, 3, unreadScores, select)
+                    }
+                    "编辑" -> {
+                        CampusTitle("常用功能", back)
+                        var draft by remember { mutableStateOf(pinned) }
+                        Button({ pinned = draft; prefs.edit().putString("pins", draft.joinToString(",")).apply(); back() },
+                            enabled = draft.size == 4) { Text("保存（${draft.size}/4）") }
+                        tools.forEach { item ->
+                            val selected = item.key in draft
+                            FilterChip(selected, { draft = if (selected) draft - item.key else draft + item.key },
+                                label = { Text(if (selected) "${draft.indexOf(item.key) + 1}  ${item.title}" else item.title) },
+                                enabled = selected || draft.size < 4, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    else -> {
+                        SchoolHome(
+                            announcements = announcements, readIds = readIds, timetable = timetable,
+                            unreadScores = unreadScores, tasks = tasks,
+                            onSearch = { page = "查找" },
+                            onMessages = { todo = false; page = "消息" },
+                            onOpenTodo = { todo = true; page = "消息" },
+                            onOpenTimetable = { launch("timetable") },
+                            launch = launch, show = show, onAsk = ask,
+                        )
                     }
                 }
-                FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth(), enabled = keyword.isNotBlank()) { Text("问小U") }
-                val query = keyword.trim()
-                val results = tools.filter { (it.title + it.hint).contains(query, true) }
-                if (query.isNotEmpty()) ResourceResults(query, results.isEmpty(), announcements, show) { guide = it }
-                ToolTiles(results, 3, unreadScores, select)
-            }
-            "编辑" -> {
-                CampusTitle("常用功能", back)
-                var draft by remember { mutableStateOf(pinned) }
-                Button({ pinned = draft; prefs.edit().putString("pins", draft.joinToString(",")).apply(); back() },
-                    enabled = draft.size == 4) { Text("保存（${draft.size}/4）") }
-                tools.forEach { item ->
-                    val selected = item.key in draft
-                    FilterChip(selected, { draft = if (selected) draft - item.key else draft + item.key },
-                        label = { Text(if (selected) "${draft.indexOf(item.key) + 1}  ${item.title}" else item.title) },
-                        enabled = selected || draft.size < 4, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            else -> {
-                SchoolHome(
-                    announcements = announcements, readIds = readIds, timetable = timetable,
-                    unreadScores = unreadScores, tasks = tasks,
-                    onSearch = { page = "查找" },
-                    onMessages = { todo = false; page = "消息" },
-                    onOpenTodo = { todo = true; page = "消息" },
-                    onOpenTimetable = { launch("timetable") },
-                    launch = launch, show = show, onAsk = ask,
-                )
             }
         }
     }

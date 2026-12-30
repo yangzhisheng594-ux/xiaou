@@ -2,10 +2,19 @@ package com.openschedule.app
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -105,7 +114,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -458,6 +466,7 @@ fun AppShell(
     }
     var showTasks by rememberSaveable { mutableStateOf(false) }
     var campusImmersive by remember { mutableStateOf(false) }
+    var profileAllSettingsOpen by remember { mutableStateOf(false) }
     var navDockRect by remember { mutableStateOf<Rect?>(null) }
     var assistantCoversDock by remember { mutableStateOf(false) }
     LaunchedEffect(requestedDestination, requestedScreenshotPath, showOnboarding) {
@@ -473,9 +482,16 @@ fun AppShell(
             onDestinationConsumed()
         }
     }
-    // 华农 CAS/教务/校园卡页面统一走系统浏览器，避免内嵌 WebView 渲染缺块或卡死；无浏览器时才回退内嵌页。
+    // 已保存华农账号时，华农域名一律走内嵌网页并自动填 CAS 学号+密码；其余外链仍交给系统浏览器。
     val openExternal: (String) -> Unit = { url ->
-        if (!openSchoolUrl(context, url)) browserUrl = url
+        val acc = graph.campusAccountStore.account.value
+        val host = Uri.parse(url).host.orEmpty().lowercase()
+        val isHzau = host == "hzau.edu.cn" || host.endsWith(".hzau.edu.cn")
+        if (acc.username.isNotBlank() && (acc.password.isNotBlank() || acc.casTgc.isNotBlank()) && isHzau) {
+            browserUrl = url
+        } else if (!openSchoolUrl(context, url)) {
+            browserUrl = url
+        }
     }
     val launchTool: (String) -> Unit = { key ->
         when {
@@ -505,7 +521,7 @@ fun AppShell(
                     { assistant.ask(it) }, { uiScope.launch {
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
                     } }, refreshing, campusStatus, showTasks, scores.unread, openExternal, { showTasks = false },
-                    onImmersiveChange = { campusImmersive = it })
+                    onImmersiveChange = { campusImmersive = it }, pageBackground = if (campusImmersive) Color(0xFFF0F1F2) else MaterialTheme.colorScheme.background)
             },
         ),
         PluginDestination(
@@ -676,6 +692,7 @@ fun AppShell(
                     onReplayOnboarding = { onboardingReplayOpen = true },
                     assistantAdvancedSettings = { AssistantSettings(assistant, launchTool) },
                     profileLogoRes = R.drawable.xiaou_brand,
+                    onAllSettingsChange = { profileAllSettingsOpen = it },
                 )
             },
         ),
@@ -795,12 +812,17 @@ fun AppShell(
                     .background(shellBg),
             ) {
             if (!campusImmersive) WallpaperBackground(wallpaperFile)
-            if (active.id == "settings") {
-                // 岱宗「我的」页整页 #F0F1F2（深色纯黑）铺到状态栏下面，避免顶部留一条白带
+            if (active.id == "settings" || pluginSettingsId != null) {
+                // 岱宗设置页：浅灰页底 + 白色卡片；不再铺彩色玻璃背板。
+                val pageBg = when {
+                    LocalIsDarkTheme.current -> Color.Black
+                    active.id == "settings" && !profileAllSettingsOpen -> Color(0xFFF0F1F2)
+                    else -> Color(0xFFF7F7F7)
+                }
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(if (LocalIsDarkTheme.current) Color.Black else Color(0xFFF0F1F2)),
+                        .background(pageBg),
                 )
             }
             CompositionLocalProvider(
@@ -809,63 +831,55 @@ fun AppShell(
             Scaffold(
                 containerColor = Color.Transparent,
             ) { innerPadding ->
-                val pageKey = when {
-                    yktOpen -> "ykt"
-                    browserUrl != null -> "browser"
-                    openNativeId != null -> "native:${openNativeId}"
-                    openModuleId != null -> "module:$openModuleId"
-                    wallpaperOpen -> "wallpaper"
-                    pluginSettingsId != null -> "pluginSettings:$pluginSettingsId"
-                    else -> "dest:${active.id}"
-                }
-                // 只有进入二级页/返回时才缩放；底部 tab 之间直接切换，不整页缩放（避免课表页抖动）。
-                val pageDepth = when {
-                    yktOpen || browserUrl != null || openNativeId != null || openModuleId != null ||
-                        wallpaperOpen || pluginSettingsId != null -> 2
-                    active.id != "home" && active.id != "timetable" && active.id != "settings" -> 1
-                    else -> 0
-                }
-                val transitionTracker = remember { PageTransitionTracker() }
-                val transitionDirection = transitionTracker.directionFor(pageKey, pageDepth)
-                val pageScale = remember(pageKey) {
-                    Animatable(if (transitionDirection > 0) 0.94f else if (transitionDirection < 0) 0.96f else 1f)
-                }
-                val pageAlpha = remember(pageKey) {
-                    Animatable(if (transitionDirection > 0) 0f else if (transitionDirection < 0) 0.78f else 1f)
-                }
-                LaunchedEffect(pageKey) {
-                    if (transitionDirection > 0) {
-                        launch { pageScale.animateTo(1f, tween(230, easing = FastOutSlowInEasing)) }
-                        launch { pageAlpha.animateTo(1f, tween(170, easing = FastOutSlowInEasing)) }
-                    } else if (transitionDirection < 0) {
-                        launch { pageScale.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
-                        launch { pageAlpha.animateTo(1f, tween(180, easing = FastOutSlowInEasing)) }
-                    }
+                val currentPage = when {
+                    yktOpen -> ShellPageState(key = "ykt", depth = 2, yktOpen = true)
+                    browserUrl != null -> ShellPageState(key = "browser", depth = 2, browserUrl = browserUrl)
+                    openNativeId != null -> ShellPageState(key = "native:$openNativeId", depth = 2, openNativeId = openNativeId)
+                    openModuleId != null -> ShellPageState(key = "module:$openModuleId", depth = 2, openModuleId = openModuleId)
+                    wallpaperOpen -> ShellPageState(key = "wallpaper", depth = 2, wallpaperOpen = true)
+                    pluginSettingsId != null -> ShellPageState(
+                        key = "pluginSettings:$pluginSettingsId",
+                        depth = 2,
+                        pluginSettingsId = pluginSettingsId,
+                    )
+                    else -> ShellPageState(
+                        key = "dest:${active.id}",
+                        depth = if (active.id != "home" && active.id != "timetable" && active.id != "settings") 1 else 0,
+                        destId = active.id,
+                    )
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
                 ) {
-                  Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = pageScale.value
-                            scaleY = pageScale.value
-                            alpha = pageAlpha.value
-                        },
-                  ) {
+                  com.openschedule.core.ui.CardZoomHost(
+                    targetState = currentPage,
+                    stateKey = { it.key },
+                    depthOf = { it.depth },
+                    modifier = Modifier.fillMaxSize(),
+                    pageBackground = shellBg,
+                  ) { page ->
                     when {
-                        yktOpen -> YuketangScreen { yktOpen = false }
-                        browserUrl != null -> CampusBrowser(browserUrl!!) { browserUrl = null }
-                        openNativeId != null -> {
-                            val plugin = nativePlugins.firstOrNull { it.id == openNativeId }
+                        page.yktOpen -> YuketangScreen { yktOpen = false }
+                        page.browserUrl != null -> CampusBrowser(
+                            start = page.browserUrl,
+                            close = { browserUrl = null },
+                            autofillUsername = campusAccount.username,
+                            autofillPassword = campusAccount.password,
+                            casTgc = campusAccount.casTgc,
+                            onCasTgc = { tgc ->
+                                graph.campusAccountStore.putSharedKey(CampusAccountStore.KEY_CAS_TGC, tgc)
+                            },
+                            onNeedTgc = { graph.campusAccountStore.ensureCasTgc() },
+                        )
+                        page.openNativeId != null -> {
+                            val plugin = nativePlugins.firstOrNull { it.id == page.openNativeId }
                             NativePluginScreen(
                                 plugin = plugin,
                                 onCreateView = { screenId ->
                                     graph.nativePlugins.createScreenView(
-                                        openNativeId!!,
+                                        page.openNativeId,
                                         screenId,
                                         context,
                                     )
@@ -878,18 +892,19 @@ fun AppShell(
                             )
                         }
 
-                        openModuleId != null -> {
+                        page.openModuleId != null -> {
+                            val pageModuleScreen = moduleScreens[page.openModuleId] ?: openModuleScreen
                             ModuleScreen(
-                                pluginId = openModuleId!!,
-                                screen = openModuleScreen?.screen,
+                                pluginId = page.openModuleId,
+                                screen = pageModuleScreen?.screen,
                                 onAction = { action ->
-                                    graph.pluginRuntime.dispatchAction(openModuleId!!, action)
+                                    graph.pluginRuntime.dispatchAction(page.openModuleId, action)
                                 },
                                 onBack = { openModuleId = null },
                             )
                         }
 
-                        wallpaperOpen -> {
+                        page.wallpaperOpen -> {
                             val viewModel = rememberedViewModel(
                                 SettingsViewModel::class.java,
                                 "settings",
@@ -901,7 +916,7 @@ fun AppShell(
                             )
                         }
 
-                        pluginSettingsId == "timetable" -> {
+                        page.pluginSettingsId == "timetable" -> {
                             val viewModel = rememberedViewModel(
                                 TimetableViewModel::class.java,
                                 "timetable",
@@ -922,19 +937,22 @@ fun AppShell(
                             )
                         }
 
-                        pluginSettingsId == "hotwater" ->
+                        page.pluginSettingsId == "hotwater" ->
                             HotWaterSettingsScreen(onBack = { pluginSettingsId = null })
 
-                        pluginSettingsId == "scores" ->
+                        page.pluginSettingsId == "scores" ->
                             ScoresSettingsScreen(onBack = { pluginSettingsId = null })
-                        else -> active.content()
+                        else -> {
+                            val destination = destinations.firstOrNull { it.id == page.destId } ?: destinations.first()
+                            destination.content()
+                        }
                     }
                   }
                 }
             }
             }
-            }
-            if (!campusImmersive && !assistantCoversDock) {
+            } // 背景采样层只包页面内容：底栏与助手浮层留在外层，避免把遮罩/收起中的输入卡片录进底栏玻璃
+            if (!campusImmersive) {
             FloatingNav(
                 onDockBounds = { navDockRect = it },
                 slots = navSlots,
@@ -955,7 +973,10 @@ fun AppShell(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 10.dp),
+                    .padding(bottom = 10.dp)
+                    // 和岱宗 ElementAnchor/CoverWhile 一样：面板盖住底栏时只把 alpha 置 0，
+                    // 不把 FloatingNav 移出组合。条件移除再重建会让液态玻璃 RenderNode 在首帧闪出白条。
+                    .graphicsLayer { alpha = if (assistantCoversDock) 0f else 1f },
             )
             }
 
@@ -1823,21 +1844,15 @@ private fun parseHmMinutes(hm: String): Int? {
     return h * 60 + m
 }
 
-/** 记录上一次页面与层级，判断本次是进入二级页(+1)、返回(-1)还是同层切换(0)。 */
-private class PageTransitionTracker {
-    private var key: String? = null
-    private var depth: Int = 0
-
-    fun directionFor(nextKey: String, nextDepth: Int): Int {
-        if (key == null) {
-            key = nextKey
-            depth = nextDepth
-            return 0
-        }
-        if (key == nextKey) return 0
-        val previousDepth = depth
-        key = nextKey
-        depth = nextDepth
-        return nextDepth.compareTo(previousDepth)
-    }
-}
+/** 当前整页状态快照：AnimatedContent 退出动画期间用它保持上一页仍按原内容渲染。 */
+private data class ShellPageState(
+    val key: String,
+    val depth: Int,
+    val destId: String = "",
+    val yktOpen: Boolean = false,
+    val browserUrl: String? = null,
+    val openNativeId: String? = null,
+    val openModuleId: String? = null,
+    val wallpaperOpen: Boolean = false,
+    val pluginSettingsId: String? = null,
+)

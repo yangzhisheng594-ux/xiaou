@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -48,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import kotlin.math.abs
+import com.openschedule.core.ui.CardZoomHost
+import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouInk
 import com.openschedule.app.hop.HopScreen
@@ -55,6 +61,10 @@ import com.openschedule.app.hop.rememberHopLandmarks
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 
 internal fun gamePrefs(context: Context): SharedPreferences =
     context.getSharedPreferences("xiaou_games", Context.MODE_PRIVATE)
@@ -69,19 +79,27 @@ internal fun GamesScreen(onBack: () -> Unit) {
     }
     var game by rememberSaveable { mutableStateOf("") }
     BackHandler(game.isNotEmpty()) { game = "" }
-    when (game) {
-        "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
-        "2048" -> Game2048(onBack = { game = "" })
-        "slide" -> SlidingPuzzleGame(onBack = { game = "" })
-        "sokoban" -> SokobanGame(onBack = { game = "" })
-        "minesweeper" -> MinesweeperGame(onBack = { game = "" })
-        "tic" -> TicTacToeGame(onBack = { game = "" })
-        "gomoku" -> GomokuGameScreen(onBack = { game = "" })
-        "xiangqi" -> XiangqiGameScreen(onBack = { game = "" })
-        "go" -> GoGameScreen(onBack = { game = "" })
-        "memory" -> MemoryGame(onBack = { game = "" })
-        "reaction" -> ReactionGame(onBack = { game = "" })
-        else -> GamesHub(onBack = onBack, open = { game = it })
+    CardZoomHost(
+        targetState = game,
+        stateKey = { it },
+        depthOf = { if (it.isEmpty()) 0 else 1 },
+        modifier = Modifier.fillMaxSize(),
+        pageBackground = MaterialTheme.colorScheme.background,
+    ) { currentGame ->
+        when (currentGame) {
+            "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
+            "2048" -> Game2048(onBack = { game = "" })
+            "slide" -> SlidingPuzzleGame(onBack = { game = "" })
+            "sokoban" -> SokobanGame(onBack = { game = "" })
+            "minesweeper" -> MinesweeperGame(onBack = { game = "" })
+            "tic" -> TicTacToeGame(onBack = { game = "" })
+            "gomoku" -> GomokuGameScreen(onBack = { game = "" })
+            "xiangqi" -> XiangqiGameScreen(onBack = { game = "" })
+            "go" -> GoGameScreen(onBack = { game = "" })
+            "memory" -> MemoryGame(onBack = { game = "" })
+            "reaction" -> ReactionGame(onBack = { game = "" })
+            else -> GamesHub(onBack = onBack, open = { game = it })
+        }
     }
 }
 
@@ -215,10 +233,13 @@ private fun GameFeatureCard(
     val press = rememberGameCardPress(interaction)
     val top = gameCardTop(color, dark)
     val bottom = gameCardBottom(color, dark)
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val cornerPx = with(LocalDensity.current) { 26.dp.toPx() }
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 136.dp)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
             .graphicsLayer {
                 scaleX = press.value
                 scaleY = press.value
@@ -235,7 +256,10 @@ private fun GameFeatureCard(
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Button,
                 onClickLabel = "打开合成华农 2048",
-                onClick = onClick,
+                onClick = {
+                    bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.02f) }
+                    onClick()
+                },
             ),
     ) {
         Icon(
@@ -287,9 +311,12 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
     val press = rememberGameCardPress(interaction)
     val top = gameCardTop(item.color, dark)
     val bottom = gameCardBottom(item.color, dark)
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val cornerPx = with(LocalDensity.current) { 22.dp.toPx() }
     Box(
         modifier = modifier
             .height(148.dp)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
             .graphicsLayer {
                 scaleX = press.value
                 scaleY = press.value
@@ -306,7 +333,10 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Button,
                 onClickLabel = item.title,
-                onClick = onClick,
+                onClick = {
+                    bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.02f) }
+                    onClick()
+                },
             ),
     ) {
         Icon(
@@ -687,10 +717,10 @@ private fun Game2048(onBack: () -> Unit) {
 @Composable
 internal fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
-            Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
