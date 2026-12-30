@@ -133,7 +133,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
     val pollState by YktLoginPoller.state.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // 从微信扫完码切回小U：主动重开一次同 token 长轮询，不等退后台时被冻结的旧连接慢慢超时。
+    // 从微信扫完码切回小U：保留原长轮询，同时补一条探测请求立即确认结果（不取消可能已收到确认的原连接）。
     DisposableEffect(lifecycleOwner, ticket?.token) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && !store.loggedIn) {
@@ -142,13 +142,9 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                     val (pendingRegion, pendingToken) = pending
                     if (ticket?.token != pendingToken) ticket = YktQrTicket("", pendingToken)
                     val cameFromWeChat = awaitingReturn
-                    status = if (cameFromWeChat) "已回到小U，继续等待微信确认登录…" else "正在继续确认登录结果…"
+                    status = if (cameFromWeChat) "已回到小U，正在确认微信授权…" else "正在确认登录结果…"
                     awaitingReturn = false
                     YktLoginPoller.recheck(context, pendingRegion, pendingToken)
-                    // 重开轮询时 StateFlow 值若没变不会触发上面 effect，主动落回等待文案。
-                    if (YktLoginPoller.state.value.running) {
-                        status = if (cameFromWeChat) "已回到小U，继续等待微信确认登录…" else "等待微信确认登录…"
-                    }
                 }
             }
         }
@@ -187,7 +183,6 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                 status = ""
                 ticket = null
             }
-            pollState.running && pollState.token == t.token -> status = "等待微信确认登录…"
         }
     }
 
@@ -260,8 +255,6 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                     status = "正在确认登录结果…"
                     awaitingReturn = false
                     YktLoginPoller.recheck(context, region, t.token)
-                    // 重开轮询时若 StateFlow 值未变不会触发上面的 effect，这里主动把文案切回等待态，避免停在“正在确认…”。
-                    if (YktLoginPoller.state.value.running) status = "等待微信确认登录…"
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("已扫码确认？点这里立即刷新登录状态") }

@@ -168,6 +168,44 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
             return null
         }
 
+        private fun jsonString(obj: JSONObject?, vararg keys: String): String {
+            if (obj == null) return ""
+            for (k in keys) {
+                if (obj.has(k) && !obj.isNull(k)) {
+                    val v = obj.opt(k)?.toString()?.trim().orEmpty()
+                    if (v.isNotEmpty() && v != "null") return v
+                }
+            }
+            return ""
+        }
+
+        /**
+         * 扫码确认后服务端只返回 UserID/Auth（不再直接下发 sessionid），
+         * 必须再 POST /pc/web_login 用这两个凭据换 sessionid Cookie；这是网页版官方登录的第二步。
+         */
+        private fun exchangeWebLogin(region: YktRegion, userId: String, auth: String, name: String): Pair<String, YktUser> {
+            val payload = JSONObject()
+                .put("UserID", userId.toLongOrNull() ?: userId)
+                .put("Auth", auth)
+                .toString()
+            val req = Request.Builder().url(region.base + "/pc/web_login")
+                .header("Accept", "application/json, text/plain, */*")
+                .header("Content-Type", "application/json;charset=UTF-8")
+                .header("User-Agent", UA)
+                .header("Origin", region.base)
+                .header("Referer", region.base + "/web")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .post(payload.toRequestBody("application/json;charset=UTF-8".toMediaType()))
+                .build()
+            http.newBuilder().followRedirects(false).build().newCall(req).execute().use { res ->
+                val sid = sessionIdFromCookies(res)
+                if (!sid.isNullOrEmpty()) return sid to YktUser(userId = userId, name = name)
+                val text = runCatching { res.body.string() }.getOrNull().orEmpty()
+                val msg = runCatching { JSONObject(text).optString("msg") }.getOrNull().orEmpty()
+                throw YktException(msg.ifBlank { "已确认登录，但换取雨课堂会话失败，请刷新二维码重试" })
+            }
+        }
+
         /** 申请扫码登录二维码：GET /api/v3/user/login/app-web-pre-info。 */
         suspend fun requestQr(region: YktRegion): YktQrTicket = withContext(Dispatchers.IO) {
             val req = Request.Builder().url(region.base + "/api/v3/user/login/app-web-pre-info")
@@ -190,13 +228,16 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
 
         /**
          * 长轮询等待扫码：POST /api/v3/user/login/app-web-login {token}。
-         * 扫完确认时返回登录结果；这一轮超时未扫返回 null。
+         * 服务端单次最多挂起约 180 秒；扫完确认后返回 UserID/Auth，再用 /pc/web_login 换 sessionid。
+         * 这一轮超时/网关超时返回 null。
          */
-        suspend fun pollLogin(region: YktRegion, token: String, timeoutMs: Long = 35_000L): Pair<String, YktUser>? =
+        suspend fun pollLogin(region: YktRegion, token: String, timeoutMs: Long = 180_000L): Pair<String, YktUser>? =
             withContext(Dispatchers.IO) {
+                val waitMs = timeoutMs.coerceIn(5_000L, 180_000L)
                 val client = http.newBuilder()
-                    .readTimeout(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
-                    .callTimeout(timeoutMs + 10_000, TimeUnit.MILLISECONDS)
+                    .followRedirects(false)
+                    .readTimeout(waitMs + 5_000, TimeUnit.MILLISECONDS)
+                    .callTimeout(waitMs + 10_000, TimeUnit.MILLISECONDS)
                     .build()
                 val req = Request.Builder().url(region.base + "/api/v3/user/login/app-web-login")
                     .header("Accept", "application/json,text/plain,*/*")
@@ -207,32 +248,40 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                     .build()
                 try {
                     client.newCall(req).execute().use { res ->
-                        val sid = sessionIdFromCookies(res)
+                        val sidFromCookie = sessionIdFromCookies(res)
                         val text = res.body.string()
                         val body = if (text.isBlank()) null else runCatching { JSONObject(text) }.getOrNull()
                         val data = body?.optJSONObject("data")
-                        val user = YktUser(
-                            userId = data?.opt("UserID")?.toString().orEmpty(),
-                            name = data?.optString("Name").orEmpty(),
-                        )
+                        val userId = jsonString(data, "UserID", "user_id", "userId")
+                        val auth = jsonString(data, "Auth", "auth")
+                        val name = jsonString(data, "Name", "name", "nickname")
+                        val user = YktUser(userId = userId, name = name)
                         val codeVal = body?.opt("code")
                         val codeZero = codeVal == 0 || codeVal == "0"
                         val noCode = body == null || !body.has("code") || body.isNull("code")
-                        // 扫码确认成功时服务端可能只回 {code:0} + Set-Cookie（data 为空），也必须判成功，否则会一直等到二维码过期。
-                        if (sid != null && (noCode || codeZero)) return@withContext sid to user
+                        // 老接口/少数区域会直接带 sessionid Cookie
+                        if (!sidFromCookie.isNullOrEmpty() && (noCode || codeZero)) return@withContext sidFromCookie to user
                         if (body != null && (codeZero || statusOk(body))) {
-                            // 少数区域不回 Set-Cookie，sessionid 放在 data 里
+                            // 现在扫码确认只返回 UserID + Auth，必须再换一次 sessionid
+                            if (userId.isNotEmpty() && auth.isNotEmpty()) {
+                                return@withContext exchangeWebLogin(region, userId, auth, name)
+                            }
                             val fromBody = listOf("sessionid", "sessionId", "session_id", "cookie")
                                 .map { data?.optString(it).orEmpty().trim() }
                                 .firstOrNull { it.isNotBlank() }
                             if (fromBody != null) {
                                 return@withContext fromBody.removePrefix("sessionid=").substringBefore(';') to user
                             }
-                            throw YktException("登录成功但未拿到 sessionid，请重试")
+                            throw YktException("已确认登录，但服务端未返回登录凭据，请刷新二维码重试")
                         }
-                        // 服务端明确返回业务错误（如二维码已过期）：停止轮询并把原因交给界面提示刷新。
+                        // 服务端明确返回业务错误（如 50400 二维码已过期 / 50000 需额外验证）
                         if (body != null && !noCode) {
-                            throw YktException(message(body).ifBlank { "二维码已过期，请刷新后重试" })
+                            val hint = when {
+                                codeVal == 50400 || codeVal == "50400" -> "二维码已过期，请刷新后重试"
+                                codeVal == 50000 || codeVal == "50000" || codeVal == 50080 || codeVal == "50080" -> "雨课堂要求额外验证，请改用账号密码登录"
+                                else -> message(body).ifBlank { "二维码已过期，请刷新后重试" }
+                            }
+                            throw YktException(hint)
                         }
                         null
                     }
