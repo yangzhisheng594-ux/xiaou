@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0-alpha58",
+  "version": "0.1.0-alpha59",
   "title": "小U · 0.1.0-alpha58 更新下载修复",
   "notes": "更新弹窗照岱宗盒子重做：一个「下载并安装」主按钮，下载中显示百分比，下完自动打开安装器。下载失败不关弹层可直接重试，自动切换加速线路，逐条校验 SHA-256。",
   "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha58",
