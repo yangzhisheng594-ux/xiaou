@@ -1,9 +1,9 @@
 {
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha56",
-  "notes": "课表导入收进设置，课表页只留手动添加；新手引导说明不登录也能用、账号仅存本机。含选课指南/浏览器闪屏修复/雨课堂修复。",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha56/xiaou-0.1.0-alpha56.apk",
-  "title": "小U · 0.1.0-alpha56 课表导入收进设置 + 新手引导",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha57",
+  "notes": "雨课堂扫码确认后按官方表单换 sessionid，修复一直等待；刷新入口改成整行大按钮，去掉微信返回后被重置为等待中的问题。",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha57/xiaou-0.1.0-alpha57.apk",
+  "title": "小U · 0.1.0-alpha57 雨课堂扫码登录修复",
   "sizeBytes": 50813743,
-  "sha256": "684c9da638383d05bb69b444a5b31b0c8de81bb6e6fdc4e029ef514c519624c1",
-  "version": "0.1.0-alpha56"
+  "sha256": "067c65f3f86e81a7f5132b3a0117a4579b98fa5fb00e0531ee4fda7881b2f7e9",
+  "version": "0.1.0-alpha57"
 }
