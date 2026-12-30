@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha63",
-  "title": "小U 0.1.0-alpha63 · 社团广场 Logo / 招新时间 / 社团介绍",
-  "notes": "社团广场 84 个社团全部补上圆形 Logo（异步加载 + 缓存 + 首字占位）\n每个社团新增招新时间说明与可展开/收起的社团介绍，保留可复制招新 QQ 群\n同步升级华农事务插件 hzau.affairs 2.3.4",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha63",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha63/xiaou-0.1.0-alpha63.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha63/xiaou-0.1.0-alpha63.apk",
+  "version": "0.1.0-alpha64",
+  "title": "小U 0.1.0-alpha64 · 主动消息气泡",
+  "notes": "悬浮球上方新增蓝色主动气泡：优先播报未读通知公告，点一下直达原文/官网\n没正事时按时间段说华农闲话；点一下先下沉再回弹换下一句，8 秒自动收起\n参考岱宗盒子 ProactiveBubble / ChatterPool 节奏，打开助手或弹窗时自动让开",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha64",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha64/xiaou-0.1.0-alpha64.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha64/xiaou-0.1.0-alpha64.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha63/xiaou-0.1.0-alpha63.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha63/xiaou-0.1.0-alpha63.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha64/xiaou-0.1.0-alpha64.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha64/xiaou-0.1.0-alpha64.apk"
   ],
-  "sha256": "18dc394522187b021b7198b87dbfa9fcb636ed2a07119c7b21a7b1015ed725f0",
-  "sizeBytes": 50912214,
+  "sha256": "9dff1be15d0751d9c7aed99cd12ced43c0bf7f953191cb08a358e5c841fb93d0",
+  "sizeBytes": 50936790,
   "forced": false
 }
