@@ -1,14 +1,15 @@
 {
-  "version": "0.1.0-alpha58",
-  "title": "小U · 0.1.0-alpha58 更新下载修复",
-  "notes": "更新弹窗照岱宗盒子重做：一个「下载并安装」主按钮，下载中显示百分比，下完自动打开安装器。下载失败不关弹层可直接重试，自动切换加速线路，逐条校验 SHA-256。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha58",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha58/xiaou-0.1.0-alpha58.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha58/xiaou-0.1.0-alpha58.apk",
+  "version": "0.1.0-alpha59",
+  "title": "小U · 更新页重做 + 资源热更 + 崩溃预警",
+  "notes": "更新页重新设计：新版本标签、安装包大小、版本变化和「更新了哪些内容」说明卡\n新增资源热更新：资料库清单与常用网页入口不发版也能更新\n新增崩溃预警：闪退后下次启动自动推送到企业微信机器人\n多线路下载 + SHA-256 校验，失败可直接重试",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha59",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha58/xiaou-0.1.0-alpha58.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha58/xiaou-0.1.0-alpha58.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha59/xiaou-0.1.0-alpha59.apk"
   ],
-  "sha256": "1d2dc6bc5610095e9c704c556aa246a85e3a0f54aa6242f5b52e6468e88a08c8",
-  "sizeBytes": 50821935
+  "sha256": "c0c2704357062ff962ca1ca584e72c31445706eef5b067b95a0827917d96d124",
+  "sizeBytes": 50842415,
+  "forced": false
 }
