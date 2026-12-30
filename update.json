@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha60",
-  "title": "小U · 狮山欢乐节特别版：课表翻到 2027",
-  "notes": "课表页顶栏 🎉 整页 3D 翻面：2026 翻成一张 2027 空课表 + 烟花，元旦 0 点自动翻一次\n2026 课表画像卡：门课 / 节数 / 最狠一周 / 判词 + 二维码，存相册或分享\n期末作战图：课表课程 × 资料库，标出每科资料与期末条数\n小游戏「点掉 2026」：15 秒一局，结算可分享战绩卡",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha60",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha60/xiaou-0.1.0-alpha60.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha60/xiaou-0.1.0-alpha60.apk",
+  "version": "0.1.0-alpha61",
+  "title": "小U 0.1.0-alpha61 · 小游戏防误退 + 狮山欢乐节特别版",
+  "notes": "小游戏里按一次系统返回不再直接退出：底部提示「再按一次返回退出游戏」，2 秒内再返回一次才回小游戏大厅，当前对局保留；内置小游戏和玩家 H5 小游戏都生效，提示条移到悬浮导航栏上方\n课表页顶栏 🎉 整页 3D 翻面：2026 翻成一张 2027 空课表 + 烟花，元旦 0 点自动翻一次\n2026 课表画像卡：门课 / 节数 / 最狠一周 / 判词 + 二维码，存相册或分享\n期末作战图：课表课程 × 资料库，标出每科资料与期末条数\n小游戏「点掉 2026」：15 秒一局，结算可分享战绩卡",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha61",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha61/xiaou-0.1.0-alpha61.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha61/xiaou-0.1.0-alpha61.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha60/xiaou-0.1.0-alpha60.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha60/xiaou-0.1.0-alpha60.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha61/xiaou-0.1.0-alpha61.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha61/xiaou-0.1.0-alpha61.apk"
   ],
-  "sha256": "12bd5ae57e676fa7127aa18b9fba82c1263d7dd74135dbe2cd21772183667d00",
-  "sizeBytes": 50883542,
+  "sha256": "98be647b0f8325711f0914aa80f22fd0bd6f763a94adacf89806c2772d393eb4",
+  "sizeBytes": 50879446,
   "forced": false
 }
