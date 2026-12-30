@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha62",
-  "title": "小U 0.1.0-alpha62 · 稳定性大修 + 跳一跳弹窗修复",
-  "notes": "修复《跳一跳》结算/暂停弹窗在深色主题下按钮白底白字不可见，右上角刷新改为真正重开并保留最高分\n系统排查并修复 101 项缺陷：返回误退/页面状态、小游戏平台防重入与旧版清理、WebView 渲染进程崩溃兜底、下载与清单大小校验、热更新回退保护、崩溃上报脱敏、语音播报超时兜底、跨年卡片排版、课表与桌面小组件边界等\n未改动小游戏两次返回防误退原逻辑",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha62",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha62/xiaou-0.1.0-alpha62.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha62/xiaou-0.1.0-alpha62.apk",
+  "version": "0.1.0-alpha63",
+  "title": "小U 0.1.0-alpha63 · 社团广场 Logo / 招新时间 / 社团介绍",
+  "notes": "社团广场 84 个社团全部补上圆形 Logo（异步加载 + 缓存 + 首字占位）\n每个社团新增招新时间说明与可展开/收起的社团介绍，保留可复制招新 QQ 群\n同步升级华农事务插件 hzau.affairs 2.3.4",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha63",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha63/xiaou-0.1.0-alpha63.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha63/xiaou-0.1.0-alpha63.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha62/xiaou-0.1.0-alpha62.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha62/xiaou-0.1.0-alpha62.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha63/xiaou-0.1.0-alpha63.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha63/xiaou-0.1.0-alpha63.apk"
   ],
-  "sha256": "731ea6ebbdd76bd4bd361393c655b5da403163c93a3820478471d194aa76de69",
-  "sizeBytes": 50904022,
+  "sha256": "18dc394522187b021b7198b87dbfa9fcb636ed2a07119c7b21a7b1015ed725f0",
+  "sizeBytes": 50912214,
   "forced": false
 }
