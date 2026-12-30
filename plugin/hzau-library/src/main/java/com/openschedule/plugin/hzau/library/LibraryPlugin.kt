@@ -1,9 +1,7 @@
 package com.openschedule.plugin.hzau.library
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -77,22 +75,8 @@ class LibraryPlugin : HostPlugin {
         return casTgc().isNotBlank() || (u.isNotBlank() && p.isNotBlank())
     }
 
-    private fun openExternalUrl(context: Context, url: String) {
-        val uri = Uri.parse(url)
-        val scheme = uri.scheme.orEmpty().lowercase()
-        if (scheme != "https" && scheme != "http") {
-            Toast.makeText(context, "链接不受支持", Toast.LENGTH_SHORT).show()
-            return
-        }
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                },
-            )
-        }.onFailure {
-            Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
-        }
+    private fun openCampusUrl(context: Context, title: String, url: String) {
+        LiquidGlass.showCasWebDialog(context, host, title, url)
     }
 
     // ---------------------------------------------------------------- 页面 1：馆藏检索
@@ -358,7 +342,7 @@ class LibraryPlugin : HostPlugin {
         hero.addView(LiquidGlass.spacer(context, 8))
         hero.addView(
             LiquidGlass.pillButton(context, "打开选座预约页", accentGreen, primary = false) {
-                openExternalUrl(context, "https://libseat.hzau.edu.cn/login?targetUri=%2F")
+                openCampusUrl(context, "座位预约", "https://libseat.hzau.edu.cn/login?targetUri=%2F")
             },
         )
         hero.addView(status.apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) })
@@ -526,7 +510,7 @@ class LibraryPlugin : HostPlugin {
         hero.addView(LiquidGlass.spacer(context, 8))
         hero.addView(
             LiquidGlass.pillButton(context, "打开研讨间预约页", accentGreen, primary = false) {
-                openExternalUrl(context, "http://libroom.hzau.edu.cn/loginall.aspx?page=center")
+                openCampusUrl(context, "研讨间预约", "http://libroom.hzau.edu.cn/loginall.aspx?page=center")
             },
         )
         hero.addView(status.apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) })

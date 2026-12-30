@@ -439,6 +439,32 @@ private fun campusAutofillScript(username: String, password: String): String {
     if (!user) user = fallback;
     return { user: user, pass: pass };
   }
+  function submit() {
+    // 同步隐藏表单 #fm1，提交函数会直接读它的 username/password。
+    var hu = document.querySelector('#fm1 #username');
+    var hp = document.querySelector('#fm1 #password');
+    if (hu && hu.value !== USER) setValue(hu, USER);
+    if (hp && hp.value !== PASS) setValue(hp, PASS);
+    if (window.__xiaouAutoSubmitted) return true;
+    try {
+      // 直接调用 CAS 页自带的密码登录函数最稳：它只读 #fm1 隐藏表单，不依赖 Vue 组件状态同步。
+      if (typeof window._passwordLogin === 'function') {
+        window._passwordLogin();
+        window.__xiaouAutoSubmitted = true;
+        return true;
+      }
+      var btn = document.querySelector('button.login-btn, .login-btn, button[type="submit"], input[type="submit"]');
+      if (btn && !btn.disabled) {
+        btn.click();
+        window.__xiaouAutoSubmitted = true;
+        return true;
+      }
+    } catch (e) {
+      // 脚本抛错时允许下一次重试，不把状态永久锁死。
+      window.__xiaouAutoSubmitted = false;
+    }
+    return false;
+  }
   function tick() {
     var fields = findFields();
     var u = fields.user, p = fields.pass;
@@ -451,35 +477,16 @@ private fun campusAutofillScript(username: String, password: String): String {
       if (p.value !== PASS) { setValue(p, PASS); }
       if (p.value !== PASS) done = false;
     } else { done = false; }
-    if (!done) {
+    if (done) {
+      window.setTimeout(function() {
+        if (submit()) return;
+        attempts++;
+        if (attempts < 40) window.setTimeout(tick, 300);
+      }, 800);
+    } else {
       attempts++;
-      if (attempts < 30) window.setTimeout(tick, 250);
-      return;
+      if (attempts < 40) window.setTimeout(tick, 250);
     }
-    // 同步隐藏表单 #fm1，提交函数会直接读它的 username/password。
-    var hu = document.querySelector('#fm1 #username');
-    var hp = document.querySelector('#fm1 #password');
-    if (hu && hu.value !== USER) setValue(hu, USER);
-    if (hp && hp.value !== PASS) setValue(hp, PASS);
-    window.setTimeout(function() {
-      if (window.__xiaouAutoSubmitted) return;
-      try {
-        // 直接调用 CAS 页自带的密码登录函数最稳：它只读 #fm1 隐藏表单，不依赖 Vue 组件状态同步。
-        if (typeof window._passwordLogin === 'function') {
-          window._passwordLogin();
-          window.__xiaouAutoSubmitted = true;
-          return;
-        }
-        var btn = document.querySelector('button.login-btn, .login-btn');
-        if (btn && !btn.disabled) {
-          btn.click();
-          window.__xiaouAutoSubmitted = true;
-        }
-      } catch (e) {
-        // 脚本抛错时允许下一次页面加载/重试再自动提交，不把状态永久锁死。
-        window.__xiaouAutoSubmitted = false;
-      }
-    }, 800);
   }
   tick();
 })();

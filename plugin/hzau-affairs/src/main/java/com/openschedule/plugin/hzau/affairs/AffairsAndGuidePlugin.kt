@@ -1,9 +1,7 @@
 package com.openschedule.plugin.hzau.affairs
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -147,15 +145,7 @@ class AffairsAndGuidePlugin : HostPlugin {
         btnRow.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(LiquidGlass.dp(context, 8), 1) })
         btnRow.addView(
             LiquidGlass.pillButton(context, "发起报修", accentGreen, primary = false) {
-                runCatching {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://bx.hzau.edu.cn/wxweb/")).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        },
-                    )
-                }.onFailure {
-                    Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
-                }
+                LiquidGlass.showCasWebDialog(context, host, "宿舍报修", "https://bx.hzau.edu.cn/wxweb/")
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
@@ -300,7 +290,7 @@ class AffairsAndGuidePlugin : HostPlugin {
             )
             row.addView(
                 LiquidGlass.pillButton(context, "进入", accentBlue, primary = false) {
-                    LiquidGlass.openUrl(context, url)
+                    LiquidGlass.showCasWebDialog(context, host, title, url)
                 },
             )
             linksCard.addView(row)

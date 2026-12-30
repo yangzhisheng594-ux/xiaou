@@ -720,6 +720,38 @@ object LiquidGlass {
         )
     }
 
+    /**
+     * 全屏内嵌学校官方网页，自动复用「设置」里已保存的校园账号：
+     * 先注入 CAS TGC 免密直达；TGC 失效跳到统一认证页时，自动填学号密码并提交；
+     * 登录成功后把新的 TGC 回写给宿主，其他卡片也能继续免密。
+     */
+    fun showCasWebDialog(
+        context: Context,
+        host: PluginHost?,
+        title: String,
+        url: String,
+        cookiesByDomain: Map<String, List<String>> = emptyMap(),
+        browserUrl: String? = url,
+    ) {
+        val username = host?.getString("campus.username", "").orEmpty()
+        val password = host?.getString("campus.password", "").orEmpty()
+        val casTgc = host?.getString("campus.cas_tgc", "").orEmpty()
+        openFullScreenWebDialog(
+            context = context,
+            title = title,
+            web = buildEmbeddedWebView(
+                context = context,
+                url = url,
+                cookiesByDomain = cookiesByDomain,
+                username = username,
+                password = password,
+                casTgc = casTgc,
+                onCasTgc = { fresh -> if (fresh.isNotBlank()) host?.putString("campus.cas_tgc", fresh) },
+            ),
+            browserUrl = browserUrl,
+        )
+    }
+
     private fun openFullScreenWebDialog(
         context: Context,
         title: String,
@@ -813,9 +845,14 @@ object LiquidGlass {
         context: Context,
         url: String,
         cookiesByDomain: Map<String, List<String>>,
+        username: String = "",
+        password: String = "",
+        casTgc: String = "",
+        onCasTgc: (String) -> Unit = {},
     ): WebView {
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
+        injectCasCookie(cm, casTgc)
         cookiesByDomain.forEach { (domain, cookieList) ->
             cookieList.forEach { cookie ->
                 cm.setCookie(domain, cookie)
@@ -853,6 +890,17 @@ object LiquidGlass {
                     }
                     return false
                 }
+
+                override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                    val liveTgc = readCasTgc(cm)
+                    if (liveTgc.isNotBlank()) onCasTgc(liveTgc)
+                    val uri = Uri.parse(finishedUrl.orEmpty())
+                    val isHzau = uri.host.orEmpty().endsWith("hzau.edu.cn")
+                    val isCasLogin = isHzau && uri.path.orEmpty().contains("/cas/login")
+                    if (isCasLogin && username.isNotBlank() && password.isNotBlank()) {
+                        view?.evaluateJavascript(casAutofillScript(username, password), null)
+                    }
+                }
             }
             loadUrl(url)
         }
@@ -889,4 +937,115 @@ object LiquidGlass {
             }
         }.start()
     }
+}
+
+private const val CAS_COOKIE_URL = "https://cas-paas.hzau.edu.cn/cas/"
+private const val CAS_COOKIE_FALLBACK_URL = "https://cas-paas.hzau.edu.cn/"
+
+/** 与宿主 CampusBrowser 保持同一套 CAS 免密逻辑：注入 TGC，失效时自动填学号密码。 */
+private fun injectCasCookie(cookieManager: CookieManager, tgc: String) {
+    cookieManager.setCookie(CAS_COOKIE_FALLBACK_URL, "TGC=; Path=/; Max-Age=0")
+    cookieManager.setCookie(CAS_COOKIE_URL, "TGC=; Path=/cas/; Max-Age=0")
+    if (tgc.isNotBlank()) {
+        cookieManager.setCookie(CAS_COOKIE_URL, "TGC=$tgc; Path=/cas")
+    }
+    cookieManager.flush()
+}
+
+private fun readCasTgc(cookieManager: CookieManager): String {
+    val all = cookieManager.getCookie(CAS_COOKIE_URL).orEmpty()
+    return Regex("(?:^|;\\s*)TGC=([^;]+)").find(all)?.groupValues?.getOrNull(1).orEmpty()
+}
+
+/**
+ * 华农统一认证页是 Vue 微前端渲染：输入框异步出现，提交入口是页面自带的 _passwordLogin()。
+ * 这里用原生 value setter + input/change 事件写值，等微前端就绪后调用 _passwordLogin() 并短时重试。
+ */
+private fun casAutofillScript(username: String, password: String): String {
+    val userLit = org.json.JSONObject.quote(username)
+    val passLit = org.json.JSONObject.quote(password)
+    return """
+(function() {
+  var USER = $userLit;
+  var PASS = $passLit;
+  var attempts = 0;
+  function visible(el) {
+    if (!el) return false;
+    var rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return false;
+    var style = window.getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+  }
+  function setValue(el, value) {
+    var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) { desc.set.call(el, value); } else { el.value = value; }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function findFields() {
+    var inputs = document.querySelectorAll('input');
+    var user = null, pass = null, fallback = null;
+    for (var i = 0; i < inputs.length; i++) {
+      var el = inputs[i];
+      if (!visible(el) || el.disabled || el.readOnly) continue;
+      var type = (el.getAttribute('type') || el.type || 'text').toLowerCase();
+      if (type === 'password') { if (!pass) pass = el; continue; }
+      if (type === 'hidden' || type === 'checkbox' || type === 'radio' || type === 'submit' || type === 'button' || type === 'file' || type === 'image') continue;
+      if (!fallback) fallback = el;
+      var hint = [el.placeholder, el.name, el.id, el.autocomplete, el.getAttribute('aria-label')].join(' ');
+      if (/学号|工号|账号|帐号|用户名|统一身份|username|account|netid|phone|mobile|手机|邮箱|email/i.test(hint)) { user = el; }
+    }
+    if (!user) user = fallback;
+    return { user: user, pass: pass };
+  }
+  function submit() {
+    var hu = document.querySelector('#fm1 #username');
+    var hp = document.querySelector('#fm1 #password');
+    if (hu && hu.value !== USER) setValue(hu, USER);
+    if (hp && hp.value !== PASS) setValue(hp, PASS);
+    if (window.__xiaouAutoSubmitted) return true;
+    try {
+      if (typeof window._passwordLogin === 'function') {
+        window._passwordLogin();
+        window.__xiaouAutoSubmitted = true;
+        return true;
+      }
+      var btn = document.querySelector('button.login-btn, .login-btn, button[type="submit"], input[type="submit"]');
+      if (btn && !btn.disabled) {
+        btn.click();
+        window.__xiaouAutoSubmitted = true;
+        return true;
+      }
+    } catch (e) {
+      window.__xiaouAutoSubmitted = false;
+    }
+    return false;
+  }
+  function tick() {
+    var fields = findFields();
+    var u = fields.user, p = fields.pass;
+    var done = true;
+    if (u) {
+      if (u.value !== USER) setValue(u, USER);
+      if (u.value !== USER) done = false;
+    } else { done = false; }
+    if (p) {
+      if (p.value !== PASS) setValue(p, PASS);
+      if (p.value !== PASS) done = false;
+    } else { done = false; }
+    if (done) {
+      window.setTimeout(function() {
+        if (submit()) return;
+        attempts++;
+        if (attempts < 40) window.setTimeout(tick, 300);
+      }, 800);
+    } else {
+      attempts++;
+      if (attempts < 40) window.setTimeout(tick, 250);
+    }
+  }
+  tick();
+})();
+""".trimIndent()
 }

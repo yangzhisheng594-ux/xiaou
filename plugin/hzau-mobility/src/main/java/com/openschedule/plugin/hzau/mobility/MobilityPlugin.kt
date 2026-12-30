@@ -232,12 +232,6 @@ class MobilityPlugin : HostPlugin {
         }
     }
 
-    private fun openExternalUrl(context: Context, url: String) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { Toast.makeText(context, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show() }
-    }
-
     private fun openAmapNavi(context: Context, group: String, name: String) {
         val point = chargerCoord(group)
         val amapUri = Uri.parse(
@@ -717,7 +711,7 @@ class MobilityPlugin : HostPlugin {
             thanks.addView(LiquidGlass.spacer(context, 8))
             thanks.addView(
                 LiquidGlass.pillButton(context, "打开原站「充电桩在哪儿」", accentTeal, primary = false) {
-                    openExternalUrl(context, "https://bus.hzau.edu.cn/cdz/")
+                    LiquidGlass.showCasWebDialog(context, host, "充电桩在哪儿", "https://bus.hzau.edu.cn/cdz/")
                 },
             )
             holder.addView(thanks)

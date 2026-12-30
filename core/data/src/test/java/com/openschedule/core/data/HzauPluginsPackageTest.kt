@@ -43,13 +43,13 @@ class HzauPluginsPackageTest {
     private val expectedPlugins = mapOf(
         "hzau.calendar" to ("1.3.2" to "com.openschedule.plugin.hzau.calendar.CalendarPlugin"),
         "hzau.health" to ("2.3.1" to "com.openschedule.plugin.hzau.health.HealthCloudPlugin"),
-        "hzau.utilities" to ("2.2.2" to "com.openschedule.plugin.hzau.utilities.UtilitiesPlugin"),
-        "hzau.mobility" to ("2.5.0" to "com.openschedule.plugin.hzau.mobility.MobilityPlugin"),
+        "hzau.utilities" to ("2.2.3" to "com.openschedule.plugin.hzau.utilities.UtilitiesPlugin"),
+        "hzau.mobility" to ("2.5.1" to "com.openschedule.plugin.hzau.mobility.MobilityPlugin"),
         "hzau.freeroom" to ("2.2.2" to "com.openschedule.plugin.hzau.freeroom.FreeRoomPlugin"),
-        "hzau.library" to ("2.3.1" to "com.openschedule.plugin.hzau.library.LibraryPlugin"),
+        "hzau.library" to ("2.3.2" to "com.openschedule.plugin.hzau.library.LibraryPlugin"),
         "hzau.exams" to ("2.3.1" to "com.openschedule.plugin.hzau.exams.ExamsPlugin"),
-        "hzau.venues" to ("2.3.3" to "com.openschedule.plugin.hzau.venues.VenuesPlugin"),
-        "hzau.affairs" to ("2.3.1" to "com.openschedule.plugin.hzau.affairs.AffairsAndGuidePlugin"),
+        "hzau.venues" to ("2.3.4" to "com.openschedule.plugin.hzau.venues.VenuesPlugin"),
+        "hzau.affairs" to ("2.3.2" to "com.openschedule.plugin.hzau.affairs.AffairsAndGuidePlugin"),
     )
 
     @Test
@@ -118,8 +118,8 @@ class HzauPluginsPackageTest {
 
             val actualHash = sha256(pkg)
             val actualSize = pkg.length()
-            val expectedGiteeUrl = "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/$pkgName"
-            val expectedGithubUrl = "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/$pkgName"
+            val expectedGithubUrl = "https://github.com/yangzhisheng594-ux/xiaou/releases/download/plugins-latest/$pkgName"
+            val expectedFallbackUrl = "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/games-platform/plugins/$pkgName"
 
             listOf(
                 "assets/market_catalog.json" to assetCatalog,
@@ -129,8 +129,8 @@ class HzauPluginsPackageTest {
                 requireNotNull(item) { "$label 未注册插件 $id" }
                 assertEquals("$label $id type 应为 module", "module", item.type)
                 assertEquals("$label $id version 不匹配", expectedVersion, item.version)
-                assertEquals("$label $id url 应指向 Gitee 云端", expectedGiteeUrl, item.url)
-                assertEquals("$label $id fallbackUrl 应指向 GitHub 云端", expectedGithubUrl, item.fallbackUrl)
+                assertEquals("$label $id url 应指向 GitHub Release 云端", expectedGithubUrl, item.url)
+                assertEquals("$label $id fallbackUrl 应指向 GitHub 分支备份", expectedFallbackUrl, item.fallbackUrl)
                 assertEquals("$label $id sha256 不匹配", actualHash, item.sha256)
                 assertEquals("$label $id sizeBytes 不匹配", actualSize, item.sizeBytes)
             }

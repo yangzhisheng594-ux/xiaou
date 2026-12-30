@@ -667,8 +667,9 @@ class UtilitiesPlugin : HostPlugin {
             val tgc = casTgc()
             val browserUrl = if (idx == 1) HzauPayments.buildWeComDormPowerUrl() else urls[idx]
             fun show(cookies: Map<String, List<String>>) {
-                LiquidGlass.showEmbeddedWebDialog(
+                LiquidGlass.showCasWebDialog(
                     context = context,
+                    host = host,
                     title = channels[idx].first,
                     url = urls[idx],
                     cookiesByDomain = cookies,
