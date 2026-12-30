@@ -42,6 +42,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.openschedule.app.games.GameCloud
 import com.openschedule.app.games.GamesApi
 import com.openschedule.app.gomoku.GOMOKU_BOARD_SIZE
@@ -53,11 +56,16 @@ import com.openschedule.app.gomoku.GomokuOutcome
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+
+// 退房/认输请求不跟随时页面销毁而取消，否则用户退出瞬间对手会被晾在房间里等超时。
+private val onlineCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /**
  * 五子棋联机：云端 6 位房间号（Worker + D1）。
@@ -67,6 +75,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = rememberGameHaptics()
     val scope = rememberCoroutineScope()
     val uid = remember { GameCloud.uid(context) }
@@ -96,29 +105,38 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
         board.clear()
         version++
         error = ""
-        scope.launch {
-            withContext(Dispatchers.IO) {
-                if (status == "playing") GamesApi.roomResign(code, uid) else GamesApi.roomLeave(code, uid)
-            }
+        onlineCleanupScope.launch {
+            if (status == "playing") GamesApi.roomResign(code, uid) else GamesApi.roomLeave(code, uid)
         }
     }
 
     BackHandler { if (roomCode != null) leaveRoom() else onBack() }
 
-    // 房间轮询：每秒拉一次状态，离开房间后自动停
-    LaunchedEffect(roomCode) {
+    // 房间轮询：只在页面可见时每秒拉一次状态，退到后台/离开房间自动停，省电省流量
+    LaunchedEffect(roomCode, lifecycleOwner) {
         val code = roomCode ?: return@LaunchedEffect
-        while (true) {
-            val res = withContext(Dispatchers.IO) { GamesApi.roomState(code, uid) }
-            res.onSuccess { st -> if (roomCode == code) room = st }
-            res.onFailure { e ->
-                if (e.message == "room_not_found" && roomCode == code) {
-                    error = "房间已失效"
-                    roomCode = null
-                    room = null
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val res = withContext(Dispatchers.IO) { GamesApi.roomState(code, uid) }
+                res.onSuccess { st ->
+                    if (roomCode == code) {
+                        room = st
+                        if (error == "网络开小差了，正在重试…") error = ""
+                    }
                 }
+                res.onFailure { e ->
+                    if (roomCode == code) {
+                        if (e.message == "room_not_found") {
+                            error = "房间已失效"
+                            roomCode = null
+                            room = null
+                        } else if (error.isBlank() || error == "网络开小差了，正在重试…") {
+                            error = "网络开小差了，正在重试…"
+                        }
+                    }
+                }
+                delay(1000)
             }
-            delay(1000)
         }
     }
 
@@ -137,7 +155,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
         version++
         if (grew && r.moves.isNotEmpty()) {
             haptics.tick()
-            GameSound.play(Sfx.KNOCK, 0.75f, if (r.moves.last().side == 1) 1f else 0.9f)
+            GameSound.play(Sfx.KNOCK, 0.75f, if (r.moves.last().side == r.yourSide) 1f else 0.9f)
         }
         when (r.status) {
             "finished" -> {
@@ -298,7 +316,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
             val r = cur
             if (r != null && r.status == "playing") {
                 TextButton({
-                    scope.launch { withContext(Dispatchers.IO) { GamesApi.roomResign(r.code, uid) } }
+                    onlineCleanupScope.launch { GamesApi.roomResign(r.code, uid) }
                 }) { Text("认输") }
             }
             TextButton({ leaveRoom() }) { Text(if (cur?.status == "waiting") "关闭房间" else "退出") }

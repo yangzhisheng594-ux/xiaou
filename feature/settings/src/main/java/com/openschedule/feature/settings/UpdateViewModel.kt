@@ -164,7 +164,10 @@ class UpdateViewModel(
     /** Opens the system installer; a confirmation dialog is always required by Android. */
     fun install(): Boolean {
         val ready = _state.value as? UpdateState.Ready ?: return false
-        if (!ready.file.isFile) return false
+        if (!ready.verified || !ready.file.isFile) return false
+        val length = ready.file.length()
+        if (length < 100_000L) return false
+        if (ready.info.sizeBytes > 0L && length != ready.info.sizeBytes) return false
         val uri = runCatching {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", ready.file)
         }.getOrNull() ?: return false
@@ -185,7 +188,7 @@ class UpdateViewModel(
             is UpdateState.Available -> current.info.pageUrl
             is UpdateState.DownloadFailed -> current.info.pageUrl
             else -> RELEASES_PAGE
-        }
+        }.takeIf { it.startsWith("https://") } ?: RELEASES_PAGE
         runCatching {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -198,6 +201,8 @@ class UpdateViewModel(
         for (baseUrl in MANIFEST_URLS) {
             try {
                 return fetchManifestFrom(baseUrl)
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 lastError = error
                 AppLog.w("Update", "更新清单获取失败 $baseUrl: ${error.message}")
@@ -221,11 +226,23 @@ class UpdateViewModel(
             if (connection.responseCode !in 200..299) {
                 throw IOException("更新服务 HTTP ${connection.responseCode}")
             }
-            val raw = connection.inputStream.bufferedReader().use { it.readText() }
+            val raw = connection.inputStream.bufferedReader(Charsets.UTF_8).use { readTextLimited(it, MAX_MANIFEST_CHARS) }
             return parseUpdateInfo(raw)
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun readTextLimited(reader: java.io.Reader, limit: Int): String {
+        val out = StringBuilder()
+        val buf = CharArray(4096)
+        while (true) {
+            val n = reader.read(buf)
+            if (n < 0) break
+            if (out.length + n > limit) throw IOException("更新清单过大")
+            out.append(buf, 0, n)
+        }
+        return out.toString()
     }
 
     private suspend fun downloadApk(info: UpdateInfo): Pair<File, Boolean> {
@@ -279,7 +296,9 @@ class UpdateViewModel(
             if (http.responseCode !in 200..299) {
                 throw IOException("下载 HTTP ${http.responseCode}")
             }
-            val total = http.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
+            val contentLength = http.contentLengthLong
+            if (contentLength > MAX_UPDATE_APK_BYTES) throw IOException("安装包超过大小上限")
+            val total = contentLength.takeIf { it > 0 } ?: info.sizeBytes
             val digest = MessageDigest.getInstance("SHA-256")
             var copied = 0L
             var shown = -1
@@ -289,9 +308,10 @@ class UpdateViewModel(
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
+                        copied += read
+                        if (copied > MAX_UPDATE_APK_BYTES) throw IOException("安装包超过大小上限")
                         output.write(buffer, 0, read)
                         digest.update(buffer, 0, read)
-                        copied += read
                         val percent = if (total > 0) {
                             max(0, ((copied * 100) / total).toInt()).coerceAtMost(100)
                         } else {
@@ -303,6 +323,9 @@ class UpdateViewModel(
                         }
                     }
                 }
+            }
+            if (info.sizeBytes > 0L && copied != info.sizeBytes) {
+                throw IOException("安装包大小与更新清单不一致")
             }
             if (copied < 100_000L) throw IOException("下载内容不是有效安装包")
             val header = ByteArray(2)
@@ -341,7 +364,7 @@ class UpdateViewModel(
     }
 
     private fun friendlyDownloadMessage(error: Throwable): String =
-        if (error.message?.contains("校验") == true) {
+        if (error.message?.contains("校验") == true || error.message?.contains("大小与更新清单") == true) {
             "安装包校验没通过，已自动丢弃，请重试"
         } else {
             "下载失败，已自动尝试全部线路，请检查网络后重试"
@@ -356,6 +379,7 @@ class UpdateViewModel(
         const val KEY_IGNORED_VERSION = "ignored_version"
         const val KEY_IGNORED_UNTIL = "ignored_until"
         const val IGNORE_MILLIS = 48L * 60 * 60 * 1000
+        const val MAX_MANIFEST_CHARS = 256 * 1024
         const val RELEASES_PAGE = "https://github.com/yangzhisheng594-ux/xiaou/releases"
         // 首选当前试用分支；分支被清理时回退到已发布的不可变标签，避免更新检查静默失效。
         // 不把旧 main 分支放进备用源：它仍指向 1.2.x 旧基座，会被误判为更高版本。
@@ -368,14 +392,22 @@ class UpdateViewModel(
 }
 
 private const val GITHUB_RELEASE_PREFIX = "https://github.com/"
+private const val MAX_UPDATE_APK_BYTES = 300L * 1024 * 1024
 
 /** 解析更新清单；网络层只负责把原文取回来，格式校验和默认值集中在这里。 */
 internal fun parseUpdateInfo(raw: String): UpdateInfo {
     val json = JSONObject(raw)
-    val version = json.optString("version").trim()
-    val apkUrl = json.optString("apkUrl").trim()
+    fun stringField(name: String): String =
+        if (json.isNull(name)) "" else json.optString(name).trim()
+    val version = stringField("version")
+    val apkUrl = stringField("apkUrl")
     if (version.isBlank()) throw IOException("更新清单不完整")
     if (apkUrl.isNotBlank() && !apkUrl.startsWith("https://")) throw IOException("更新地址不是 HTTPS")
+    val pageUrl = stringField("pageUrl")
+        .takeIf { it.startsWith("https://") }
+        ?: "https://github.com/yangzhisheng594-ux/xiaou/releases"
+    val sizeBytes = json.optLong("sizeBytes").takeIf { it >= 0L } ?: 0L
+    if (sizeBytes > MAX_UPDATE_APK_BYTES) throw IOException("更新清单里的安装包大小异常")
     val mirrors = buildList {
         json.optJSONArray("mirrors")?.let { array ->
             for (index in 0 until array.length()) {
@@ -387,12 +419,12 @@ internal fun parseUpdateInfo(raw: String): UpdateInfo {
     }.distinct()
     return UpdateInfo(
         version = version,
-        title = json.optString("title").ifBlank { "小U $version" },
-        notes = json.optString("notes"),
-        pageUrl = json.optString("pageUrl").ifBlank { "https://github.com/yangzhisheng594-ux/xiaou/releases" },
+        title = stringField("title").ifBlank { "小U $version" },
+        notes = if (json.isNull("notes")) "" else json.optString("notes"),
+        pageUrl = pageUrl,
         apkUrl = apkUrl,
-        sha256 = json.optString("sha256").trim(),
-        sizeBytes = json.optLong("sizeBytes"),
+        sha256 = stringField("sha256"),
+        sizeBytes = sizeBytes,
         mirrors = mirrors,
         forced = json.optBoolean("forced", json.optBoolean("force", false)),
     )
@@ -449,11 +481,12 @@ internal fun parseAppVersion(raw: String): AppVersion? {
     val match = Regex(
         "^[vV]?(\\d+)\\.(\\d+)\\.(\\d+)(?:-([A-Za-z]+)(\\d*))?.*$",
     ).matchEntire(raw.trim()) ?: return null
+    val preNumberRaw = match.groupValues[5]
     return AppVersion(
         major = match.groupValues[1].toIntOrNull() ?: return null,
         minor = match.groupValues[2].toIntOrNull() ?: return null,
         patch = match.groupValues[3].toIntOrNull() ?: return null,
         preLabel = match.groupValues[4],
-        preNumber = match.groupValues[5].toIntOrNull() ?: 0,
+        preNumber = if (preNumberRaw.isEmpty()) 0 else preNumberRaw.toIntOrNull() ?: return null,
     )
 }

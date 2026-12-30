@@ -1,5 +1,6 @@
 package com.openschedule.app.newyear
 
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -21,7 +22,7 @@ internal object NewYearShare {
 
     fun safeFileName(raw: String): String {
         val cleaned = raw.map { c -> if (c.isLetterOrDigit() || c == '-' || c == '_' || c == '·') c else '-' }.joinToString("")
-            .trim('-')
+            .trim('-', '.', ' ')
         return cleaned.ifEmpty { "小U-分享卡" }.take(60)
     }
 
@@ -58,11 +59,15 @@ internal object NewYearShare {
         if (ok) {
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            runCatching { resolver.update(uri, values, null, null) }
+            val visible = runCatching { resolver.update(uri, values, null, null) > 0 }.getOrDefault(false)
+            if (!visible) {
+                runCatching { resolver.delete(uri, null, null) }
+                false
+            } else true
         } else {
             runCatching { resolver.delete(uri, null, null) }
+            false
         }
-        ok
     }.getOrDefault(false)
 
     /** 写到 cache/share/ 再走 FileProvider 调系统分享面板。 */
@@ -70,11 +75,16 @@ internal object NewYearShare {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         dir.listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 24 * 3600_000L) it.delete() }
         val file = File(dir, fileName)
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val written = FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (!written || file.length() <= 0L) {
+            runCatching { file.delete() }
+            return@runCatching false
+        }
         val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(context.contentResolver, "share", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(intent, "分享到").apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }

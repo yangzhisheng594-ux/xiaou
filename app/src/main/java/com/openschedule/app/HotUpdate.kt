@@ -2,6 +2,7 @@ package com.openschedule.app
 
 import android.content.Context
 import com.openschedule.core.data.AppLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +64,11 @@ internal class HotUpdateStore(context: Context) {
             try {
                 val raw = fetch(url)
                 val config = parseHotConfig(raw)
+                val current = _config.value
+                if (current != null && config.version < current.version) {
+                    AppLog.w("HotUpdate", "忽略旧版本资源热更 v${config.version} < v${current.version} ($url)")
+                    continue
+                }
                 writeCache(config)
                 _config.value = config
                 AppLog.i(
@@ -70,6 +76,8 @@ internal class HotUpdateStore(context: Context) {
                     "资源热更 v${config.version} 已应用（资料 ${config.materials?.size ?: 0} 条，网页 ${config.links.size} 项）",
                 )
                 return@withContext true
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 AppLog.w("HotUpdate", "资源热更拉取失败 $url: ${error.message}")
             }
@@ -78,7 +86,7 @@ internal class HotUpdateStore(context: Context) {
     }
 
     private fun readCache(): HotConfig? = runCatching {
-        if (!cacheFile.isFile) return@runCatching null
+        if (!cacheFile.isFile || cacheFile.length() > MAX_HOT_BYTES) return@runCatching null
         parseHotConfig(cacheFile.readText())
     }.getOrNull()
 
@@ -104,8 +112,17 @@ internal class HotUpdateStore(context: Context) {
             if (connection.responseCode !in 200..299) {
                 throw IOException("资源热更 HTTP ${connection.responseCode}")
             }
-            val raw = connection.inputStream.bufferedReader().use { it.readText() }
-            if (raw.length > 1024 * 1024) throw IOException("资源热更清单过大")
+            val raw = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val out = StringBuilder()
+                val buf = CharArray(4096)
+                while (true) {
+                    val n = reader.read(buf)
+                    if (n < 0) break
+                    if (out.length + n > MAX_HOT_CHARS) throw IOException("资源热更清单过大")
+                    out.append(buf, 0, n)
+                }
+                out.toString()
+            }
             return raw
         } finally {
             connection.disconnect()
@@ -113,6 +130,8 @@ internal class HotUpdateStore(context: Context) {
     }
 
     private companion object {
+        const val MAX_HOT_CHARS = 1024 * 1024
+        const val MAX_HOT_BYTES = 2 * 1024 * 1024
         val HOT_CONFIG_URLS = listOf(
             "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/hot.json",
             "https://gh-proxy.com/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/hot.json",

@@ -43,20 +43,30 @@ internal object CrashReporter {
     private val keyValue = Regex(
         """(?i)\b(password|passwd|pwd|token|tgc|ticket|sessionid|session|auth|authorization|secret|key)=([^\s&"']+)""",
     )
+    private val jsonSecret = Regex(
+        """(?i)("?(?:password|passwd|pwd|token|tgc|ticket|sessionid|session|auth|authorization|secret|key)"?\s*[:=]\s*"?)([^"\s,}&]+)""",
+    )
     private val queryString = Regex("""\?[^\s"')]*""")
     private val longDigits = Regex("""(?<!\d)\d{10,}(?!\d)""")
+    @Volatile
+    private var installed = false
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
 
     /** 在 Application.onCreate 里尽早调用；会保留并继续调用之前安装的崩溃处理器。 */
     fun install(context: Context) {
+        if (installed) return
+        installed = true
         val app = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching { if (isEnabled(app)) write(app, thread, throwable) }
             if (previous != null) {
-                previous.uncaughtException(thread, throwable)
+                runCatching { previous.uncaughtException(thread, throwable) }.onFailure {
+                    Process.killProcess(Process.myPid())
+                    exitProcess(10)
+                }
             } else {
                 Process.killProcess(Process.myPid())
                 exitProcess(10)
@@ -176,6 +186,7 @@ internal object CrashReporter {
 
     /** 堆栈/go 异常里可能带密码、token、学号、手机号；上报前统一脱敏。 */
     internal fun redact(input: String): String = input
+        .replace(jsonSecret, "$1***")
         .replace(keyValue, "$1=***")
         .replace(queryString, "?…")
         .replace(longDigits, "***")

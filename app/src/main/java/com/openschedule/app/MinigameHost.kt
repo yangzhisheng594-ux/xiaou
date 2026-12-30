@@ -3,9 +3,12 @@ package com.openschedule.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -40,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,10 +66,12 @@ import com.openschedule.app.hop.rememberGameHaptics
 import com.openschedule.app.newyear.NewYearCards
 import com.openschedule.app.newyear.NewYearShare
 import com.openschedule.app.newyear.ShareCardDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
-import java.net.URLDecoder
 
 /**
  * 玩家小游戏的 H5 沙箱宿主：
@@ -77,10 +83,12 @@ import java.net.URLDecoder
 internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: () -> Unit) {
     val context = LocalContext.current
     val haptics = rememberGameHaptics()
+    val scope = rememberCoroutineScope()
     val prefs = remember { gamePrefs(context) }
     var best by remember { mutableIntStateOf(prefs.getInt("minigame_best_${manifest.id}", 0)) }
     var runScore by remember { mutableStateOf<Int?>(null) } // 上一局结束（finishRun）后的分数，出现「分享战绩」
     var scoreCard by remember { mutableStateOf<Bitmap?>(null) }
+    var makingCard by remember { mutableStateOf(false) }
     val latestBack by rememberUpdatedState(onBack)
     val latestHaptics by rememberUpdatedState(haptics)
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -137,12 +145,25 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
                 )
                 runScore?.let { score ->
                     TextButton(
-                        onClick = { scoreCard = NewYearCards.gameResultCard(manifest.name, score) },
+                        onClick = {
+                            if (!makingCard) {
+                                makingCard = true
+                                scope.launch {
+                                    try {
+                                        val bmp = withContext(Dispatchers.Default) { NewYearCards.gameResultCard(manifest.name, score) }
+                                        scoreCard = bmp
+                                    } finally {
+                                        makingCard = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !makingCard,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                     ) {
                         Icon(Icons.Rounded.Share, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("分享战绩", fontSize = 13.sp)
+                        Text(if (makingCard) "生成中…" else "分享战绩", fontSize = 13.sp)
                     }
                 }
             }
@@ -177,6 +198,10 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
                                 },
                                 onExit = { latestBack() },
                             ),
+                            onRendererGone = {
+                                webView = null
+                                latestBack()
+                            },
                         ).also { webView = it }
                     },
                 )
@@ -244,7 +269,13 @@ private class MinigameBridge(
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun createMinigameWebView(context: Context, manifest: MinigameManifest, dir: File, bridge: MinigameBridge): WebView {
+private fun createMinigameWebView(
+    context: Context,
+    manifest: MinigameManifest,
+    dir: File,
+    bridge: MinigameBridge,
+    onRendererGone: () -> Unit,
+): WebView {
     val host = "https://game.xiaou.local"
     val basePath = "/${manifest.id}/${manifest.version}/"
     val entry = manifest.entry.ifBlank { "index.html" }
@@ -282,7 +313,7 @@ private fun createMinigameWebView(context: Context, manifest: MinigameManifest, 
             val path = uri.path ?: return blocked()
             if (!path.startsWith(basePath)) return blocked()
             val rel = path.removePrefix(basePath)
-            val decoded = runCatching { URLDecoder.decode(rel, "UTF-8") }.getOrNull() ?: return blocked()
+            val decoded = runCatching { Uri.decode(rel) }.getOrNull() ?: return blocked()
             if (!MinigameRules.safeRelPath(decoded)) return blocked()
             val file = runCatching { File(rootCanon, decoded).canonicalFile }.getOrNull() ?: return blocked()
             if (!file.path.startsWith(rootCanon.path + File.separator)) return blocked()
@@ -296,6 +327,15 @@ private fun createMinigameWebView(context: Context, manifest: MinigameManifest, 
 
         override fun onPageFinished(view: WebView, url: String?) {
             view.evaluateJavascript(minigameSoundScript(GameSound.enabled), null)
+        }
+
+        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+            view?.let {
+                (it.parent as? ViewGroup)?.removeView(it)
+                it.destroy()
+            }
+            Handler(Looper.getMainLooper()).post { onRendererGone() }
+            return true
         }
     }
     web.webChromeClient = object : WebChromeClient() {

@@ -782,6 +782,7 @@ internal fun SchoolHome(
     }
     val scheduleLine = when {
         timetable.courses.isEmpty() -> "手动添加课程后查看今日安排"
+        anchor == null -> "设置开学日期后查看第几周和今日安排"
         todayLessons == 0 -> "今天没课 · 第${week}周"
         else -> "今天 ${todayLessons} 节课 · 第${week}周"
     }
@@ -928,7 +929,7 @@ internal fun SchoolHome(
                         icon = Icons.Rounded.DateRange,
                         color = Color(0xFF0EA5E9),
                         labelColor = Color(0xFF0369A1),
-                        subtitle = "第${week}周 · 校历",
+                        subtitle = if (anchor == null) "设置开学日期 · 校历" else "第${week}周 · 校历",
                         span = Span(2, 2),
                         action = { launch("hzau.calendar") },
                     ),

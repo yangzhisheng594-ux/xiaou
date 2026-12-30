@@ -13,6 +13,7 @@
  */
 package com.openschedule.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -293,6 +294,7 @@ private fun NoticeTodoPage(
     onSaveTasks: (List<String>) -> Unit,
     onBack: () -> Unit,
 ) {
+    BackHandler(onBack = onBack)
     var draft by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(NoticePageBg)) {
         NoticeTopBar(

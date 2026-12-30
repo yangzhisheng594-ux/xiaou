@@ -64,6 +64,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
     var error by remember { mutableStateOf("") }
     var session by remember { mutableStateOf<AgentVoiceSession?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
+    var speechToken by remember { mutableIntStateOf(0) }
     val ttsRef = remember { mutableStateOf<TextToSpeech?>(null) }
     val startListeningRef = remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -81,6 +82,17 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
             if (ok == TextToSpeech.ERROR) {
                 phase = CallPhase.IDLE
                 status = "朗读不可用，点麦克风继续"
+            } else {
+                val token = ++speechToken
+                scope.launch {
+                    delay(15_000)
+                    if (alive.get() && phase == CallPhase.SPEAKING && speechToken == token) {
+                        speechToken++
+                        runCatching { tts.stop() }
+                        phase = CallPhase.IDLE
+                        status = "点麦克风继续"
+                    }
+                }
             }
         } else {
             // 系统 TTS 还没就绪或不可用：短暂停顿后回到听话，不让通话卡死。
@@ -100,7 +112,14 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
         phase = CallPhase.THINKING
         partial = ""
         scope.launch {
-            val reply = s.voiceTurn(said, graph)
+            val reply = runCatching { s.voiceTurn(said, graph) }.getOrElse { err ->
+                if (alive.get()) {
+                    phase = CallPhase.IDLE
+                    status = "刚才没想出来，点麦克风重试"
+                    error = err.message ?: "语音助手暂时不可用"
+                }
+                return@launch
+            }
             lastReply = reply
             if (!alive.get()) return@launch
             phase = CallPhase.SPEAKING
@@ -178,7 +197,12 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
             if (state == TextToSpeech.SUCCESS) {
                 Handler(Looper.getMainLooper()).post {
                     val engine = ttsRef.value ?: return@post
-                    runCatching { engine.language = Locale.SIMPLIFIED_CHINESE }
+                    val lang = runCatching { engine.setLanguage(Locale.SIMPLIFIED_CHINESE) }
+                        .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        ttsReady = false
+                        return@post
+                    }
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) = Unit
                         override fun onDone(utteranceId: String?) {

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,7 @@ internal fun SlidingPuzzleGame(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val haptic = LocalHapticFeedback.current
+    val dragThreshold = with(LocalDensity.current) { 28.dp.toPx() }
     var size by rememberSaveable { mutableIntStateOf(3) }
     var tiles by remember { mutableStateOf(slideShuffle(3)) }
     var moves by remember { mutableIntStateOf(0) }
@@ -136,14 +138,14 @@ internal fun SlidingPuzzleGame(onBack: () -> Unit) {
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xFFD9D2C1))
                 .padding(gap)
-                .pointerInput(tiles, won) {
+                .pointerInput(tiles, won, dragThreshold) {
                     var sumX = 0f
                     var sumY = 0f
                     detectDragGestures(
                         onDragStart = { sumX = 0f; sumY = 0f },
                         onDrag = { _, drag -> sumX += drag.x; sumY += drag.y },
                         onDragEnd = {
-                            if (won || (abs(sumX) < 28f && abs(sumY) < 28f)) return@detectDragGestures
+                            if (won || (abs(sumX) < dragThreshold && abs(sumY) < dragThreshold)) return@detectDragGestures
                             val blank = tiles.indexOf(0)
                             val bx = blank % size
                             val by = blank / size

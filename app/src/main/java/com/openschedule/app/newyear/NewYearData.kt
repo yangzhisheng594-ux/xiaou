@@ -47,22 +47,24 @@ fun portraitOf(table: Timetable): TimetablePortrait {
     var latest: String? = null
 
     for (c in courses) {
-        // 同一门课同一天相邻/重叠的节次合并成一段连堂
+        // 同一门课同一天、同一周内相邻/重叠的节次合并成一段连堂；跨周分开的课不能算进同一次连堂
         c.effectiveSlots.groupBy { it.day }.values.forEach { slots ->
-            val sorted = slots.sortedWith(compareBy({ it.startPeriod }, { it.endPeriod }))
-            var start = -1
-            var end = -1
-            for (s in sorted) {
-                if (start < 0) {
-                    start = s.startPeriod; end = s.endPeriod
-                } else if (s.startPeriod <= end + 1) {
-                    end = maxOf(end, s.endPeriod)
-                } else {
-                    longestStreak = maxOf(longestStreak, end - start + 1)
-                    start = s.startPeriod; end = s.endPeriod
+            for (w in 1..maxWeek) {
+                val active = slots.filter { it.occursIn(w, c.weeks) }.sortedWith(compareBy({ it.startPeriod }, { it.endPeriod }))
+                var start = -1
+                var end = -1
+                for (s in active) {
+                    if (start < 0) {
+                        start = s.startPeriod; end = s.endPeriod
+                    } else if (s.startPeriod <= end + 1) {
+                        end = maxOf(end, s.endPeriod)
+                    } else {
+                        longestStreak = maxOf(longestStreak, end - start + 1)
+                        start = s.startPeriod; end = s.endPeriod
+                    }
                 }
+                if (start > 0) longestStreak = maxOf(longestStreak, end - start + 1)
             }
-            if (start > 0) longestStreak = maxOf(longestStreak, end - start + 1)
         }
         for (s in c.effectiveSlots) {
             table.periods.firstOrNull { it.index == s.startPeriod }?.start?.let { t ->

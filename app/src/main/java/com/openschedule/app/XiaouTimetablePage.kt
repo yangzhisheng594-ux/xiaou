@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.app.newyear.FireworksOverlay
 import com.openschedule.app.newyear.NEW_YEAR_FLIP_END
+import com.openschedule.app.newyear.NEW_YEAR_FLIP_START
 import com.openschedule.app.newyear.NewYearCards
 import com.openschedule.app.newyear.ShareCardDialog
 import com.openschedule.app.newyear.buildBattle
@@ -158,12 +159,22 @@ private fun compressWeeks(weeks: Set<Int>, totalWeeks: Int): String {
 }
 
 private fun periodNow(periods: List<com.openschedule.core.model.Period>, now: java.time.LocalTime): Int {
-    val minutes = now.hour * 60 + now.minute
-    val active = periods.firstOrNull { p ->
-        val end = p.end.split(":").let { it.getOrNull(0)?.toIntOrNull()?.times(60)?.plus(it.getOrNull(1)?.toIntOrNull() ?: 0) ?: 0 }
-        minutes <= end
+    fun minutesOf(text: String): Int? {
+        val parts = text.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return null
+        return h * 60 + m
     }
-    return active?.index ?: periods.lastOrNull()?.index ?: 1
+    val minutes = now.hour * 60 + now.minute
+    val sorted = periods.mapNotNull { p ->
+        val start = minutesOf(p.start) ?: return@mapNotNull null
+        val end = minutesOf(p.end) ?: return@mapNotNull null
+        Triple(p.index, start, end)
+    }
+    sorted.firstOrNull { minutes in it.second..it.third }?.let { return it.first }
+    return sorted.filter { it.second > minutes }.minByOrNull { it.second }?.first
+        ?: sorted.maxByOrNull { it.third }?.first
+        ?: periods.firstOrNull()?.index ?: 1
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -223,6 +234,7 @@ internal fun XiaouTimetablePage(
     var showFireworks by remember { mutableStateOf(false) }
     var shareCard by remember { mutableStateOf<Bitmap?>(null) }
     var shareCardName by remember { mutableStateOf("小U-分享卡.png") }
+    var generatingCard by remember { mutableStateOf(false) }
     suspend fun flipTo2027() {
         if (flipAngle.isRunning) return
         showFireworks = true
@@ -243,7 +255,12 @@ internal fun XiaouTimetablePage(
                 break
             }
             if (now.isAfter(NEW_YEAR_FLIP_END)) break
-            delay(500)
+            val waitMs = if (now.isBefore(NEW_YEAR_FLIP_START)) {
+                java.time.Duration.between(now, NEW_YEAR_FLIP_START).toMillis().coerceAtLeast(500L)
+            } else {
+                500L
+            }
+            delay(waitMs)
         }
     }
 
@@ -382,23 +399,37 @@ internal fun XiaouTimetablePage(
                     modifier = Modifier.fillMaxSize().graphicsLayer { rotationY = 180f },
                     onFlipBack = { scope.launch { flipBackTo2026() } },
                     onPortrait = {
-                        scope.launch {
-                            val p = portraitOf(table)
-                            val v = portraitVerdict(p)
-                            val bmp = withContext(Dispatchers.Default) { NewYearCards.portraitCard(p, v) }
-                            shareCardName = "小U-2026课表画像.png"
-                            shareCard = bmp
+                        if (!generatingCard) {
+                            generatingCard = true
+                            scope.launch {
+                                try {
+                                    val p = portraitOf(table)
+                                    val v = portraitVerdict(p)
+                                    val bmp = withContext(Dispatchers.Default) { NewYearCards.portraitCard(p, v) }
+                                    shareCardName = "小U-2026课表画像.png"
+                                    shareCard = bmp
+                                } finally {
+                                    generatingCard = false
+                                }
+                            }
                         }
                     },
                     onBattle = {
-                        scope.launch {
-                            val rows = withContext(Dispatchers.IO) {
-                                runCatching { MaterialCatalog(context.applicationContext).load() }.getOrElse { emptyList() }
+                        if (!generatingCard) {
+                            generatingCard = true
+                            scope.launch {
+                                try {
+                                    val rows = withContext(Dispatchers.IO) {
+                                        runCatching { MaterialCatalog(context.applicationContext).load() }.getOrElse { emptyList() }
+                                    }
+                                    val summary = buildBattle(table.courses.map { it.name }, rows)
+                                    val bmp = withContext(Dispatchers.Default) { NewYearCards.examBattleCard(summary) }
+                                    shareCardName = "小U-期末作战图.png"
+                                    shareCard = bmp
+                                } finally {
+                                    generatingCard = false
+                                }
                             }
-                            val summary = buildBattle(table.courses.map { it.name }, rows)
-                            val bmp = withContext(Dispatchers.Default) { NewYearCards.examBattleCard(summary) }
-                            shareCardName = "小U-期末作战图.png"
-                            shareCard = bmp
                         }
                     },
                 )

@@ -4,10 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,7 +38,9 @@ internal fun NewYearGameScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var installed by remember { mutableStateOf<Pair<MinigameManifest, File>?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(attempt) {
+        failed = false
         val res = withContext(Dispatchers.IO) {
             runCatching { MinigameStore(context.applicationContext).installAssetDir(MinigameStore.DROP2026_ASSET_DIR) }.getOrNull()
         }
@@ -53,7 +58,11 @@ internal fun NewYearGameScreen(onBack: () -> Unit) {
             ) {
                 Text("小游戏加载失败，请重试", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = onBack) { Text("返回") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { attempt++ }) { Text("重试") }
+                    Spacer(Modifier.width(10.dp))
+                    Button(onClick = onBack) { Text("返回") }
+                }
             }
         }
         else -> {

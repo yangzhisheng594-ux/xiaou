@@ -37,17 +37,21 @@ object MinigameRules {
 
     fun parseManifest(json: String): MinigameManifest? {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        fun text(name: String, fallback: String = ""): String =
+            if (o.isNull(name)) fallback else o.optString(name, fallback)
         val perms = o.optJSONArray("permissions")
-        val permissions = if (perms == null) emptyList() else (0 until perms.length()).map { perms.optString(it) }
+        val permissions = if (perms == null) emptyList() else (0 until perms.length()).map { idx ->
+            if (perms.isNull(idx)) "" else perms.optString(idx, "")
+        }
         return MinigameManifest(
-            id = o.optString("id", ""),
-            name = o.optString("name", ""),
-            version = o.optString("version", ""),
-            author = o.optString("author", ""),
-            description = o.optString("description", ""),
-            entry = o.optString("entry", "index.html").ifBlank { "index.html" },
-            icon = o.optString("icon", ""),
-            orientation = o.optString("orientation", "portrait"),
+            id = text("id"),
+            name = text("name"),
+            version = text("version"),
+            author = text("author"),
+            description = text("description"),
+            entry = text("entry", "index.html").ifBlank { "index.html" },
+            icon = text("icon"),
+            orientation = text("orientation", "portrait").ifBlank { "portrait" },
             permissions = permissions,
             network = o.optBoolean("network", false),
         )
@@ -61,7 +65,7 @@ object MinigameRules {
         if (!VERSION_RE.matches(m.version)) return "bad_version"
         val authorLen = m.author.trim().let { it.codePointCount(0, it.length) }
         if (authorLen !in 1..16) return "bad_author"
-        if (!safeRelPath(m.entry)) return "bad_entry"
+        if (!safeRelPath(m.entry) || m.entry == "manifest.json") return "bad_entry"
         if (m.icon.isNotEmpty() && !safeRelPath(m.icon)) return "bad_icon"
         if (m.network) return "network_not_allowed"
         if (m.permissions.any { it !in ALLOWED_PERMISSIONS }) return "bad_permissions"

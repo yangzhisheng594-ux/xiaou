@@ -62,6 +62,7 @@ import com.openschedule.app.games.sha256Hex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 private data class InstalledGame(val manifest: MinigameManifest, val dir: File)
@@ -92,23 +93,26 @@ internal fun MinigameHall(onBack: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Pair<MinigameManifest, ByteArray>?>(null) }
     var submitOpen by remember { mutableStateOf(false) }
+    var htmlBusy by remember { mutableStateOf(false) }
     var noticeOpen by remember { mutableStateOf(false) }
     var htmlPick by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
 
-    fun reload() {
-        installed = store.listInstalled()
-            .filter { it.id != MinigameStore.BUILTIN_ID }
-            .map { InstalledGame(it, store.dirOf(it.id, it.version)) }
+    suspend fun reload() {
+        val list = withContext(Dispatchers.IO) {
+            store.listInstalled()
+                .filter { it.id != MinigameStore.BUILTIN_ID }
+                .map { InstalledGame(it, store.dirOf(it.id, it.version)) }
+        }
+        installed = list
     }
 
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            if (GameCloud.enabled) {
-                GamesApi.minigameCatalog().onSuccess { list ->
-                    catalog = list
-                    catalogFailed = false
-                }.onFailure { catalogFailed = true }
-            }
+        if (GameCloud.enabled) {
+            val res = withContext(Dispatchers.IO) { GamesApi.minigameCatalog() }
+            res.onSuccess { list ->
+                catalog = list
+                catalogFailed = false
+            }.onFailure { catalogFailed = true }
         }
         reload()
     }
@@ -118,8 +122,7 @@ internal fun MinigameHall(onBack: () -> Unit) {
         scope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("empty")
-                    if (bytes.size > MinigameRules.MAX_ZIP_BYTES) error("zip_too_large")
+                    val bytes = readUriBytes(context, uri, MinigameRules.MAX_ZIP_BYTES)
                     val isZip = bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte()
                     if (isZip) {
                         val (m, _) = store.installZipBytes(bytes)
@@ -185,7 +188,9 @@ internal fun MinigameHall(onBack: () -> Unit) {
     ) {
         CampusTitle("玩家小游戏", onBack)
 
-        val catalogOnly = catalog.filter { c -> installed.none { it.manifest.id == c.id } }
+        val catalogOnly = catalog.filter { c ->
+            installed.find { it.manifest.id == c.id }?.manifest?.version != c.version
+        }
         if (installed.isNotEmpty() || catalogOnly.isNotEmpty()) {
             HallSection("可玩的小游戏")
             installed.forEach { game ->
@@ -197,13 +202,20 @@ internal fun MinigameHall(onBack: () -> Unit) {
                 )
             }
             catalogOnly.forEach { c ->
+                val installedVersion = installed.find { it.manifest.id == c.id }?.manifest?.version
                 HallRow(
                     title = c.name,
                     subtitle = buildString {
                         append("作者：${c.author} · ${formatKb(c.sizeBytes)}")
+                        if (installedVersion != null) append(" · 已装 v$installedVersion → v${c.version}")
                         if (c.description.isNotBlank()) append(" · ${c.description}")
                     },
-                    action = if (downloading == c.id) "下载中…" else "下载并玩",
+                    action = when {
+                        downloading == c.id -> "下载中…"
+                        installedVersion != null -> "更新并玩"
+                        else -> "下载并玩"
+                    },
+                    enabled = downloading.isEmpty(),
                     onClick = { runRemote(c) },
                 )
             }
@@ -285,24 +297,31 @@ internal fun MinigameHall(onBack: () -> Unit) {
     if (draft != null) {
         HtmlInfoDialog(
             defaultName = draft.first.ifBlank { "我的小游戏" },
-            onDismiss = { htmlPick = null },
+            busy = htmlBusy,
+            onDismiss = { if (!htmlBusy) htmlPick = null },
             onConfirm = { name, author ->
+                if (htmlBusy) return@HtmlInfoDialog
+                htmlBusy = true
                 scope.launch {
-                    val res = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val (m, zipBytes) = packSingleHtmlGame(draft.second, name, author)
-                            MinigameRules.validateManifest(m)?.let { error(it) }
-                            store.installZipBytes(zipBytes)
-                            m to zipBytes
+                    try {
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val (m, zipBytes) = packSingleHtmlGame(draft.second, name, author)
+                                MinigameRules.validateManifest(m)?.let { error(it) }
+                                store.installZipBytes(zipBytes)
+                                m to zipBytes
+                            }
                         }
-                    }
-                    htmlPick = null
-                    res.onSuccess { (m, zipBytes) ->
-                        pending = m to zipBytes
-                        message = ""
-                        reload()
-                    }.onFailure { e ->
-                        message = precheckError(e)
+                        htmlPick = null
+                        res.onSuccess { (m, zipBytes) ->
+                            pending = m to zipBytes
+                            message = ""
+                            reload()
+                        }.onFailure { e ->
+                            message = precheckError(e)
+                        }
+                    } finally {
+                        htmlBusy = false
                     }
                 }
             },
@@ -311,6 +330,22 @@ internal fun MinigameHall(onBack: () -> Unit) {
 
     if (noticeOpen) {
         SubmissionNoticeDialog(onDismiss = { noticeOpen = false })
+    }
+}
+
+private fun readUriBytes(context: Context, uri: Uri, maxBytes: Int): ByteArray {
+    val input = context.contentResolver.openInputStream(uri) ?: error("empty")
+    input.use { stream ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = stream.read(buf)
+            if (n < 0) break
+            if (n == 0) continue
+            out.write(buf, 0, n)
+            if (out.size() > maxBytes) error("zip_too_large")
+        }
+        return out.toByteArray()
     }
 }
 
@@ -430,11 +465,11 @@ private fun PendingGameCard(
 }
 
 @Composable
-private fun HtmlInfoDialog(defaultName: String, onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+private fun HtmlInfoDialog(defaultName: String, busy: Boolean, onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
     var name by remember { mutableStateOf(defaultName.take(16)) }
     var author by remember { mutableStateOf("") }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("确认游戏信息", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -457,14 +492,15 @@ private fun HtmlInfoDialog(defaultName: String, onDismiss: () -> Unit, onConfirm
         },
         confirmButton = {
             Button(
-                enabled = name.trim().isNotBlank(),
+                enabled = !busy && name.trim().isNotBlank(),
                 onClick = { onConfirm(name.trim(), author.trim()) },
                 colors = ButtonDefaults.buttonColors(containerColor = SubmissionBlue, contentColor = Color.White),
-            ) { Text("下一步", fontSize = 16.sp) }
+            ) { Text(if (busy) "处理中…" else "下一步", fontSize = 16.sp) }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                enabled = !busy,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
             ) { Text("取消", fontSize = 16.sp) }
         },
@@ -515,7 +551,7 @@ private fun HintText(text: String) {
 }
 
 @Composable
-private fun HallRow(title: String, subtitle: String, action: String, onClick: () -> Unit) {
+private fun HallRow(title: String, subtitle: String, action: String, enabled: Boolean = true, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -530,6 +566,7 @@ private fun HallRow(title: String, subtitle: String, action: String, onClick: ()
             val blueText = if (LocalIsDarkTheme.current) Color(0xFF38BDF8) else SubmissionBlueDeep
             TextButton(
                 onClick = onClick,
+                enabled = enabled,
                 colors = ButtonDefaults.textButtonColors(contentColor = blueText),
             ) { Text(action, fontSize = 16.sp) }
         }

@@ -8,6 +8,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -25,6 +27,7 @@ object GameCloud {
     val enabled: Boolean get() = baseUrl.startsWith("https://")
 
     /** 设备级匿名 UUID，不含学号/姓名/手机号。 */
+    @Synchronized
     fun uid(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_UID, null)
@@ -58,7 +61,7 @@ object GamesApi {
     private fun get(path: String): JSONObject {
         val req = Request.Builder().url(GameCloud.baseUrl + path).get().build()
         client.newCall(req).execute().use { resp ->
-            val obj = parse(resp.body?.string().orEmpty())
+            val obj = parse(readTextLimited(resp.body, MAX_JSON_BYTES))
             if (!resp.isSuccessful || !obj.optBoolean("ok")) throw IllegalStateException(obj.optString("error", "http_${resp.code}"))
             return obj
         }
@@ -67,7 +70,7 @@ object GamesApi {
     private fun post(path: String, body: JSONObject): JSONObject {
         val req = Request.Builder().url(GameCloud.baseUrl + path).post(body.toString().toRequestBody(jsonType)).build()
         client.newCall(req).execute().use { resp ->
-            val obj = parse(resp.body?.string().orEmpty())
+            val obj = parse(readTextLimited(resp.body, MAX_JSON_BYTES))
             if (!resp.isSuccessful || !obj.optBoolean("ok")) throw IllegalStateException(obj.optString("error", "http_${resp.code}"))
             return obj
         }
@@ -75,11 +78,36 @@ object GamesApi {
 
     private fun parse(text: String): JSONObject = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
 
+    private fun readBytesLimited(body: okhttp3.ResponseBody?, limit: Long): ByteArray {
+        if (body == null) return ByteArray(0)
+        if (body.contentLength() > limit) throw IOException("响应内容过大")
+        val input = body.byteStream()
+        return input.use { stream ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                if (n == 0) continue
+                total += n
+                if (total > limit) throw IOException("响应内容过大")
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+    }
+
+    private fun readTextLimited(body: okhttp3.ResponseBody?, limit: Long): String {
+        val bytes = readBytesLimited(body, limit)
+        return String(bytes, Charsets.UTF_8)
+    }
+
     private fun getBytes(path: String): ByteArray {
         val req = Request.Builder().url(GameCloud.baseUrl + path).get().build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("http_${resp.code}")
-            return resp.body?.bytes() ?: ByteArray(0)
+            return readBytesLimited(resp.body, MAX_MINIGAME_BYTES)
         }
     }
 
@@ -238,4 +266,7 @@ object GamesApi {
     }
 
     private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
+
+    private const val MAX_JSON_BYTES = 1024L * 1024
+    private const val MAX_MINIGAME_BYTES = 8L * 1024 * 1024
 }

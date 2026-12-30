@@ -292,6 +292,14 @@ fun AppShell(
         }
     }
 
+    // 下载在后台完成时，即使用户之前关过弹层，也要重新弹出「继续安装」，避免更新包下完却没人提示。
+    LaunchedEffect(updateState, showOnboarding) {
+        if (!showOnboarding && updateState is UpdateState.Ready) {
+            updateDialogDismissed = false
+            autoUpdateDialogOpen = true
+        }
+    }
+
     LaunchedEffect(announcements, announcementReadIds, autoUpdateDialogOpen, showOnboarding) {
         if (!showOnboarding && !autoAnnouncementChecked && !autoUpdateDialogOpen && announcementToShow == null) {
             val unreadPinned = announcements.firstOrNull { it.pinned && it.id !in announcementReadIds }
@@ -328,8 +336,12 @@ fun AppShell(
     // Host event bridge: register cleanly per composition lifecycle so Activity recreation never duplicates handlers.
     DisposableEffect(graph.nativePlugins, context) {
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val bridgeScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate,
+        )
         val pendingAddOutcomes = mutableListOf<AddCourseOutcome>()
         var activeToast: Toast? = null
+        var syncingExams = false
         val flushAddToast = Runnable {
             val batch = pendingAddOutcomes.toList()
             pendingAddOutcomes.clear()
@@ -353,9 +365,11 @@ fun AppShell(
         val disposers = listOf(
             graph.nativePlugins.onPluginEvent(CampusAccountStore.EVENT_ADD_COURSE) { payloadJson ->
                 val outcome = addCourseFromPlugin(payloadJson, graph.timetableStore)
-                pendingAddOutcomes += outcome
-                mainHandler.removeCallbacks(flushAddToast)
-                mainHandler.postDelayed(flushAddToast, 90L)
+                mainHandler.post {
+                    pendingAddOutcomes += outcome
+                    mainHandler.removeCallbacks(flushAddToast)
+                    mainHandler.postDelayed(flushAddToast, 90L)
+                }
                 if (outcome.action == TimetableExamDedup.Action.ADDED ||
                     outcome.action == TimetableExamDedup.Action.UPDATED
                 ) {
@@ -380,29 +394,35 @@ fun AppShell(
                 selectedId = "settings"
             },
             graph.nativePlugins.onPluginEvent(CampusAccountStore.EVENT_SYNC_EXAMS) {
-                kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
-                    val res = graph.campusAccountStore.fetchExamsFromLion()
-                    res.fold(
-                        onSuccess = { arrJson ->
-                            val count = runCatching { org.json.JSONArray(arrJson).length() }.getOrDefault(0)
-                            graph.nativePlugins.emitHostEvent(CampusAccountStore.EVENT_EXAMS_UPDATED)
-                            WidgetUpdater.refreshAll(context)
-                            activeToast?.cancel()
-                            activeToast = Toast.makeText(
-                                context,
-                                if (count > 0) "已同步 $count 门个人考试到校历" else "暂无待考科目，已同步个人考试数据",
-                                Toast.LENGTH_SHORT,
-                            ).also { it.show() }
-                        },
-                        onFailure = { err ->
-                            activeToast?.cancel()
-                            activeToast = Toast.makeText(
-                                context,
-                                err.message ?: "同步个人考试失败",
-                                Toast.LENGTH_LONG,
-                            ).also { it.show() }
-                        },
-                    )
+                if (syncingExams) return@onPluginEvent
+                syncingExams = true
+                bridgeScope.launch {
+                    try {
+                        val res = graph.campusAccountStore.fetchExamsFromLion()
+                        res.fold(
+                            onSuccess = { arrJson ->
+                                val count = runCatching { org.json.JSONArray(arrJson).length() }.getOrDefault(0)
+                                graph.nativePlugins.emitHostEvent(CampusAccountStore.EVENT_EXAMS_UPDATED)
+                                WidgetUpdater.refreshAll(context)
+                                activeToast?.cancel()
+                                activeToast = Toast.makeText(
+                                    context,
+                                    if (count > 0) "已同步 $count 门个人考试到校历" else "暂无待考科目，已同步个人考试数据",
+                                    Toast.LENGTH_SHORT,
+                                ).also { it.show() }
+                            },
+                            onFailure = { err ->
+                                activeToast?.cancel()
+                                activeToast = Toast.makeText(
+                                    context,
+                                    err.message ?: "同步个人考试失败",
+                                    Toast.LENGTH_LONG,
+                                ).also { it.show() }
+                            },
+                        )
+                    } finally {
+                        syncingExams = false
+                    }
                 }
             },
             graph.nativePlugins.onPluginEvent(CampusAccountStore.EVENT_REMOVE_CALENDAR) { payloadJson ->
@@ -413,7 +433,9 @@ fun AppShell(
             },
         )
         onDispose {
-            mainHandler.removeCallbacks(flushAddToast)
+            mainHandler.removeCallbacksAndMessages(null)
+            bridgeScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            activeToast?.cancel()
             disposers.forEach { it() }
         }
     }
@@ -846,6 +868,13 @@ fun AppShell(
             exitArmedAt = 0L
         }
     }
+    // 切页/切底栏/进入子页后，上一页的“再按一次退出”状态必须失效，避免回来时一按就退。
+    LaunchedEffect(active.id, atRootPage) {
+        if (exitArmedAt > 0L || showExitHint) {
+            exitArmedAt = 0L
+            showExitHint = false
+        }
+    }
 
     BackHandler(enabled = pluginSettingsId != null) {
         pluginSettingsId = null
@@ -1181,6 +1210,7 @@ fun AppShell(
             onDismiss = {
                 autoUpdateDialogOpen = false
                 updateDialogDismissed = true
+                updateViewModel.ignoreCurrentUpdate()
             },
         )
     }

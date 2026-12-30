@@ -27,7 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -44,6 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -125,7 +130,10 @@ internal class FireworksWorld {
 @Composable
 internal fun ShareCardDialog(bitmap: Bitmap, fileName: String, hint: String = "", onDismiss: () -> Unit) {
     val context = LocalContext.current
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+    Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 36.dp),
             contentAlignment = Alignment.Center,
@@ -136,7 +144,7 @@ internal fun ShareCardDialog(bitmap: Bitmap, fileName: String, hint: String = ""
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Image(
-                        bitmap = bitmap.asImageBitmap(),
+                        bitmap = imageBitmap,
                         contentDescription = "分享卡",
                         modifier = Modifier.fillMaxWidth()
                             .aspectRatio(bitmap.width.toFloat() / bitmap.height.toFloat())
@@ -149,16 +157,36 @@ internal fun ShareCardDialog(bitmap: Bitmap, fileName: String, hint: String = ""
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = {
-                            val ok = NewYearShare.saveToGallery(context, bitmap, fileName)
-                            Toast.makeText(context, if (ok) "已保存到相册「小U」" else "保存失败，请重试", Toast.LENGTH_SHORT).show()
-                        }, shape = CircleShape) { Text("保存到相册") }
-                        Button(onClick = {
-                            val ok = NewYearShare.shareBitmap(context, bitmap, fileName)
-                            if (!ok) Toast.makeText(context, "没有可分享的应用", Toast.LENGTH_SHORT).show()
+                        Button(enabled = !busy, onClick = {
+                            if (busy) return@Button
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val ok = runCatching {
+                                        withContext(Dispatchers.IO) { NewYearShare.saveToGallery(context, bitmap, fileName) }
+                                    }.getOrDefault(false)
+                                    Toast.makeText(context, if (ok) "已保存到相册「小U」" else "保存失败，请重试", Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }, shape = CircleShape) { Text(if (busy) "处理中…" else "保存到相册") }
+                        Button(enabled = !busy, onClick = {
+                            if (busy) return@Button
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val ok = runCatching {
+                                        withContext(Dispatchers.IO) { NewYearShare.shareBitmap(context, bitmap, fileName) }
+                                    }.getOrDefault(false)
+                                    if (!ok) Toast.makeText(context, "没有可分享的应用", Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    busy = false
+                                }
+                            }
                         }, shape = CircleShape) { Text("分享") }
                     }
-                    TextButton(onClick = onDismiss) { Text("关闭") }
+                    TextButton(onClick = onDismiss, enabled = !busy) { Text("关闭") }
                 }
             }
         }

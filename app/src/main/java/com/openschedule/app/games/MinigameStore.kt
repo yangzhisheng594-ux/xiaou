@@ -21,13 +21,35 @@ class MinigameStore(private val context: Context) {
             ?.takeIf { MinigameRules.validateManifest(it) == null }
 
     fun listInstalled(): List<MinigameManifest> {
-        val out = mutableListOf<MinigameManifest>()
+        val byId = linkedMapOf<String, MinigameManifest>()
         root.listFiles()?.forEach { idDir ->
-            idDir.listFiles()?.forEach { verDir ->
-                readManifest(verDir)?.let { out += it }
+            for (verDir in idDir.listFiles().orEmpty()) {
+                val m = readManifest(verDir) ?: continue
+                val existing = byId[m.id]
+                if (existing == null || compareVersions(m.version, existing.version) > 0) byId[m.id] = m
             }
         }
-        return out.sortedWith(compareBy({ it.id != BUILTIN_ID }, { it.name }))
+        return byId.values.sortedWith(compareBy({ it.id != BUILTIN_ID }, { it.name }))
+    }
+
+    private fun compareVersions(a: String, b: String): Int {
+        val pa = Regex("\\d+").findAll(a).map { it.value.toLongOrNull() ?: 0L }.toList()
+        val pb = Regex("\\d+").findAll(b).map { it.value.toLongOrNull() ?: 0L }.toList()
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val x = pa.getOrElse(i) { 0L }
+            val y = pb.getOrElse(i) { 0L }
+            if (x != y) return x.compareTo(y)
+        }
+        return a.compareTo(b)
+    }
+
+    private fun pruneOldVersions(dest: File) {
+        val parent = dest.parentFile ?: return
+        parent.listFiles()?.forEach { child ->
+            if (child.isDirectory && child.name != dest.name && !child.name.startsWith(".")) {
+                runCatching { child.deleteRecursively() }
+            }
+        }
     }
 
     fun uninstall(id: String) {
@@ -43,6 +65,7 @@ class MinigameStore(private val context: Context) {
         val dir = dirOf(m.id, m.version).apply { mkdirs() }
         File(dir, "manifest.json").writeText(json)
         File(dir, m.entry).writeText(html)
+        pruneOldVersions(dir)
         m
     }.getOrNull()
 
@@ -65,6 +88,7 @@ class MinigameStore(private val context: Context) {
                     tmp.copyRecursively(dest, overwrite = true)
                     tmp.deleteRecursively()
                 }
+                pruneOldVersions(dest)
                 m to dest
             } catch (t: Throwable) {
                 tmp.deleteRecursively()
@@ -146,6 +170,7 @@ class MinigameStore(private val context: Context) {
                 tmp.copyRecursively(dest, overwrite = true)
                 tmp.deleteRecursively()
             }
+            pruneOldVersions(dest)
             return manifest to dest
         } catch (t: Throwable) {
             tmp.deleteRecursively()
@@ -168,7 +193,8 @@ class MinigameStore(private val context: Context) {
         val buf = ByteArray(8192)
         while (true) {
             val n = input.read(buf)
-            if (n <= 0) break
+            if (n < 0) break
+            if (n == 0) continue
             out.write(buf, 0, n)
             if (out.size() > max) break
         }

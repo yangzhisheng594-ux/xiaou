@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,7 +90,9 @@ internal fun LeaderboardPage(game: String, title: String, uid: String, onBack: (
                         }
                     } else {
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(b.list, key = { "${it.rank}-${it.name}-${it.score}" }) { e -> LeaderboardRow(e) }
+                            items(b.list.size, key = { index -> "${index}-${b.list[index].rank}-${b.list[index].name}" }) { index ->
+                                LeaderboardRow(b.list[index])
+                            }
                         }
                     }
                     Surface(

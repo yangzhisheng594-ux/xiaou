@@ -84,6 +84,20 @@ internal object NewYearCards {
         return top + layout.height
     }
 
+    private fun String.ellipsizeCodePoints(max: Int): String {
+        val count = codePointCount(0, length)
+        if (count <= max) return this
+        return substring(0, offsetByCodePoints(0, max - 1)) + "…"
+    }
+
+    private fun ellipsizeToWidth(text: String, paint: TextPaint, maxWidth: Float): String {
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text, 0, end) + paint.measureText("…") > maxWidth) end--
+        if (end > 1 && Character.isHighSurrogate(text[end - 1])) end--
+        return text.substring(0, end).trimEnd() + "…"
+    }
+
     private fun Canvas.drawQr(qr: Bitmap, left: Float, top: Float, size: Float) {
         drawRoundRect(RectF(left, top, left + size, top + size), 30f, 30f, fill(WHITE))
         val pad = size * 0.055f
@@ -95,6 +109,7 @@ internal object NewYearCards {
     private fun Canvas.footer(qr: Bitmap?, headline: String, sub: String) {
         drawRect(80f, 1400f, W - 80f, 1403f, fill(0x33FFFFFF))
         if (qr != null) drawQr(qr, 80f, 1450f, 330f)
+        qr?.recycle()
         val tx = 470f
         drawText(headline, tx, 1560f, tp(48f, WHITE, bold = true))
         drawText(sub, tx, 1630f, tp(36f, GOLD))
@@ -150,18 +165,26 @@ internal object NewYearCards {
             for (r in rows.take(maxRows)) {
                 val dotY = y - 15f
                 if (r.hasMaterials) c.drawCircle(112f, dotY, 15f, fill(GREEN)) else c.drawCircle(112f, dotY, 13f, stroke(0x66FFFFFF, 4f))
-                val name = if (r.courseName.length > 14) r.courseName.take(13) + "…" else r.courseName
-                c.drawText(name, 152f, y, tp(44f, if (r.hasMaterials) WHITE else 0xFF9AA5C4.toInt(), bold = r.hasMaterials))
                 val right = if (r.hasMaterials) {
                     "资料 ${r.links} 条" + (if (r.examLinks > 0) " · 期末 ${r.examLinks}" else "")
                 } else "暂无"
-                c.drawText(right, W - 88f, y, tp(34f, if (r.hasMaterials) GOLD else 0xFF7C86A3.toInt(), align = Paint.Align.RIGHT))
+                val rightPaint = tp(34f, if (r.hasMaterials) GOLD else 0xFF7C86A3.toInt(), align = Paint.Align.RIGHT)
+                val namePaint = tp(44f, if (r.hasMaterials) WHITE else 0xFF9AA5C4.toInt(), bold = r.hasMaterials)
+                val nameMaxWidth = (W - 88f - rightPaint.measureText(right) - 24f) - 152f
+                val name = ellipsizeToWidth(r.courseName, namePaint, nameMaxWidth.coerceAtLeast(120f))
+                c.drawText(name, 152f, y, namePaint)
+                c.drawText(right, W - 88f, y, rightPaint)
                 y += rowH
             }
             if (rows.size > maxRows) {
-                c.drawText("… 还有 ${rows.size - maxRows} 门没列完", 152f, y, tp(34f, MUTED))
+                c.drawText("… 还有 ${rows.size - maxRows} 门没列完", 152f, 1300f, tp(32f, MUTED))
             }
-            c.center("数据来自小U资料库 · 对不上的课标「暂无」", W / 2f, 1340f, tp(28f, 0xFF8E97B5.toInt()))
+            c.center(
+                "数据来自小U资料库 · 对不上的课标「暂无」",
+                W / 2f,
+                if (rows.size > maxRows) 1358f else 1340f,
+                tp(28f, 0xFF8E97B5.toInt()),
+            )
         }
 
         c.footer(NewYearShare.qrBitmap(NewYearShare.DOWNLOAD_URL, 360), "小U · 华农校园助手", "扫码生成你的期末作战图")
@@ -169,19 +192,21 @@ internal object NewYearCards {
     }
 
     /** 卡 3：小游戏战绩卡。 */
-    fun gameResultCard(gameName: String, score: Int): Bitmap {
+    fun gameResultCard(gameName: String, score: Int, tagline: String = "小U 小游戏 · 扫码来战"): Bitmap {
         val h = 1440
         val (bmp, c) = newCardCanvas(h)
+        val shownName = gameName.ellipsizeCodePoints(12)
         c.center("小U · 狮山欢乐节特别版", W / 2f, 140f, tp(38f, MUTED))
-        c.center(gameName, W / 2f, 340f, tp(if (gameName.length > 8) 80f else 120f, GOLD, bold = true))
+        c.center(shownName, W / 2f, 340f, tp(if (shownName.length > 8) 80f else 120f, GOLD, bold = true))
         c.center("本局得分", W / 2f, 520f, tp(44f, MUTED))
         c.center("$score", W / 2f, 770f, tp(240f, WHITE, bold = true))
-        c.center("15 秒一局 · 点掉 2026 的破事，接住 2027", W / 2f, 860f, tp(38f, SOFT))
+        c.center(tagline, W / 2f, 860f, tp(38f, SOFT))
         c.drawRect(80f, 920f, W - 80f, 923f, fill(0x33FFFFFF))
         val qr = NewYearShare.qrBitmap(NewYearShare.DOWNLOAD_URL, 360)
         if (qr != null) c.drawQr(qr, 120f, 1000f, 300f)
+        qr?.recycle()
         c.drawText("扫码来战", 470f, 1110f, tp(50f, WHITE, bold = true))
-        c.drawText("小U 小游戏 · 点掉 2026", 470f, 1180f, tp(36f, GOLD))
+        c.drawText("小U 小游戏 · $shownName", 470f, 1180f, tp(36f, GOLD))
         c.drawText("github.com/yangzhisheng594-ux/xiaou", 470f, 1240f, tp(26f, MUTED))
         return bmp
     }

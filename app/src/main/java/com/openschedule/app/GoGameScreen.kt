@@ -84,7 +84,8 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         try {
             val started = System.nanoTime()
             delay(220)
-            val move = withContext(Dispatchers.Default) { GoAi.findMove(state.board, Stone.WHITE) }
+            val snapshot = state.board.deepCopy()
+            val move = withContext(Dispatchers.Default) { GoAi.findMove(snapshot, Stone.WHITE) }
             waitAiThink(started, 900L)
             if (state.phase == GoPhase.PLAYING && state.turn == Stone.WHITE) {
                 val before = state.board.lastMove

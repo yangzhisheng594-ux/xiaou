@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -450,6 +451,7 @@ internal fun SokobanGame(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val haptic = LocalHapticFeedback.current
+    val dragThreshold = with(LocalDensity.current) { 24.dp.toPx() }
     val savedCleared = remember { prefs.getInt("sokoban_cleared", 0) }
     var levelIndex by rememberSaveable { mutableIntStateOf(savedCleared.coerceIn(0, SOK_LEVELS.lastIndex)) }
     val level = SOK_LEVELS[levelIndex]
@@ -552,14 +554,14 @@ internal fun SokobanGame(onBack: () -> Unit) {
                 .aspectRatio(cols.toFloat() / rows)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color(0xFFDCE3EC))
-                .pointerInput(levelIndex, won, boxes, player) {
+                .pointerInput(levelIndex, won, boxes, player, dragThreshold) {
                     var sx = 0f
                     var sy = 0f
                     detectDragGestures(
                         onDragStart = { sx = 0f; sy = 0f },
                         onDrag = { _, d -> sx += d.x; sy += d.y },
                         onDragEnd = {
-                            if (abs(sx) < 24f && abs(sy) < 24f) return@detectDragGestures
+                            if (abs(sx) < dragThreshold && abs(sy) < dragThreshold) return@detectDragGestures
                             if (abs(sx) > abs(sy)) step(if (sx > 0) 1 else -1, 0)
                             else step(0, if (sy > 0) 1 else -1)
                         },

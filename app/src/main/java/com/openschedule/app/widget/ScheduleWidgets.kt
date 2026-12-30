@@ -180,19 +180,18 @@ object WidgetDataHelper {
         val timetable = TimetableStore(context).active
         val today = LocalDate.now()
         val now = LocalTime.now()
+        val startDate = WeekMath.parseDate(timetable.semesterStart)
+        val totalWeeks = timetable.totalWeeks.coerceAtLeast(1)
+        fun validWeekOf(date: LocalDate): Int? =
+            startDate?.let { WeekMath.weekOf(date, it) }?.takeIf { it in 1..totalWeeks }
         val week = WeekMath.currentWeek(
             today = today,
-            semesterStart = WeekMath.parseDate(timetable.semesterStart),
-            totalWeeks = timetable.totalWeeks,
+            semesterStart = startDate,
+            totalWeeks = totalWeeks,
         )
-        val todayPairs = coursesForDate(timetable, today, week)
+        val todayPairs = validWeekOf(today)?.let { coursesForDate(timetable, today, it) }.orEmpty()
         val tomorrow = today.plusDays(1)
-        val tomorrowWeek = WeekMath.currentWeek(
-            today = tomorrow,
-            semesterStart = WeekMath.parseDate(timetable.semesterStart),
-            totalWeeks = timetable.totalWeeks,
-        )
-        val tomorrowPairs = coursesForDate(timetable, tomorrow, tomorrowWeek)
+        val tomorrowPairs = validWeekOf(tomorrow)?.let { coursesForDate(timetable, tomorrow, it) }.orEmpty()
 
         val todayAll = todayPairs.map { (c, s) -> toWidgetCourse(timetable, c, s, now, isToday = true) }
         val todayRemaining = todayAll.filter { !it.isFinished }
@@ -1329,6 +1328,9 @@ class HotWaterWidgetProvider : BaseScheduleWidgetProvider() {
                         Toast.makeText(appContext, res.message, Toast.LENGTH_SHORT).show()
                     }
                 }
+            } catch (_: Throwable) {
+                // 刷新失败也要把卡片的加载态清掉，不然小组件会一直转圈
+                runCatching { WidgetUpdater.refreshAll(appContext) }
             } finally {
                 pending.finish()
             }

@@ -350,7 +350,7 @@ private fun UpdateCard(
                 Text("浏览器打开", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
             TextButton(onClick = onDismiss) {
-                Text("稍后提醒", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                Text(if (busy) "后台下载" else "稍后提醒", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
         }
     }

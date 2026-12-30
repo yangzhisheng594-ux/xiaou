@@ -111,6 +111,7 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
      */
     fun undo() {
         if (thinking || board.moveCount() == 0) return
+        val wasAiWin = aiMode && outcome == GomokuOutcome.XJTU_WIN
         if (aiMode) {
             board.undoLast()
             if (turn == GOMOKU_XJTU && board.moveCount() > 0) board.undoLast()
@@ -120,6 +121,10 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
             turn = if (turn == GOMOKU_XJTU) GOMOKU_SJTU else GOMOKU_XJTU
         }
         outcome = GomokuOutcome.ONGOING
+        if (wasAiWin && wins > 0) {
+            wins--
+            prefs.edit().putInt("gomoku_wins", wins).apply()
+        }
         version++
         haptics.tick()
     }

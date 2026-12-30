@@ -72,10 +72,24 @@ object GameSound {
         pool = p
         val dir = File(app.cacheDir, DIR).apply { mkdirs() }
         scope.launch {
-            Sfx.entries.forEach { sfx ->
-                val f = File(dir, "$VERSION-${sfx.name.lowercase()}.wav")
-                if (!f.exists()) runCatching { writeWav(f, Synth.make(sfx)) }
-                if (f.exists()) runCatching { ids[sfx] = p.load(f.path, 1) }
+            try {
+                Sfx.entries.forEach { sfx ->
+                    val f = File(dir, "$VERSION-${sfx.name.lowercase()}.wav")
+                    if (!f.exists()) runCatching { writeWav(f, Synth.make(sfx)) }
+                    if (f.exists() && f.length() > 44) runCatching {
+                        val id = p.load(f.path, 1)
+                        if (id != 0) ids[sfx] = id
+                    }
+                }
+                // 全部加载失败时不锁死：释放当前 SoundPool，下次 play/prepare 还能重试
+                if (ids.isEmpty()) synchronized(this@GameSound) {
+                    if (pool === p) {
+                        pool = null
+                        runCatching { p.release() }
+                    }
+                }
+            } finally {
+                synchronized(this@GameSound) { preparing = false }
             }
         }
     }
@@ -101,6 +115,12 @@ object GameSound {
     private fun writeWav(file: File, samples: FloatArray) {
         val tmp = File(file.path + ".tmp")
         tmp.writeBytes(Synth.wav(samples))
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) {
+            try {
+                tmp.copyTo(file, overwrite = true)
+            } finally {
+                tmp.delete()
+            }
+        }
     }
 }

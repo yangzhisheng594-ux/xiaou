@@ -517,7 +517,10 @@ fun SettingsScreen(
                 Toast.makeText(context, "允许安装后，返回并点击「继续安装」", Toast.LENGTH_SHORT).show()
             },
             onOpenRelease = updateViewModel::openReleasePage,
-            onDismiss = { showUpdate = false },
+            onDismiss = {
+                showUpdate = false
+                updateViewModel.ignoreCurrentUpdate()
+            },
         )
     }
 

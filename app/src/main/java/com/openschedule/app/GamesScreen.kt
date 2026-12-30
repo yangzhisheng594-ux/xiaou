@@ -3,6 +3,7 @@ package com.openschedule.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -313,7 +314,7 @@ private fun GameFeatureCard(
                 interactionSource = interaction,
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Button,
-                onClickLabel = "打开合成华农 2048",
+                onClickLabel = "打开$title",
                 onClick = {
                     bounds?.let { bounds ->
                         val contentWidth = with(density) { bounds.width.toDp() }
@@ -321,7 +322,7 @@ private fun GameFeatureCard(
                         CardZoomOrigins.arm(
                             bounds, cornerPx, 0.02f,
                             face = ZoomFace { m ->
-                                GameFeatureFaceBox(icon, title, record, top, color, bottom, contentWidth, contentHeight, m)
+                                GameFeatureFaceBox(icon, title, subtitle, record, top, color, bottom, contentWidth, contentHeight, m)
                             },
                             key = zoomKey,
                         )
@@ -330,12 +331,12 @@ private fun GameFeatureCard(
                 },
             ),
     ) {
-        GameFeatureCardContent(icon, title, record)
+        GameFeatureCardContent(icon, title, subtitle, record)
     }
 }
 
 @Composable
-private fun BoxScope.GameFeatureCardContent(icon: ImageVector, title: String, record: String) {
+private fun BoxScope.GameFeatureCardContent(icon: ImageVector, title: String, subtitle: String, record: String) {
     Icon(
         icon,
         contentDescription = null,
@@ -357,7 +358,7 @@ private fun BoxScope.GameFeatureCardContent(icon: ImageVector, title: String, re
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("2048 · 华农风物", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
+            Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
             Spacer(Modifier.height(2.dp))
             Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = Color.White)
             Spacer(Modifier.height(8.dp))
@@ -381,6 +382,7 @@ private fun BoxScope.GameFeatureCardContent(icon: ImageVector, title: String, re
 private fun GameFeatureFaceBox(
     icon: ImageVector,
     title: String,
+    subtitle: String,
     record: String,
     top: Color,
     color: Color,
@@ -395,7 +397,7 @@ private fun GameFeatureFaceBox(
                 .width(contentWidth.coerceAtLeast(1.dp))
                 .height(contentHeight.coerceAtLeast(1.dp)),
         ) {
-            GameFeatureCardContent(icon, title, record)
+            GameFeatureCardContent(icon, title, subtitle, record)
         }
     }
 }
@@ -432,7 +434,7 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
                 interactionSource = interaction,
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Button,
-                onClickLabel = item.title,
+                onClickLabel = "打开${item.title}",
                 onClick = {
                     bounds?.let { bounds ->
                         val contentWidth = with(density) { bounds.width.toDp() }
@@ -727,6 +729,7 @@ private fun Game2048(onBack: () -> Unit) {
         tiles = snap.tiles.map { it.copy(kind = G2048TileKind.STILL, stamp = stamp) }
         undoLeft--
         lastGain = 0
+        if (!snap.state.hasWon) winDismissed = false
     }
 
     val move: (G2048Dir) -> Unit = move@{ dir ->
@@ -1122,7 +1125,7 @@ private fun ReactionGame(onBack: () -> Unit) {
         if (phase == "wait") {
             delay(Random.nextLong(1500, 4500))
             if (phase == "wait") {
-                readyAt = System.currentTimeMillis()
+                readyAt = SystemClock.elapsedRealtime()
                 phase = "go"
                 GameSound.play(Sfx.CHIME, 0.75f)
                 haptics.tick()
@@ -1132,6 +1135,7 @@ private fun ReactionGame(onBack: () -> Unit) {
     val tap: () -> Unit = {
         when (phase) {
             "idle", "early", "done" -> {
+                result = 0
                 phase = "wait"
                 GameSound.play(Sfx.TICK, 0.4f)
                 haptics.lowTick()
@@ -1142,7 +1146,7 @@ private fun ReactionGame(onBack: () -> Unit) {
                 haptics.error()
             }
             "go" -> {
-                result = (System.currentTimeMillis() - readyAt).toInt().coerceAtLeast(1)
+                result = (SystemClock.elapsedRealtime() - readyAt).toInt().coerceAtLeast(1)
                 haptics.tick()
                 if (best == 0 || result < best) {
                     best = result
