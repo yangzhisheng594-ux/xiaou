@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha51",
-  "title": "小U · 0.1.0-alpha51 账号免密复用 + 插件网页登录修复",
-  "notes": "1. 多个插件卡片（图书馆预约、场馆预约/支付、请假报修、水电缴费、校巴/充电桩原站）统一在应用内打开并复用已保存的校园账号，不再重新输入学号密码。2. 网页自动登录增强：CAS TGC 失效时自动填学号密码并重试提交，登录后回写新 TGC。3. 修复插件市场下载地址失效问题。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha51",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha51/xiaou-0.1.0-alpha51.apk",
-  "sha256": "cbf2a6726db288690245d696c14171d53dde1fb9494284035d0c7259e91279df",
-  "sizeBytes": 50793263
+  "version": "0.1.0-alpha52",
+  "title": "小U · 0.1.0-alpha52 拆除插件页底部白板",
+  "notes": "原生插件页底部白色遮挡条已拆除：内容可一直滚动到悬浮底栏后方，底栏占位放进滚动内容内部，最后一项仍能完整滚到底栏上方；覆盖请假报修、图书馆、场馆、水电缴费、校巴等所有原生插件页。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha52",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha52/xiaou-0.1.0-alpha52.apk",
+  "sha256": "4b67e1361e1eb3e391a65d19ddd3fb27eb872869ef77b986e8cde411efb6c45e",
+  "sizeBytes": 50797359
 }
