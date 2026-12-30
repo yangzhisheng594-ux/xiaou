@@ -48,6 +48,8 @@ import com.openschedule.core.data.Announcement
 import com.openschedule.core.ui.CardZoomHost
 import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LiquidGlassSurface
+import com.openschedule.core.ui.ZoomFace
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -147,19 +149,65 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boo
 private fun RowScope.ToolTile(item: CampusTool, columns: Int, unreadScores: Boolean, click: (CampusTool) -> Unit) {
     val color = tone(tools.indexOf(item))
     var bounds by remember { mutableStateOf<Rect?>(null) }
-    val cornerPx = with(LocalDensity.current) { 18.dp.toPx() }
+    val density = LocalDensity.current
+    val cornerPx = with(density) { 18.dp.toPx() }
+    val showBadge = item.key == "scores" && unreadScores
+    val zoomKey = "campus_tool:${item.key}"
     Box(Modifier.weight(1f).testTag("campus_${item.key}").height(if (columns == 4) 84.dp else 76.dp)
         .onGloballyPositioned { bounds = it.boundsInRoot() }
+        .graphicsLayer {
+            alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else 1f
+        }
         .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
         .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-            bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.02f) }
+            bounds?.let { bounds ->
+                val contentWidth = with(density) { bounds.width.toDp() }
+                val contentHeight = with(density) { bounds.height.toDp() }
+                CardZoomOrigins.arm(
+                    bounds = bounds,
+                    cornerPx = cornerPx,
+                    insetFraction = 0.02f,
+                    face = ZoomFace { m ->
+                        ToolTileFaceBox(color, item.title, item.icon, showBadge, contentWidth, contentHeight, m)
+                    },
+                    key = zoomKey,
+                )
+            }
             click(item)
         }.padding(10.dp)) {
         Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
-        if (item.key == "scores" && unreadScores) {
+        if (showBadge) {
             Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
         }
         Icon(item.icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
+    }
+}
+
+/** 转场里的自绘工具卡：底色铺满窗口，标题保持原尺寸排在左上，图标留在右下。 */
+@Composable
+private fun ToolTileFaceBox(
+    color: Color,
+    title: String,
+    icon: ImageVector,
+    showBadge: Boolean,
+    contentWidth: Dp,
+    contentHeight: Dp,
+    modifier: Modifier,
+) {
+    val bg = lerp(MaterialTheme.colorScheme.surface, color, 0.115f)
+    Box(modifier.fillMaxSize().background(bg)) {
+        Box(
+            Modifier
+                .width(contentWidth.coerceAtLeast(1.dp))
+                .height(contentHeight.coerceAtLeast(1.dp))
+                .padding(10.dp),
+        ) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
+            if (showBadge) {
+                Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
+            }
+            Icon(icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
+        }
     }
 }
 
@@ -212,6 +260,7 @@ internal fun CampusHome(
         },
         modifier = Modifier.fillMaxSize(),
         pageBackground = pageBackground,
+        pageBackgroundOf = { route -> if (route == "消息") Color(0xFFF0F1F2) else pageBackground },
     ) { route ->
         when {
             route.startsWith("guide:") -> GuideList({ guide = -1 }, open, ask, route.removePrefix("guide:").toIntOrNull() ?: 0)

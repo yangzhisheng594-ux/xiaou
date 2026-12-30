@@ -1,9 +1,12 @@
 package com.openschedule.core.ui
 
+import android.content.Context
+import android.view.RoundedCorner
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,9 +38,12 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -62,12 +68,20 @@ import kotlin.math.tanh
  *   不再从触摸点编一个假卡片矩形硬做缩放。
  */
 
-/** 点击时登记的起点矩形（root 坐标）、圆角像素、按压内缩比例，以及是否圆钮（走 ButtonZoom 容器变形）。 */
+/**
+ * 转场里按窗口实际尺寸重画的卡面（移植自岱宗 ZoomFace / OriginContentOverlay）：
+ * 卡面材质铺满窗口，文字内容保持原尺寸排在左上，不被截图拉伸、裁字。
+ */
+class ZoomFace(val content: @Composable (Modifier) -> Unit)
+
+/** 点击时登记的起点矩形（root 坐标）、圆角像素、按压内缩比例、是否圆钮（走 ButtonZoom 容器变形），以及可选的自绘卡面。 */
 data class CardZoomOrigin(
     val bounds: Rect,
     val cornerPx: Float,
     val insetFraction: Float = 0f,
     val round: Boolean = false,
+    val face: ZoomFace? = null,
+    val key: Any? = null,
 )
 
 /** 页面推入/返回前，由被点的卡片登记起点；[CardZoomHost] 消费。 */
@@ -75,9 +89,19 @@ object CardZoomOrigins {
     private var pending: CardZoomOrigin? = null
     private var armedAt = 0L
 
-    fun arm(bounds: Rect, cornerPx: Float, insetFraction: Float = 0f, round: Boolean = false) {
+    /** 转场期间被叠加层替身接管的原卡：[BentoCard]/工具卡等拿自己的 key 比对后隐藏，落地同一帧放出来。 */
+    var hiddenKey by mutableStateOf<Any?>(null)
+
+    fun arm(
+        bounds: Rect,
+        cornerPx: Float,
+        insetFraction: Float = 0f,
+        round: Boolean = false,
+        face: ZoomFace? = null,
+        key: Any? = null,
+    ) {
         if (bounds.width > 1f && bounds.height > 1f) {
-            pending = CardZoomOrigin(bounds, cornerPx, insetFraction.coerceIn(0f, 0.08f), round)
+            pending = CardZoomOrigin(bounds, cornerPx, insetFraction.coerceIn(0f, 0.08f), round, face, key)
             armedAt = android.os.SystemClock.uptimeMillis()
         }
     }
@@ -206,7 +230,12 @@ private enum class CardZoomMode { Idle, Push, Pop, SlidePush, SlidePop }
 
 private data class LocalOrigin(val bounds: Rect, val cornerPx: Float, val round: Boolean)
 
-private data class OriginEntry(val origin: LocalOrigin, val snapshot: ImageBitmap?)
+private data class OriginEntry(
+    val origin: LocalOrigin,
+    val snapshot: ImageBitmap?,
+    val face: ZoomFace?,
+    val key: Any? = null,
+)
 
 /** 岱宗 AppPageMotion：无起点子页转场 360ms (0.4, 0, 0.2, 1)。 */
 private fun slideEase(x: Float): Float = cubicBezierEase(0.4f, 0f, 0.2f, 1f, x)
@@ -234,6 +263,76 @@ private const val EXPAND_SECONDS = 0.46f
 private const val SLIDE_SECONDS = 0.36f
 private const val MAX_RAW_FRAME = 0.034f
 
+/** 自绘卡面在窗口里最多跟着放大多少（同岱宗 FACE_ZOOM）：其余靠材质延边，文字不跟着放大好几倍。 */
+private const val FACE_ZOOM = 0.75f
+
+/** 全局是否有 CardZoomHost 正在做窗口转场：宿主据此在转场期间收起底栏，避免底栏浮在遮罩/缩放卡面之上。 */
+object CardZoomActivity {
+    private val hosts = mutableSetOf<Any>()
+    var active by mutableStateOf(false)
+        private set
+
+    internal fun setHostActive(id: Any, on: Boolean) {
+        if (on) hosts.add(id) else hosts.remove(id)
+        val now = hosts.isNotEmpty()
+        if (now != active) active = now
+    }
+}
+
+/** 大圆角要外扩多少才盖住小圆角：两者半径之差的 1 − 1/√2（同岱宗 CORNER_BLEED）。 */
+private const val CORNER_BLEED = 0.2929f
+
+/** 非全屏宿主（内嵌在内容区的二级 CardZoomHost）在接近满屏的最后一段把圆角收回直角。 */
+private const val NESTED_CORNER_SETTLE_START = 0.94f
+
+private fun windowCornerPx(
+    originCornerPx: Float,
+    grown: Float,
+    screenCornerPx: Float,
+    fullBleed: Boolean,
+): Float {
+    val g = grown.coerceIn(0f, 1f)
+    val reference = lerp(originCornerPx, screenCornerPx, g)
+    if (fullBleed) return reference
+    val t = ((g - NESTED_CORNER_SETTLE_START) / (1f - NESTED_CORNER_SETTLE_START)).coerceIn(0f, 1f)
+    val settle = t * t * (3f - 2f * t)
+    return reference * (1f - settle)
+}
+
+/** 物理屏幕圆角（px），照搬岱宗 ScreenCorner.kt：从 Display 同步读，读不到退回框架资源。 */
+@Composable
+private fun rememberScreenCornerPx(): Float {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    return remember(context, density) {
+        val display = runCatching { context.display }.getOrNull()
+        val fromDisplay = display?.let { d ->
+            SCREEN_CORNERS.maxOf { d.getRoundedCorner(it)?.radius ?: 0 }
+        } ?: 0
+        val px = when {
+            fromDisplay > 0 -> fromDisplay
+            else -> resourceCornerPx(context) ?: with(density) { 28.dp.toPx().roundToInt() }
+        }
+        px.coerceAtLeast(0).toFloat()
+    }
+}
+
+private val SCREEN_CORNERS = intArrayOf(
+    RoundedCorner.POSITION_TOP_LEFT,
+    RoundedCorner.POSITION_TOP_RIGHT,
+    RoundedCorner.POSITION_BOTTOM_RIGHT,
+    RoundedCorner.POSITION_BOTTOM_LEFT,
+)
+
+private fun resourceCornerPx(context: Context): Int? {
+    val res = context.resources
+    for (name in arrayOf("rounded_corner_radius_bottom", "rounded_corner_radius")) {
+        val id = res.getIdentifier(name, "dimen", "android")
+        if (id != 0) res.getDimensionPixelSize(id).takeIf { it > 0 }?.let { return it }
+    }
+    return null
+}
+
 /**
  * 页面容器：`targetState` 的深度增加时按 [CardZoomOrigins] 登记的起点展开，深度减少时缩回该起点。
  * 没登记起点时照岱宗默认转场整屏滑入/滑出；同深度切换（底部 Tab）直接切换。
@@ -245,13 +344,14 @@ fun <S> CardZoomHost(
     depthOf: (S) -> Int,
     modifier: Modifier = Modifier,
     pageBackground: Color = Color.White,
+    pageBackgroundOf: ((S) -> Color)? = null,
     content: @Composable (S) -> Unit,
 ) {
-    val density = LocalDensity.current
     val view = LocalView.current
-    val screenCornerPx = with(density) { 28.dp.toPx() }
-    // 顶页窗口铺满的是 Scaffold 内容区（不含状态栏），到满屏时四角必须是直角。
-    val fullCornerPx = 0f
+    // 照岱宗 ScreenCorner.kt：从 Display 同步读物理屏幕圆角，首帧就准（#976）。
+    val screenCornerPx = rememberScreenCornerPx()
+    val backgroundOf: (S) -> Color = pageBackgroundOf ?: { pageBackground }
+    var hostFullBleed by remember { mutableStateOf(false) }
     val saveable = rememberSaveableStateHolder()
 
     // 两个固定槽位（slotA/slotB）轮流承担“顶页/底页”角色。页面在生命周期内留在自己出生的槽位，
@@ -267,6 +367,7 @@ fun <S> CardZoomHost(
     var originCornerPx by remember { mutableFloatStateOf(24f) }
     var originBounds by remember { mutableStateOf<Rect?>(null) }
     var overlaySnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    var overlayFace by remember { mutableStateOf<ZoomFace?>(null) }
     var fullSize by remember { mutableStateOf(IntSize.Zero) }
     var rootOffset by remember { mutableStateOf(Offset.Zero) }
     var slideProgress by remember { mutableFloatStateOf(0f) }
@@ -278,12 +379,30 @@ fun <S> CardZoomHost(
     val windowed = mode == CardZoomMode.Push || mode == CardZoomMode.Pop
     val sliding = mode == CardZoomMode.SlidePush || mode == CardZoomMode.SlidePop
     val baseState = if (topSlot == 0) slotB else slotA
+    val topState = if (topSlot == 0) slotA else slotB
+    val hasOverlay = overlaySnapshot != null || overlayFace != null
+    val hostId = remember { Any() }
+    DisposableEffect(active) {
+        CardZoomActivity.setHostActive(hostId, active)
+        onDispose {
+            if (active) {
+                CardZoomActivity.setHostActive(hostId, false)
+                CardZoomOrigins.hiddenKey = null
+            }
+        }
+    }
 
     Box(
         modifier = modifier
             .onGloballyPositioned {
                 fullSize = it.size
-                rootOffset = it.boundsInRoot().topLeft
+                val bounds = it.boundsInRoot()
+                rootOffset = bounds.topLeft
+                val rootW = view.rootView.width.toFloat()
+                val rootH = view.rootView.height.toFloat()
+                hostFullBleed = rootW > 0f && rootH > 0f &&
+                    bounds.left <= 1f && bounds.top <= 1f &&
+                    bounds.width >= rootW - 2f && bounds.height >= rootH - 2f
             },
     ) {
         LaunchedEffect(targetState) {
@@ -303,6 +422,8 @@ fun <S> CardZoomHost(
                 windowRect = null
                 grown = 1f
                 overlaySnapshot = null
+                overlayFace = null
+                CardZoomOrigins.hiddenKey = null
                 slideProgress = 0f
                 return@LaunchedEffect
             }
@@ -314,6 +435,8 @@ fun <S> CardZoomHost(
                 windowRect = null
                 grown = 1f
                 overlaySnapshot = null
+                overlayFace = null
+                CardZoomOrigins.hiddenKey = null
                 slideProgress = 0f
                 return@LaunchedEffect
             }
@@ -332,6 +455,8 @@ fun <S> CardZoomHost(
                 windowRect = null
                 grown = 1f
                 overlaySnapshot = null
+                overlayFace = null
+                CardZoomOrigins.hiddenKey = null
                 slideProgress = 0f
                 return@LaunchedEffect
             }
@@ -346,6 +471,8 @@ fun <S> CardZoomHost(
                 windowRect = null
                 grown = 1f
                 overlaySnapshot = null
+                overlayFace = null
+                CardZoomOrigins.hiddenKey = null
                 slideProgress = 0f
                 return@LaunchedEffect
             }
@@ -362,6 +489,8 @@ fun <S> CardZoomHost(
                     windowRect = null
                     grown = 1f
                     overlaySnapshot = null
+                    overlayFace = null
+                    CardZoomOrigins.hiddenKey = null
                     slideProgress = 0f
                     val startedAt = withFrameNanos { it }
                     var prevFrame = startedAt
@@ -382,11 +511,16 @@ fun <S> CardZoomHost(
                     return@LaunchedEffect
                 }
                 val origin = clicked.toLocal(rootOffset, fullW, fullH)
-                // 抓被点起点此刻的真实画面；抓不到就退回普通展开（不阻塞动画）。
-                val snapRect = origin.bounds.insetByFraction(clicked.insetFraction)
-                val rootBounds = snapRect.translate(rootOffset.x, rootOffset.y)
-                val snapshot = captureWindowSnapshot(view, rootBounds)
-                origins.addLast(OriginEntry(origin, snapshot))
+                CardZoomOrigins.hiddenKey = clicked.key
+                // 抓被点起点此刻的真实画面；给了自绘卡面就不必截图（文字不拉伸、不裁字）。
+                val snapshot = if (clicked.face == null) {
+                    val snapRect = origin.bounds.insetByFraction(clicked.insetFraction)
+                    val rootBounds = snapRect.translate(rootOffset.x, rootOffset.y)
+                    captureWindowSnapshot(view, rootBounds)
+                } else {
+                    null
+                }
+                origins.addLast(OriginEntry(origin, snapshot, clicked.face, clicked.key))
                 // 旧页留在原槽位当底页（不搬家）；新页放进另一个空槽位成为顶页。
                 val newTop = 1 - curTopSlot
                 if (newTop == 0) slotA = targetState else slotB = targetState
@@ -396,6 +530,7 @@ fun <S> CardZoomHost(
                 originCornerPx = origin.cornerPx
                 originBounds = origin.bounds
                 overlaySnapshot = snapshot
+                overlayFace = clicked.face
                 zoomRound = origin.round
                 grown = 0f
                 windowRect = origin.bounds
@@ -417,12 +552,18 @@ fun <S> CardZoomHost(
                     }
                 } else {
                     val motion = CardMotion(origin.bounds)
+                    var prevFrame = startedAt
+                    var elapsed = 0f
                     while (isActive) {
                         val now = withFrameNanos { it }
+                        val rawDt = ((now - prevFrame) / 1e9f).coerceIn(0f, MAX_RAW_FRAME)
+                        prevFrame = now
+                        elapsed += if (motionScale <= 0.001f) EXPAND_SECONDS else scaled(rawDt)
                         motion.advance(now, fullRect, CardMotion.Mode.Open, motionScale)
                         windowRect = motion.rect
                         grown = motion.grown(origin.bounds, Size(fullW, fullH))
-                        if (motion.settled || now - startedAt > 6_000_000_000L) break
+                        // 照岱宗 ExpandMotion：导航时钟固定 460ms，弹簧不必等完全 settled。
+                        if (motion.settled || elapsed >= EXPAND_SECONDS || now - startedAt > 6_000_000_000L) break
                     }
                 }
                 // 推入结束：清掉底页槽位（它的 rememberSaveable 状态存进 saveable holder），顶页一步没挪过槽位。
@@ -432,6 +573,8 @@ fun <S> CardZoomHost(
                 grown = 1f
                 mode = CardZoomMode.Idle
                 overlaySnapshot = null
+                overlayFace = null
+                CardZoomOrigins.hiddenKey = null
             } else {
                 // 只 peek 不 remove：返回途中被取消（又点回原页）时起点仍然保留，下次返回还能落回原卡片。
                 val entry = origins.lastOrNull()
@@ -443,6 +586,8 @@ fun <S> CardZoomHost(
                     windowRect = null
                     grown = 1f
                     overlaySnapshot = null
+                    overlayFace = null
+                    CardZoomOrigins.hiddenKey = null
                     slideProgress = 0f
                     val startedAt = withFrameNanos { it }
                     var prevFrame = startedAt
@@ -471,6 +616,8 @@ fun <S> CardZoomHost(
                 originCornerPx = origin.cornerPx
                 originBounds = origin.bounds
                 overlaySnapshot = entry.snapshot
+                overlayFace = entry.face
+                CardZoomOrigins.hiddenKey = entry.key
                 zoomRound = origin.round
                 grown = 1f
                 windowRect = fullRect
@@ -494,14 +641,19 @@ fun <S> CardZoomHost(
                     }
                 } else {
                     val motion = CardMotion(fullRect)
+                    var prevFrame = startedAt
+                    var elapsed = 0f
                     while (isActive) {
                         val now = withFrameNanos { it }
+                        val rawDt = ((now - prevFrame) / 1e9f).coerceIn(0f, MAX_RAW_FRAME)
+                        prevFrame = now
+                        elapsed += if (motionScale <= 0.001f) EXPAND_SECONDS else scaled(rawDt)
                         motion.advance(now, origin.bounds, CardMotion.Mode.Pop, motionScale)
                         windowRect = motion.rect
                         grown = motion.grown(origin.bounds, Size(fullW, fullH))
-                        // 照岱宗 OriginContentOverlay：导航时钟结束后弹簧接着走，底页的模糊/压暗跟着 grown 一起恢复，
-                        // 落稳（settled）再交接回真卡片；不再提前结束转场、提前揭掉模糊造成“卡一下”。
-                        if (motion.settled || now - startedAt > 6_000_000_000L) break
+                        // 照岱宗 ExpandMotion：导航时钟固定 460ms 到点收尾，不再等弹簧完全静止，
+                        // 否则卡片已落位但底栏还被叠加层挡着，造成返回末尾“卡一下”。
+                        if (motion.settled || elapsed >= EXPAND_SECONDS || now - startedAt > 6_000_000_000L) break
                     }
                 }
                 origins.removeLastOrNull()
@@ -513,6 +665,8 @@ fun <S> CardZoomHost(
                 windowRect = null
                 grown = 1f
                 overlaySnapshot = null
+                overlayFace = null
+                CardZoomOrigins.hiddenKey = null
             }
         }
 
@@ -554,16 +708,19 @@ fun <S> CardZoomHost(
                                     scaleY = s
                                     translationX = rect.left
                                     translationY = rect.top
-                                    val radius = (originCornerPx + (fullCornerPx - originCornerPx) * grown.coerceIn(0f, 1f)) / s
+                                    // 照岱宗 ExpandTransition.kt：屏幕上的圆角向物理屏幕圆角收敛。
+                                    val radius = windowCornerPx(
+                                        originCornerPx, grown, screenCornerPx, hostFullBleed,
+                                    ) / s
                                     shape = PixelRoundRectShape(
                                         Rect(0f, 0f, winWidth / s, winHeight / s),
                                         radius,
                                     )
                                     clip = true
                                     alpha = when {
-                                        zoomRound && overlaySnapshot != null ->
+                                        zoomRound && hasOverlay ->
                                             ButtonZoom.contentAlpha(grown)
-                                        overlaySnapshot != null ->
+                                        hasOverlay ->
                                             CardZoomHandoff.pageAlpha(grown, mode == CardZoomMode.Pop)
                                         mode == CardZoomMode.Pop ->
                                             ((grown - 0.015f) / (0.06f - 0.015f)).coerceIn(0f, 1f)
@@ -624,7 +781,7 @@ fun <S> CardZoomHost(
                         .zIndex(if (isTop) 2f else 0f)
                         .then(layer)
                         .drawBehind {
-                            if (isTop && windowed) drawRect(pageBackground)
+                            if (isTop && windowed) drawRect(backgroundOf(state))
                         },
                 ) {
                     saveable.SaveableStateProvider(stateKey(state).toString()) {
@@ -650,9 +807,24 @@ fun <S> CardZoomHost(
 
         // 卡面替身：有起点时按窗口画起点真实画面（卡片走 CardZoom 交接，圆钮走 ButtonMorph 面板+图标）。
         val snap = overlaySnapshot
-        if (active && snap != null && windowed) {
+        val face = overlayFace
+        if (active && windowed && (snap != null || face != null)) {
             val round = zoomRound
             val popNow = mode == CardZoomMode.Pop
+            val windowColor = topState?.let(backgroundOf) ?: pageBackground
+            if (!round && face != null) {
+                CardFaceOverlay(
+                    face = face,
+                    rect = { windowRect },
+                    originBounds = originBounds,
+                    originCornerPx = originCornerPx,
+                    grown = { grown },
+                    popping = popNow,
+                    windowColor = windowColor,
+                    screenCornerPx = screenCornerPx,
+                    fullBleed = hostFullBleed,
+                )
+            } else if (snap != null) {
             Canvas(Modifier.fillMaxSize().zIndex(3f)) {
                 val rect = windowRect ?: return@Canvas
                 val winWidth = rect.width.coerceAtLeast(1f)
@@ -661,8 +833,9 @@ fun <S> CardZoomHost(
                 if (round) {
                     val anchor = originBounds ?: return@Canvas
                     val p = grown
-                    val u = p.coerceIn(0f, 1f)
-                    val corner = lerp(anchor.minDimension / 2f, fullCornerPx, u)
+                    val corner = windowCornerPx(
+                        anchor.minDimension / 2f, p, screenCornerPx, hostFullBleed,
+                    )
                     val path = Path().apply {
                         addRoundRect(RoundRect(rect, CornerRadius(corner.coerceAtLeast(0f))))
                     }
@@ -671,7 +844,7 @@ fun <S> CardZoomHost(
                     // 按钮面板：底色从按钮的半透明长成实底（同岱宗 ButtonMorphCover）。
                     val fill = ButtonZoom.coverFill(p)
                     if (fill > 0f) {
-                        drawPath(path, pageBackground.copy(alpha = pageBackground.alpha * fill * coverA))
+                        drawPath(path, windowColor.copy(alpha = windowColor.alpha * fill * coverA))
                     }
                     val fromW = anchor.width.coerceAtLeast(1f)
                     val fromH = anchor.height.coerceAtLeast(1f)
@@ -724,24 +897,33 @@ fun <S> CardZoomHost(
                 } else {
                     val veil = CardZoomHandoff.veilAlpha(grown, popNow)
                     if (veil <= 0f) return@Canvas
-                    val corner = lerp(originCornerPx, fullCornerPx, grown.coerceIn(0f, 1f))
+                    val corner = windowCornerPx(originCornerPx, grown, screenCornerPx, hostFullBleed)
                     val path = Path().apply {
                         addRoundRect(RoundRect(rect, CornerRadius(corner.coerceAtLeast(0f))))
                     }
                     val fill = CardZoomHandoff.fillAlpha(grown, popNow)
                     if (fill > 0f) {
-                        drawPath(path, pageBackground.copy(alpha = pageBackground.alpha * fill * veil))
+                        drawPath(path, windowColor.copy(alpha = windowColor.alpha * fill * veil))
                     }
                     // 照岱宗 OriginContentOverlay：卡面内容等比放大、不拉伸变形；多出来的边缘由窗口裁掉。
+                    // 卡面自己的圆角跟着放大时会比窗口圆角大，四角露底色；四边各外扩 bleed，
+                    // 让卡面圆角整段落在窗口圆角之外，角上只由窗口来裁（同 CORNER_BLEED）。
                     val anchor = originBounds
                     clipPath(path) {
                         if (anchor != null) {
-                            val cover = maxOf(
-                                winWidth / anchor.width.coerceAtLeast(1f),
-                                winHeight / anchor.height.coerceAtLeast(1f),
-                            )
-                            val dw = anchor.width * cover
-                            val dh = anchor.height * cover
+                            val fromW = anchor.width.coerceAtLeast(1f)
+                            val fromH = anchor.height.coerceAtLeast(1f)
+                            var cover = maxOf(winWidth / fromW, winHeight / fromH)
+                            var bleed = 0f
+                            repeat(2) {
+                                bleed = ((originCornerPx * cover - corner).coerceAtLeast(0f) * CORNER_BLEED)
+                                cover = maxOf(
+                                    (winWidth + 2f * bleed) / fromW,
+                                    (winHeight + 2f * bleed) / fromH,
+                                )
+                            }
+                            val dw = fromW * cover
+                            val dh = fromH * cover
                             drawImage(
                                 image = snap,
                                 dstOffset = IntOffset(
@@ -764,6 +946,106 @@ fun <S> CardZoomHost(
                     }
                 }
             }
+            }
+        }
+    }
+}
+
+private class FaceFit(
+    val layoutW: Int,
+    val layoutH: Int,
+    val scale: Float,
+    val bleed: Float,
+    val winW: Float,
+    val winH: Float,
+)
+
+private fun faceFit(rect: Rect?, originBounds: Rect?, originCornerPx: Float, corner: Float): FaceFit? {
+    if (rect == null) return null
+    val winW = rect.width.coerceAtLeast(1f)
+    val winH = rect.height.coerceAtLeast(1f)
+    if (winW <= 1f || winH <= 1f) return null
+    val fromW = originBounds?.width?.coerceAtLeast(1f) ?: winW
+    val fromH = originBounds?.height?.coerceAtLeast(1f) ?: winH
+    val tight = minOf(winW / fromW, winH / fromH).coerceAtLeast(0.01f)
+    val scale = if (tight > 1f) 1f + (tight - 1f) * FACE_ZOOM else tight
+    val bleed = ((originCornerPx * scale - corner).coerceAtLeast(0f) * CORNER_BLEED)
+    val layoutW = ((winW + bleed * 2f) / scale).roundToInt().coerceAtLeast(1)
+    val layoutH = ((winH + bleed * 2f) / scale).roundToInt().coerceAtLeast(1)
+    return FaceFit(layoutW, layoutH, scale, bleed, winW, winH)
+}
+
+/** 自绘卡面叠加层：照岱宗 OriginContentOverlay 用布局 + graphicsLayer 按窗口实时重画卡面，不拿位图拉伸裁字。 */
+@Composable
+private fun CardFaceOverlay(
+    face: ZoomFace,
+    rect: () -> Rect?,
+    originBounds: Rect?,
+    originCornerPx: Float,
+    grown: () -> Float,
+    popping: Boolean,
+    windowColor: Color,
+    screenCornerPx: Float,
+    fullBleed: Boolean,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .zIndex(3f)
+            .graphicsLayer {
+                val r = rect()
+                if (r == null) {
+                    alpha = 0f
+                    return@graphicsLayer
+                }
+                val g = grown()
+                val corner = windowCornerPx(originCornerPx, g, screenCornerPx, fullBleed)
+                translationX = r.left
+                translationY = r.top
+                shape = PixelRoundRectShape(
+                    Rect(0f, 0f, r.width.coerceAtLeast(1f), r.height.coerceAtLeast(1f)),
+                    corner.coerceAtLeast(0f),
+                )
+                clip = true
+                alpha = CardZoomHandoff.veilAlpha(g, popping)
+            }
+            .drawBehind {
+                val r = rect() ?: return@drawBehind
+                val g = grown()
+                val fill = CardZoomHandoff.fillAlpha(g, popping)
+                if (fill > 0f) {
+                    drawRect(windowColor.copy(alpha = windowColor.alpha * fill))
+                }
+            },
+    ) {
+        Box(
+            Modifier
+                .layout { measurable, _ ->
+                    val g = grown()
+                    val corner = windowCornerPx(originCornerPx, g, screenCornerPx, fullBleed)
+                    val fit = faceFit(rect(), originBounds, originCornerPx, corner)
+                    if (fit == null) {
+                        val placeable = measurable.measure(Constraints.fixed(1, 1))
+                        layout(0, 0) { placeable.place(0, 0) }
+                    } else {
+                        val placeable = measurable.measure(Constraints.fixed(fit.layoutW, fit.layoutH))
+                        layout(fit.layoutW, fit.layoutH) { placeable.place(0, 0) }
+                    }
+                }
+                .graphicsLayer {
+                    val g = grown()
+                    val corner = windowCornerPx(originCornerPx, g, screenCornerPx, fullBleed)
+                    val fit = faceFit(rect(), originBounds, originCornerPx, corner)
+                    if (fit != null) {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = fit.scale
+                        scaleY = fit.scale
+                        translationX = -fit.bleed
+                        translationY = -fit.bleed
+                    }
+                },
+        ) {
+            face.content(Modifier.fillMaxSize())
         }
     }
 }

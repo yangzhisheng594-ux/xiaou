@@ -47,10 +47,12 @@ import com.openschedule.core.model.WeekMath
 import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LiquidGlassIconButton
 import com.openschedule.core.ui.LocalIsDarkTheme
+import com.openschedule.core.ui.ZoomFace
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
@@ -146,6 +148,7 @@ private fun BentoCard(
     color: Color,
     icon: ImageVector,
     modifier: Modifier = Modifier,
+    zoomKey: Any? = null,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -160,7 +163,8 @@ private fun BentoCard(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     var bounds by remember { mutableStateOf<Rect?>(null) }
-    val cornerPx = with(LocalDensity.current) { 20.dp.toPx() }
+    val localDensity = LocalDensity.current
+    val cornerPx = with(localDensity) { 20.dp.toPx() }
     // 在 graphicsLayer 里读动画值，按压回弹只重绘图层，不逐帧重组整张卡
     val pressScale = animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
@@ -172,6 +176,7 @@ private fun BentoCard(
         .graphicsLayer {
             scaleX = pressScale.value
             scaleY = pressScale.value
+            alpha = if (zoomKey != null && CardZoomOrigins.hiddenKey == zoomKey) 0f else 1f
         }
         .clip(shape)
         .background(base)
@@ -205,12 +210,78 @@ private fun BentoCard(
             role = Role.Button,
             onClickLabel = onClickLabel,
             onClick = {
-                bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.02f) }
+                bounds?.let { bounds ->
+                    val contentWidth = with(localDensity) { bounds.width.toDp() }
+                    val contentHeight = with(localDensity) { bounds.height.toDp() }
+                    CardZoomOrigins.arm(
+                        bounds = bounds,
+                        cornerPx = cornerPx,
+                        insetFraction = 0.02f,
+                        face = ZoomFace { m ->
+                            BentoFaceBox(color, icon, contentWidth, contentHeight, m, content)
+                        },
+                        key = zoomKey,
+                    )
+                }
                 onClick()
             },
         )
     }
     Box(modifier = m, content = content)
+}
+
+/** 转场里的自绘卡面：材质铺满窗口，内容保持原卡尺寸排在左上，和岱宗 HomeTileFaceBox(contentSize) 同一做法。 */
+@Composable
+private fun BentoFaceBox(
+    color: Color,
+    icon: ImageVector,
+    contentWidth: Dp,
+    contentHeight: Dp,
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val dark = LocalIsDarkTheme.current
+    val ink = if (dark) Color(0xFFF3F5F8) else Color(INK)
+    val tint = tileTint(color, dark)
+    val base = if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.82f)
+    val hairline = ink.copy(alpha = if (dark) 0.10f else 0.07f)
+    val shape = RoundedCornerShape(20.dp)
+    val painter = rememberVectorPainter(icon)
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(base)
+            .drawBehind {
+                val top = tint.copy(alpha = if (dark) 0.08f else 0.07f)
+                val bottom = tint.copy(alpha = if (dark) 0.18f else 0.16f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        0f to top,
+                        1f to bottom,
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height),
+                    ),
+                )
+                val wm = watermarkSizeDp(size.width / density, size.height / density).dp.toPx()
+                translate(left = size.width - wm * 0.86f, top = size.height - wm * 0.86f) {
+                    with(painter) {
+                        draw(
+                            size = Size(wm, wm),
+                            alpha = if (dark) 0.40f else 0.34f,
+                            colorFilter = ColorFilter.tint(tint),
+                        )
+                    }
+                }
+            }
+            .border(1.dp, hairline, shape),
+    ) {
+        Box(
+            Modifier
+                .width(contentWidth.coerceAtLeast(1.dp))
+                .height(contentHeight.coerceAtLeast(1.dp)),
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -225,6 +296,7 @@ private fun BentoTile(entry: TileEntry) {
         onClick = entry.action,
         onClickLabel = entry.title,
         modifier = Modifier.fillMaxSize(),
+        zoomKey = "bento:${entry.title}",
     ) {
         when {
             entry.span.cols >= 2 && entry.span.rows >= 2 -> LargeTileFace(entry, ink, muted, labelColor)
@@ -377,6 +449,7 @@ private fun NoticeTile(item: NoticeItem) {
         onClick = item.onClick,
         onClickLabel = "查看通知公告",
         modifier = Modifier.fillMaxSize(),
+        zoomKey = "notice_tile",
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -941,16 +941,27 @@ fun AppShell(
                 }
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
+                        .fillMaxSize(),
                 ) {
+                  val darkTheme = LocalIsDarkTheme.current
+                  val settingsWindowBg = if (darkTheme) Color.Black
+                  else if (!profileAllSettingsOpen) Color(0xFFF0F1F2) else Color(0xFFF7F7F7)
                   com.openschedule.core.ui.CardZoomHost(
                     targetState = currentPage,
                     stateKey = { it.key },
                     depthOf = { it.depth },
                     modifier = Modifier.fillMaxSize(),
                     pageBackground = shellBg,
+                    pageBackgroundOf = { page ->
+                        when {
+                            page.destId == "settings" -> settingsWindowBg
+                            page.pluginSettingsId != null ->
+                                if (darkTheme) Color.Black else Color(0xFFF7F7F7)
+                            else -> shellBg
+                        }
+                    },
                   ) { page ->
+                    Box(Modifier.fillMaxSize().padding(innerPadding)) {
                     when {
                         page.yktOpen -> YuketangScreen { yktOpen = false }
                         page.browserUrl != null -> CampusBrowser(
@@ -1038,6 +1049,7 @@ fun AppShell(
                             destination.content()
                         }
                     }
+                    }
                   }
                 }
             }
@@ -1067,7 +1079,7 @@ fun AppShell(
                     .padding(bottom = 10.dp)
                     // 和岱宗 ElementAnchor/CoverWhile 一样：面板盖住底栏时只把 alpha 置 0，
                     // 不把 FloatingNav 移出组合。条件移除再重建会让液态玻璃 RenderNode 在首帧闪出白条。
-                    .graphicsLayer { alpha = if (assistantCoversDock) 0f else 1f },
+                    .graphicsLayer { alpha = if (assistantCoversDock || com.openschedule.core.ui.CardZoomActivity.active) 0f else 1f },
             )
             }
 

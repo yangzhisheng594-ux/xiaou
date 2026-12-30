@@ -57,6 +57,8 @@ import com.openschedule.core.ui.CardZoomHost
 import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouInk
+import com.openschedule.core.ui.ZoomFace
+import androidx.compose.ui.unit.Dp
 import com.openschedule.app.hop.HopScreen
 import com.openschedule.app.hop.rememberHopLandmarks
 import com.openschedule.app.hop.GameSound
@@ -237,7 +239,9 @@ private fun GameFeatureCard(
     val top = gameCardTop(color, dark)
     val bottom = gameCardBottom(color, dark)
     var bounds by remember { mutableStateOf<Rect?>(null) }
-    val cornerPx = with(LocalDensity.current) { 26.dp.toPx() }
+    val density = LocalDensity.current
+    val cornerPx = with(density) { 26.dp.toPx() }
+    val zoomKey = "game_feature:$title"
     Box(
         Modifier
             .fillMaxWidth()
@@ -246,6 +250,7 @@ private fun GameFeatureCard(
             .graphicsLayer {
                 scaleX = press.value
                 scaleY = press.value
+                alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else 1f
             }
             .shadow(
                 5.dp, shape, clip = false,
@@ -260,48 +265,87 @@ private fun GameFeatureCard(
                 role = androidx.compose.ui.semantics.Role.Button,
                 onClickLabel = "打开合成华农 2048",
                 onClick = {
-                    bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.02f) }
+                    bounds?.let { bounds ->
+                        val contentWidth = with(density) { bounds.width.toDp() }
+                        val contentHeight = with(density) { bounds.height.toDp() }
+                        CardZoomOrigins.arm(
+                            bounds, cornerPx, 0.02f,
+                            face = ZoomFace { m ->
+                                GameFeatureFaceBox(icon, title, record, top, color, bottom, contentWidth, contentHeight, m)
+                            },
+                            key = zoomKey,
+                        )
+                    }
                     onClick()
                 },
             ),
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.18f),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 20.dp, y = 18.dp)
-                .size(124.dp),
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        GameFeatureCardContent(icon, title, record)
+    }
+}
+
+@Composable
+private fun BoxScope.GameFeatureCardContent(icon: ImageVector, title: String, record: String) {
+    Icon(
+        icon,
+        contentDescription = null,
+        tint = Color.White.copy(alpha = 0.18f),
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .offset(x = 20.dp, y = 18.dp)
+            .size(124.dp),
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, Modifier.size(25.dp), tint = Color.White)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("2048 · 华农风物", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
-                Spacer(Modifier.height(2.dp))
-                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = Color.White)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    record,
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Color.White.copy(alpha = 0.20f))
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                )
-            }
-            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(24.dp), tint = Color.White.copy(alpha = 0.88f))
+            Icon(icon, null, Modifier.size(25.dp), tint = Color.White)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("2048 · 华农风物", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
+            Spacer(Modifier.height(2.dp))
+            Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                record,
+                Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.White.copy(alpha = 0.20f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+        }
+        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(24.dp), tint = Color.White.copy(alpha = 0.88f))
+    }
+}
+
+/** 转场自绘卡面：渐变材质铺满窗口，文字和图标固定按原卡尺寸排在左上。 */
+@Composable
+private fun GameFeatureFaceBox(
+    icon: ImageVector,
+    title: String,
+    record: String,
+    top: Color,
+    color: Color,
+    bottom: Color,
+    contentWidth: Dp,
+    contentHeight: Dp,
+    modifier: Modifier,
+) {
+    Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(top, color, bottom)))) {
+        Box(
+            Modifier
+                .width(contentWidth.coerceAtLeast(1.dp))
+                .height(contentHeight.coerceAtLeast(1.dp)),
+        ) {
+            GameFeatureCardContent(icon, title, record)
         }
     }
 }
@@ -315,7 +359,9 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
     val top = gameCardTop(item.color, dark)
     val bottom = gameCardBottom(item.color, dark)
     var bounds by remember { mutableStateOf<Rect?>(null) }
-    val cornerPx = with(LocalDensity.current) { 22.dp.toPx() }
+    val density = LocalDensity.current
+    val cornerPx = with(density) { 22.dp.toPx() }
+    val zoomKey = "game_card:${item.id}"
     Box(
         modifier = modifier
             .height(148.dp)
@@ -323,6 +369,7 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
             .graphicsLayer {
                 scaleX = press.value
                 scaleY = press.value
+                alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else 1f
             }
             .shadow(
                 4.dp, shape, clip = false,
@@ -337,61 +384,97 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
                 role = androidx.compose.ui.semantics.Role.Button,
                 onClickLabel = item.title,
                 onClick = {
-                    bounds?.let { CardZoomOrigins.arm(it, cornerPx, 0.02f) }
+                    bounds?.let { bounds ->
+                        val contentWidth = with(density) { bounds.width.toDp() }
+                        val contentHeight = with(density) { bounds.height.toDp() }
+                        CardZoomOrigins.arm(
+                            bounds, cornerPx, 0.02f,
+                            face = ZoomFace { m ->
+                                GameColorFaceBox(item, top, bottom, contentWidth, contentHeight, m)
+                            },
+                            key = zoomKey,
+                        )
+                    }
                     onClick()
                 },
             ),
     ) {
-        Icon(
-            item.icon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.16f),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 16.dp, y = 14.dp)
-                .size(94.dp),
+        GameColorCardContent(item)
+    }
+}
+
+@Composable
+private fun BoxScope.GameColorCardContent(item: GameItem) {
+    Icon(
+        item.icon,
+        contentDescription = null,
+        tint = Color.White.copy(alpha = 0.16f),
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .offset(x = 16.dp, y = 14.dp)
+            .size(94.dp),
+    )
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(item.icon, null, Modifier.size(20.dp), tint = Color.White)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            item.title,
+            fontSize = 17.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.1).sp,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        Column(Modifier.fillMaxSize().padding(14.dp)) {
-            Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(item.icon, null, Modifier.size(20.dp), tint = Color.White)
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                item.title,
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.1).sp,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                item.subtitle,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                color = Color.White.copy(alpha = 0.84f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                item.record,
-                Modifier
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(Color.White.copy(alpha = 0.19f))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            item.subtitle,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            color = Color.White.copy(alpha = 0.84f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            item.record,
+            Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(Color.White.copy(alpha = 0.19f))
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 转场自绘卡面：渐变材质铺满窗口，内容固定按原卡尺寸排在左上。 */
+@Composable
+private fun GameColorFaceBox(
+    item: GameItem,
+    top: Color,
+    bottom: Color,
+    contentWidth: Dp,
+    contentHeight: Dp,
+    modifier: Modifier,
+) {
+    Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(top, item.color, bottom)))) {
+        Box(
+            Modifier
+                .width(contentWidth.coerceAtLeast(1.dp))
+                .height(contentHeight.coerceAtLeast(1.dp)),
+        ) {
+            GameColorCardContent(item)
         }
     }
 }
