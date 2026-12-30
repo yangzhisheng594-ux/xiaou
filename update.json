@@ -1,9 +1,14 @@
 {
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha57",
-  "notes": "雨课堂扫码确认后按官方表单换 sessionid，修复一直等待；刷新入口改成整行大按钮，去掉微信返回后被重置为等待中的问题。",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha57/xiaou-0.1.0-alpha57.apk",
-  "title": "小U · 0.1.0-alpha57 雨课堂扫码登录修复",
-  "sizeBytes": 50813743,
-  "sha256": "067c65f3f86e81a7f5132b3a0117a4579b98fa5fb00e0531ee4fda7881b2f7e9",
-  "version": "0.1.0-alpha57"
+  "version": "0.1.0-alpha58",
+  "title": "小U · 0.1.0-alpha58 更新下载修复",
+  "notes": "更新弹窗照岱宗盒子重做：一个「下载并安装」主按钮，下载中显示百分比，下完自动打开安装器。下载失败不关弹层可直接重试，自动切换加速线路，逐条校验 SHA-256。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha58",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha58/xiaou-0.1.0-alpha58.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha58/xiaou-0.1.0-alpha58.apk",
+  "mirrors": [
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha58/xiaou-0.1.0-alpha58.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha58/xiaou-0.1.0-alpha58.apk"
+  ],
+  "sha256": "1d2dc6bc5610095e9c704c556aa246a85e3a0f54aa6242f5b52e6468e88a08c8",
+  "sizeBytes": 50821935
 }
