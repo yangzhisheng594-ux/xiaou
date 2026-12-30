@@ -30,10 +30,16 @@ internal class XiaoUScreenSession(context: android.content.Context) : VoiceInter
     override fun onCreateContentView(): View = FrameLayout(context).also { root = it }
 
     override fun onHandleScreenshot(screenshot: Bitmap?) {
-        if (this.screenshot !== screenshot) this.screenshot?.takeIf { !it.isRecycled }?.recycle()
-        this.screenshot = screenshot
+        // 先移除仍引用旧 Bitmap 的 ImageView，再回收旧图，避免绘制已回收 Bitmap 崩溃。
+        root?.removeAllViews()
+        val previous = this.screenshot
+        if (previous !== screenshot) {
+            this.screenshot = screenshot
+            previous?.takeIf { !it.isRecycled }?.recycle()
+        } else {
+            this.screenshot = screenshot
+        }
         val view = root ?: return
-        view.removeAllViews()
         val bitmap = screenshot
         if (bitmap == null) {
             view.addView(TextView(context).apply {
@@ -81,7 +87,7 @@ internal class XiaoUScreenSession(context: android.content.Context) : VoiceInter
         actions.addView(Button(context).apply { text = "取消"; setOnClickListener { cancelReview() } },
             LinearLayout.LayoutParams(0, dp(52), 1f))
         actions.addView(open, LinearLayout.LayoutParams(0, dp(52), 1.3f))
-        card.addView(actions)
+        card.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         view.addView(card, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
         ).apply { leftMargin = dp(18); rightMargin = dp(18) })
@@ -128,15 +134,20 @@ internal class XiaoUScreenSession(context: android.content.Context) : VoiceInter
     }
 
     private fun cancelReview() {
-        screenshot?.takeIf { !it.isRecycled }?.recycle()
-        screenshot = null
+        // 先撤掉视图与窗口，再回收 Bitmap，防止 ImageView 在隐藏前重绘已回收位图。
+        root?.removeAllViews()
         hide()
+        val old = screenshot
+        screenshot = null
+        old?.takeIf { !it.isRecycled }?.recycle()
     }
 
     override fun onDestroy() {
-        screenshot?.takeIf { !it.isRecycled }?.recycle()
+        root?.removeAllViews()
+        val old = screenshot
         screenshot = null
         root = null
         super.onDestroy()
+        old?.takeIf { !it.isRecycled }?.recycle()
     }
 }

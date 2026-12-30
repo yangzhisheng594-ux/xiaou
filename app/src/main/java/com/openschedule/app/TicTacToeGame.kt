@@ -187,7 +187,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                         val enabled = value == 0 && !over && !(aiMode && turn == 2)
                         Surface(
                             onClick = {
-                                if (enabled) {
+                                if (board[index] == 0 && ticWinner(board) == 0 && !(aiMode && turn == 2)) {
                                     board = board.toMutableList().also { it[index] = turn }
                                     turn = if (turn == 1) 2 else 1
                                     haptics.tick()

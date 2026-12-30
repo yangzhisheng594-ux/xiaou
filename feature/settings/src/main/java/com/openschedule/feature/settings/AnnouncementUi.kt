@@ -1,5 +1,7 @@
 package com.openschedule.feature.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,7 @@ fun AnnouncementDialog(
     openSource: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
+    val hasExternalLink = isValidHttpUrl(announcement.linkUrl)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -92,7 +96,7 @@ fun AnnouncementDialog(
         },
         dismissButton = {
             when {
-                openSource != null && announcement.linkUrl.startsWith("http") -> {
+                openSource != null && hasExternalLink -> {
                     TextButton({ onDismiss(); openSource(announcement.linkUrl) }) {
                         Text(announcement.linkLabel.ifBlank { "查看详情" })
                     }
@@ -120,7 +124,18 @@ fun AnnouncementHistoryScreen(
     val unreadCount = announcements.count { it.id !in readIds }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current.applicationContext
     var selected by remember { mutableStateOf<Announcement?>(null) }
+    val openSource: (String) -> Unit = { url ->
+        if (isValidHttpUrl(url)) {
+            val opened = runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.isSuccess
+            if (!opened) scope.launch { snackbar.showSnackbar("没有可用的浏览器，无法打开链接") }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val ok = store.refresh()
@@ -220,9 +235,16 @@ fun AnnouncementHistoryScreen(
     selected?.let { announcement ->
         AnnouncementDialog(
             announcement = announcement,
+            openSource = openSource,
             onDismiss = { selected = null },
         )
     }
+}
+
+private fun isValidHttpUrl(raw: String): Boolean {
+    val uri = runCatching { Uri.parse(raw.trim()) }.getOrNull() ?: return false
+    val scheme = uri.scheme.orEmpty().lowercase()
+    return (scheme == "https" || scheme == "http") && !uri.host.isNullOrBlank()
 }
 
 @Composable

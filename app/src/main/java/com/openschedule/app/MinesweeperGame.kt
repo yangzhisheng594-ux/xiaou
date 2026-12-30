@@ -55,6 +55,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
     var over by remember(cfgIdx) { mutableStateOf("") }
     var seconds by remember(cfgIdx) { mutableIntStateOf(0) }
     var flagMode by remember(cfgIdx) { mutableStateOf(false) }
+    var isNewBest by remember(cfgIdx) { mutableStateOf(false) }
     var best by remember(cfgIdx) {
         mutableIntStateOf(prefs.getInt(if (cfg.n == 8) "best_minesweeper" else "best_mine10", 0))
     }
@@ -70,6 +71,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
         over = ""
         seconds = 0
         flagMode = false
+        isNewBest = false
         best = prefs.getInt(if (c.n == 8) "best_minesweeper" else "best_mine10", 0)
     }
 
@@ -136,7 +138,8 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             val key = if (cfg.n == 8) "best_minesweeper" else "best_mine10"
             val elapsed = seconds.coerceAtLeast(1)
-            if (best == 0 || elapsed < best) {
+            isNewBest = best == 0 || elapsed < best
+            if (isNewBest) {
                 best = elapsed
                 prefs.edit().putInt(key, best).apply()
             }
@@ -315,7 +318,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "雷区清空！用时 $seconds 秒${if (best == seconds.coerceAtLeast(1)) " · 新纪录" else ""}",
+                    "雷区清空！用时 $seconds 秒${if (isNewBest) " · 新纪录" else ""}",
                     modifier = Modifier.padding(14.dp),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontWeight = FontWeight.SemiBold,

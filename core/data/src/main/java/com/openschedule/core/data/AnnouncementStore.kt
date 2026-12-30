@@ -149,6 +149,7 @@ class AnnouncementStore(context: Context) {
         json.decodeFromString(AnnouncementFeed.serializer(), raw)
             .announcements
             .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+            .distinctBy { it.id }
             .sortedByDescending { it.date }
 
     private companion object {

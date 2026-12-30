@@ -31,6 +31,7 @@ class TimetableStore(context: Context) {
 
     val active: Timetable get() = _timetable.value
 
+    @Synchronized
     fun save(timetable: Timetable) {
         val current = _collection.value
         val targetId = current.activeId
@@ -51,6 +52,7 @@ class TimetableStore(context: Context) {
         save(transform(active))
     }
 
+    @Synchronized
     fun add(name: String, timetable: Timetable? = null): Timetable {
         val current = _collection.value
         val created = (timetable ?: Timetable()).copy(
@@ -64,6 +66,7 @@ class TimetableStore(context: Context) {
         return created
     }
 
+    @Synchronized
     fun switchTo(id: String) {
         val current = _collection.value
         if (id == current.activeId || current.items.none { it.id == id }) return
@@ -71,6 +74,7 @@ class TimetableStore(context: Context) {
     }
 
     /** Returns false when this is the last timetable, which is kept as a fallback. */
+    @Synchronized
     fun delete(id: String): Boolean {
         val current = _collection.value
         if (current.items.size <= 1) return false
@@ -81,6 +85,7 @@ class TimetableStore(context: Context) {
         return true
     }
 
+    @Synchronized
     fun rename(id: String, name: String) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
@@ -91,9 +96,11 @@ class TimetableStore(context: Context) {
         )
     }
 
+    @Synchronized
     fun replaceFromJson(raw: String): Result<Timetable> =
         TimetableJson.decode(raw).onSuccess { save(it.copy(id = active.id)) }
 
+    @Synchronized
     fun exportJson(): String = TimetableJson.encode(active)
 
     private fun load(): TimetableCollection {
@@ -101,6 +108,10 @@ class TimetableStore(context: Context) {
             runCatching { TimetableJson.decodeCollection(file.readText()).getOrThrow() }.getOrNull()
         } else {
             null
+        }
+        if (fromDisk == null && file.exists()) {
+            // 文件损坏时先留一份备份再重建，避免用户课表被静默覆盖得无从找回。
+            runCatching { file.copyTo(File(file.parentFile, "$FILE_NAME.corrupt"), overwrite = true) }
         }
         val loaded = fromDisk ?: loadLegacy() ?: TimetableCollection()
         val normalized = normalize(loaded)

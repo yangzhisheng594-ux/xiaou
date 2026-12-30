@@ -155,13 +155,13 @@ class FeedbackStore(context: Context) {
             put("source", "xiaou")
             put("subject", subject.take(120))
             put("category", category)
-            put("content", content.take(720))
+            put("content", content.take(360))
             if (contact.isNotBlank()) put("contact", contact.take(80))
             put("appVersion", versionName)
             put("platform", platform)
             put("createdAt", createdAt)
-            if (diagnostics.isNotBlank()) put("logs", diagnostics.take(420))
-        }.toString().take(1800)
+            if (diagnostics.isNotBlank()) put("logs", diagnostics.take(180))
+        }.toString()
         return JSONObject().apply {
             put("appVersion", "小U $versionName")
             put("platform", platform)
@@ -172,9 +172,11 @@ class FeedbackStore(context: Context) {
 
     private fun collectDiagnostics(): String = runCatching {
         val file = AppLog.export(appContext)
-        val text = file.readText().takeLast(MAX_LOG_CHARS)
-        file.delete()
-        text
+        try {
+            file.readText().takeLast(MAX_LOG_CHARS)
+        } finally {
+            file.delete()
+        }
     }.getOrDefault("")
 
     private fun postJson(url: String, body: String): HttpResult {

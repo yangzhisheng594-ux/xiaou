@@ -69,10 +69,12 @@ internal fun CampusBrowser(
             bootstrapDone = true
         }
     }
+    val initialUri = remember(start) { Uri.parse(start) }
+    val safeStart = initialUri.scheme.equals("https", ignoreCase = true) && !initialUri.host.isNullOrBlank()
     var web by remember { mutableStateOf<WebView?>(null) }
-    var host by remember { mutableStateOf(Uri.parse(start).host.orEmpty()) }
-    var error by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
+    var host by remember { mutableStateOf(initialUri.host.orEmpty()) }
+    var error by remember { mutableStateOf(if (safeStart) "" else "仅支持打开 HTTPS 网页链接，请从学校门户重新进入。") }
+    var loading by remember { mutableStateOf(safeStart) }
     var slow by remember { mutableStateOf(false) }
     var callback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val context = LocalContext.current
@@ -88,15 +90,18 @@ internal fun CampusBrowser(
     }
     val reload: () -> Unit = {
         val v = web
-        error = ""
+        error = if (safeStart) "" else "仅支持打开 HTTPS 网页链接，请从学校门户重新进入。"
         slow = false
-        loading = v != null
-        v?.reload()
+        loading = v != null && safeStart
+        if (safeStart) v?.reload()
         Unit
     }
     val openInSystem = {
         val url = web?.url ?: start
-        try {
+        val scheme = Uri.parse(url).scheme.orEmpty().lowercase()
+        if (scheme != "https" && scheme != "http") {
+            error = "当前页面不是可打开的网页链接，请复制链接后手动访问。"
+        } else try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
             error = "没有可用的系统浏览器，请安装夸克或其他浏览器后重试。"
@@ -190,11 +195,16 @@ internal fun CampusBrowser(
                         }
                     }
                     setDownloadListener { url, _, _, _, _ ->
-                        if (Uri.parse(url).scheme == "https") runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }.onFailure { error = "请在系统浏览器打开网页下载。" }
+                        val scheme = Uri.parse(url).scheme.orEmpty().lowercase()
+                        if (scheme == "https" || scheme == "http") {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }.onFailure { error = "请在系统浏览器打开网页下载。" }
+                        } else {
+                            error = "该下载链接不受支持，请复制链接后手动访问。"
+                        }
                     }
-                    loadUrl(start)
+                    if (safeStart) loadUrl(start)
                 }
             }, onRelease = { it.stopLoading(); callback?.onReceiveValue(null); callback = null; web = null; it.destroy() })
             // 加载/超时/错误时盖一层明确的状态页，避免学校站点慢或校外连不上时只剩一片白。

@@ -56,11 +56,16 @@ internal const val CARD_URL = "https://ykt.hzau.edu.cn/"
 internal const val PHONE_URL = "https://www.hzau.edu.cn/info/1036/11994.htm"
 
 /** 学校系统统一交给系统浏览器（CAS 登录/重定向兼容性远好于内嵌 WebView）；失败时返回 false 由调用方兜底。 */
-internal fun openSchoolUrl(context: Context, url: String): Boolean = runCatching {
-    context.startActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-}.isSuccess
+internal fun openSchoolUrl(context: Context, url: String): Boolean {
+    val uri = Uri.parse(url)
+    val scheme = uri.scheme.orEmpty().lowercase()
+    if (scheme != "https" && scheme != "http") return false
+    return runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+}
 internal data class CampusTool(val key: String, val title: String, val icon: ImageVector, val hint: String = "")
 internal val sections = linkedMapOf(
     "教务与课程" to listOf(
@@ -120,7 +125,7 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boo
                 val color = tone(tools.indexOf(item))
                 Box(Modifier.weight(1f).testTag("campus_${item.key}").height(if (columns == 4) 84.dp else 76.dp)
                     .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
-                    .clickable { click(item) }.padding(10.dp)) {
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { click(item) }.padding(10.dp)) {
                     Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
                     if (item.key == "scores" && unreadScores) {
                         Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })

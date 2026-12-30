@@ -1360,7 +1360,7 @@ private fun WallpaperBackground(fileName: String?) {
             val loaded = withContext(Dispatchers.IO) {
                 WallpaperCache.load(context, fileName)
             }
-            if (loaded != null) frame = loaded
+            if (loaded != null) frame = loaded else frame = null
         }
     }
 
@@ -1646,9 +1646,11 @@ private fun mergeCalendarIntoTimetable(
     val eventsArr = obj.optJSONArray("events") ?: return "缺少校历事件"
 
     val active = store.active
-    val effectiveSemStartStr = active.semesterStart.ifBlank { payloadSemStart }
-    val semStart = runCatching { LocalDate.parse(effectiveSemStartStr) }.getOrNull()
-        ?: LocalDate.of(2026, 8, 31)
+    val effectiveSemStartStr = sequenceOf(active.semesterStart, payloadSemStart)
+        .map { it.trim() }
+        .firstOrNull { it.isNotBlank() && runCatching { LocalDate.parse(it) }.isSuccess }
+        ?: LocalDate.of(2026, 8, 31).toString()
+    val semStart = LocalDate.parse(effectiveSemStartStr)
     val effectiveTotalWeeks = maxOf(active.totalWeeks, payloadWeeks)
 
     data class GroupKey(
@@ -1798,14 +1800,15 @@ private fun removeCalendarFromTimetable(
 
     val dateStr = obj.optString("date").trim()
     val targetTitle = obj.optString("title").trim()
-    val targetDate = runCatching { LocalDate.parse(dateStr) }.getOrNull()
-    val targetWeek = if (targetDate != null && active.semesterStart.isNotBlank()) {
+    val targetDate = if (dateStr.isBlank()) null else runCatching { LocalDate.parse(dateStr) }.getOrNull()
+    if (dateStr.isNotBlank() && targetDate == null) return "日期格式无效：$dateStr"
+    val targetWeek = if (targetDate != null) {
         val semStart = runCatching { LocalDate.parse(active.semesterStart) }.getOrNull()
-        if (semStart != null && !targetDate.isBefore(semStart)) {
-            ((ChronoUnit.DAYS.between(semStart, targetDate) / 7).toInt() + 1).takeIf { it in 1..active.totalWeeks }
-        } else {
-            null
-        }
+            ?: return "当前课表未设置有效的学期开始日期，无法按周移除"
+        if (targetDate.isBefore(semStart)) return "该日期早于当前学期，无法从课表移除"
+        ((ChronoUnit.DAYS.between(semStart, targetDate) / 7).toInt() + 1)
+            .takeIf { it in 1..active.totalWeeks }
+            ?: return "该日期不在当前课表周次范围内"
     } else {
         null
     }

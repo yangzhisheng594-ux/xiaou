@@ -73,6 +73,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     var targets by remember { mutableStateOf<List<Position>>(emptyList()) }
     var aiMode by rememberSaveable { mutableStateOf(true) }
     var thinking by remember { mutableStateOf(false) }
+    var winRecorded by remember { mutableStateOf(false) }
     var wins by remember { mutableIntStateOf(prefs.getInt("xiangqi_wins", 0)) }
 
     var snap by remember { mutableStateOf(game.snapshot()) }
@@ -87,6 +88,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
         selected = null
         targets = emptyList()
         thinking = false
+        winRecorded = false
         version++
     }
 
@@ -124,7 +126,8 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
 
     LaunchedEffect(snap.status, aiMode) {
         val st = snap.status
-        if (aiMode && st is XiangqiStatus.Over && st.winner == Side.RED) {
+        if (aiMode && st is XiangqiStatus.Over && st.winner == Side.RED && !winRecorded) {
+            winRecorded = true
             wins++
             prefs.edit().putInt("xiangqi_wins", wins).apply()
         }
@@ -158,8 +161,14 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                     else -> 2
                 }
                 var changed = false
+                val wasRedWin = aiMode && over?.winner == Side.RED
                 repeat(steps) { if (game.undo()) changed = true }
                 if (changed) {
+                    if (wasRedWin && winRecorded) {
+                        winRecorded = false
+                        wins = (wins - 1).coerceAtLeast(0)
+                        prefs.edit().putInt("xiangqi_wins", wins).apply()
+                    }
                     snap = game.snapshot()
                     selected = null
                     targets = emptyList()
@@ -167,7 +176,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                     version++
                     haptics.tick()
                 }
-            }, enabled = playing && snap.canUndo && !thinking) { Text("悔棋") }
+            }, enabled = snap.canUndo && !thinking) { Text("悔棋") }
             TextButton({ reset() }) { Text("重开") }
         },
     ) {

@@ -45,13 +45,16 @@ internal suspend fun captureWindowSnapshot(view: View, boundsInRoot: Rect): Imag
     }
     val result = CompletableDeferred<ImageBitmap?>()
     val handler = Handler(Looper.getMainLooper())
+    var abandoned = false
     try {
         android.view.PixelCopy.request(
             activity.window,
             AndroidRect(left, top, right, bottom),
             bitmap,
             { code ->
-                if (code == android.view.PixelCopy.SUCCESS) {
+                if (abandoned) {
+                    bitmap.recycle()
+                } else if (code == android.view.PixelCopy.SUCCESS) {
                     result.complete(bitmap.asImageBitmap())
                 } else {
                     bitmap.recycle()
@@ -64,7 +67,14 @@ internal suspend fun captureWindowSnapshot(view: View, boundsInRoot: Rect): Imag
         bitmap.recycle()
         result.complete(null)
     }
-    return withTimeoutOrNull(70L) { result.await() }
+    return try {
+        withTimeoutOrNull(70L) { result.await() }
+    } finally {
+        if (!result.isCompleted) {
+            // PixelCopy 的窗口可能仍在写入该 Bitmap，不能立刻 recycle；等回调到达后由回调回收。
+            abandoned = true
+        }
+    }
 }
 
 private fun Context.findActivity(): Activity? {

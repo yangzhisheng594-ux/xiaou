@@ -59,7 +59,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -73,6 +77,7 @@ import com.openschedule.core.data.FeedbackStore
 import com.openschedule.core.data.FeedbackSubmitResult
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.LocalIsDarkTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -126,7 +131,7 @@ internal fun FeedbackFormScreen(
     var includeDiagnostics by rememberSaveable(subject) { mutableStateOf(initialDraft.includeDiagnostics) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var submitted by remember { mutableStateOf<FeedbackEntry?>(null) }
+    var submittedId by rememberSaveable(subject) { mutableStateOf<String?>(null) }
     var copiedContact by remember { mutableStateOf<String?>(null) }
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
     val scope = rememberCoroutineScope()
@@ -139,8 +144,8 @@ internal fun FeedbackFormScreen(
         }
     }
 
-    LaunchedEffect(subject, category, content, contact, includeDiagnostics, submitted) {
-        if (submitted == null) {
+    LaunchedEffect(subject, category, content, contact, includeDiagnostics, submittedId) {
+        if (submittedId == null) {
             store.saveDraft(FeedbackDraft(subject, category, content, contact, includeDiagnostics))
         }
     }
@@ -160,7 +165,7 @@ internal fun FeedbackFormScreen(
         category = FeedbackCategories.first()
         includeDiagnostics = true
         error = null
-        submitted = null
+        submittedId = null
     }
 
     Box(modifier = Modifier.fillMaxSize().background(pageBg)) {
@@ -206,7 +211,7 @@ internal fun FeedbackFormScreen(
                     .padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                val done = submitted
+                val done = submittedId
                 if (done == null) {
                     Column(
                         modifier = Modifier
@@ -317,6 +322,7 @@ internal fun FeedbackFormScreen(
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,
                                 color = FbError,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
 
@@ -331,15 +337,18 @@ internal fun FeedbackFormScreen(
                                 error = null
                                 submitting = true
                                 scope.launch {
-                                    when (val result = store.submit(subject, category, content, contact, includeDiagnostics)) {
-                                        is FeedbackSubmitResult.Success -> {
-                                            submitted = result.entry
+                                    try {
+                                        when (val result = store.submit(subject, category, content, contact, includeDiagnostics)) {
+                                            is FeedbackSubmitResult.Success -> submittedId = result.entry.id
+                                            is FeedbackSubmitResult.Failure -> error = result.message
                                         }
-                                        is FeedbackSubmitResult.Failure -> {
-                                            error = result.message
-                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        error = "提交失败，请稍后重试"
+                                    } finally {
+                                        submitting = false
                                     }
-                                    submitting = false
                                 }
                             },
                         )
@@ -388,7 +397,7 @@ internal fun FeedbackFormScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "反馈编号 ${done.id}",
+                            text = "反馈编号 $done",
                             fontSize = 12.sp,
                             color = muted.copy(alpha = 0.75f),
                         )
@@ -408,8 +417,10 @@ internal fun FeedbackFormScreen(
                     dark = dark,
                     copiedContact = copiedContact,
                     onCopy = { contact ->
-                        clipboard?.setPrimaryClip(ClipData.newPlainText(contact.label, contact.value))
-                        copiedContact = contact.value
+                        clipboard?.let { manager ->
+                            manager.setPrimaryClip(ClipData.newPlainText(contact.label, contact.value))
+                            copiedContact = contact.value
+                        }
                     },
                 )
 
@@ -469,6 +480,8 @@ private fun FbCategoryChip(
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics { this.selected = selected }
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -477,6 +490,7 @@ private fun FbCategoryChip(
                 onClick = onClick,
             )
             .padding(horizontal = 14.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(text = label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = fg)
     }
@@ -615,6 +629,7 @@ private fun FbContactCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
+                    .defaultMinSize(minHeight = 48.dp)
                     .fbPressable(onClick = { onCopy(contact) })
                     .padding(horizontal = 4.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -775,6 +790,7 @@ private fun Modifier.fbPressable(onClick: () -> Unit, enabled: Boolean = true): 
             interactionSource = interaction,
             indication = null,
             enabled = enabled,
+            role = Role.Button,
             onClick = onClick,
         )
         .drawWithContent {

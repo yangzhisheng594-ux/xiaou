@@ -114,15 +114,10 @@ private fun YktTop(title: String, subtitle: String = "", onBack: (() -> Unit)? =
 private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktRegion) -> Unit, onLogged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingRegion by remember { mutableStateOf<YktRegion?>(null) }
+    val initialPending = remember { store.pendingLogin() }
+    var pendingRegion by remember { mutableStateOf(initialPending?.first) }
     var ticket by remember {
-        val pending = store.pendingLogin()
-        mutableStateOf(
-            pending?.let { (r, token) ->
-                pendingRegion = r
-                YktQrTicket("", token)
-            },
-        )
+        mutableStateOf(initialPending?.second?.let { YktQrTicket("", it) })
     }
     var status by remember { mutableStateOf(if (ticket != null) "检测到刚才的微信授权仍在有效期内，等待确认…" else "") }
     var error by remember { mutableStateOf("") }
@@ -237,6 +232,14 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onRegion: (YktR
 private const val YKT_DESKTOP_UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+private inline fun <T> yktResult(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}
+
 /** 内置网页登录：打开雨课堂官方网页版（账号密码登录），登录后从 WebView 的 Cookie 取回 sessionid。 */
 @Composable
 private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () -> Unit) {
@@ -279,11 +282,18 @@ private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () 
                                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                 return true
                             }
-                            return false
+                            val scheme = request.url.scheme.orEmpty().lowercase()
+                            if (scheme == "https" || scheme == "http") return false
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            return true
                         }
                     }
                     loadUrl(region.base + "/web")
                 }
+            },
+            onRelease = { webView ->
+                webView.stopLoading()
+                webView.destroy()
             },
         )
     }
@@ -294,8 +304,6 @@ private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () 
             val cookies = buildList {
                 add(cm.getCookie(region.base + "/web").orEmpty())
                 add(cm.getCookie(region.base).orEmpty())
-                add(cm.getCookie("https://www.yuketang.cn").orEmpty())
-                add(cm.getCookie("https://changjiang.yuketang.cn").orEmpty())
             }.joinToString(";")
             val sid = cookies.split(";").map { it.trim() }
                 .mapNotNull { part ->
@@ -308,7 +316,7 @@ private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () 
             if (sid.isEmpty()) continue
             var user: YktUser? = null
             for (i in 0 until 2) {
-                user = runCatching { YktClient.verify(region, sid) }.getOrNull()
+                user = yktResult { YktClient.verify(region, sid) }.getOrNull()
                 if (user != null) break
                 delay(400)
             }
@@ -327,15 +335,23 @@ private fun saveQrToGallery(context: Context, bitmap: Bitmap): Boolean = runCatc
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, "xiaou_yuketang_qr_${System.currentTimeMillis()}.png")
         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/小U")
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/小U")
+        }
         put(MediaStore.Images.Media.IS_PENDING, 1)
     }
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-    val ok = resolver.openOutputStream(uri)?.use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) } ?: false
+    val ok = runCatching {
+        resolver.openOutputStream(uri)?.use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) } ?: false
+    }.getOrDefault(false)
+    if (!ok) {
+        runCatching { resolver.delete(uri, null, null) }
+        return false
+    }
     values.clear()
     values.put(MediaStore.Images.Media.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
-    ok
+    runCatching { resolver.update(uri, values, null, null) }
+    true
 }.getOrDefault(false)
 
 private fun openWeChat(context: Context) {
@@ -364,7 +380,7 @@ private fun CourseListPane(
     LaunchedEffect(reload, client, region) {
         courses = null
         error = ""
-        runCatching { client.courses() }
+        yktResult { client.courses() }
             .onSuccess { courses = it }
             .onFailure {
                 error = it.message ?: "加载失败"
@@ -389,7 +405,7 @@ private fun CourseListPane(
             OutlinedButton({ reload++ }, Modifier.padding(top = 12.dp)) { Text("重试") }
         }
         else -> LazyColumn(Modifier.fillMaxSize()) {
-            items(courses.orEmpty(), key = { it.classroomId + it.courseId }) { c ->
+            items(courses.orEmpty()) { c ->
                 Column(Modifier.fillMaxWidth().clickable { onOpenCourse(c) }.padding(horizontal = 20.dp, vertical = 14.dp)) {
                     Text(c.name.ifBlank { c.className }, fontWeight = FontWeight.Medium, fontSize = 16.sp)
                     Text(
@@ -448,7 +464,7 @@ private fun ActivitiesTab(client: YktClient, region: YktRegion, course: YktCours
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, client) {
         list = null; error = null
-        runCatching { client.activities(course.classroomId) }
+        yktResult { client.activities(course.classroomId) }
             .onSuccess { list = it }
             .onFailure { error = it.message ?: "加载失败" }
     }
@@ -458,7 +474,7 @@ private fun ActivitiesTab(client: YktClient, region: YktRegion, course: YktCours
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("暂无课堂记录", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                items(data, key = { it.id }) { a ->
+                items(data) { a ->
                     Column(Modifier.fillMaxWidth().clickable { onOpenLesson(a) }.padding(horizontal = 20.dp, vertical = 12.dp)) {
                         Text(a.title.ifBlank { "课堂记录" }, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -480,7 +496,7 @@ private fun HomeworkTab(client: YktClient, course: YktCourse) {
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, client) {
         progress = null; error = null
-        runCatching { client.courseProgress(course.classroomId, course.courseId) }
+        yktResult { client.courseProgress(course.classroomId, course.courseId) }
             .onSuccess { progress = it }
             .onFailure { error = it.message ?: "加载失败" }
     }
@@ -495,7 +511,7 @@ private fun HomeworkTab(client: YktClient, course: YktCourse) {
                     )
                 }
             }
-            items(leaves, key = { it.leafId }) { lf ->
+            items(leaves) { lf ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Text(lf.name, fontWeight = FontWeight.Medium)
                     val bits = mutableListOf<String>()
@@ -519,7 +535,7 @@ private fun DiscussionTab(client: YktClient, course: YktCourse) {
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, client) {
         data = null; error = null
-        runCatching { client.announcements(course.classroomId) to client.topics(course.classroomId) }
+        yktResult { client.announcements(course.classroomId) to client.topics(course.classroomId) }
             .onSuccess { data = it }
             .onFailure { error = it.message ?: "加载失败" }
     }
@@ -562,7 +578,7 @@ private fun ScoresTab(client: YktClient, course: YktCourse) {
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, client) {
         progress = null; error = null
-        runCatching { client.courseProgress(course.classroomId, course.courseId) }
+        yktResult { client.courseProgress(course.classroomId, course.courseId) }
             .onSuccess { progress = it }
             .onFailure { error = it.message ?: "加载失败" }
     }
@@ -572,7 +588,7 @@ private fun ScoresTab(client: YktClient, course: YktCourse) {
             if (scored.isEmpty()) {
                 item { Text("该课程暂无可显示的学情分数。", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            items(scored, key = { it.leafId }) { lf ->
+            items(scored) { lf ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Text(lf.name, fontWeight = FontWeight.Medium)
                     val bits = mutableListOf<String>()
@@ -600,10 +616,10 @@ private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane:
 
     LaunchedEffect(reload, client, lesson.id) {
         presentations = null; replay = null; score = null; error = null
-        runCatching {
-            val p = runCatching { client.lessonSummary(lesson.id) }.getOrElse { emptyList() }
-            val r = runCatching { client.replay(lesson.id) }.getOrNull()
-            val s = runCatching { client.scoreDetail(lesson.id) }.getOrNull()
+        yktResult {
+            val p = yktResult { client.lessonSummary(lesson.id) }.getOrElse { emptyList() }
+            val r = yktResult { client.replay(lesson.id) }.getOrNull()
+            val s = yktResult { client.scoreDetail(lesson.id) }.getOrNull()
             Triple(p, r, s)
         }.onSuccess { (p, r, s) -> presentations = p; replay = r; score = s }
             .onFailure { error = it.message ?: "加载失败" }
@@ -635,7 +651,7 @@ private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane:
             if (pres.isEmpty()) {
                 item { Text("这节课没有可回看的课件。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            items(pres, key = { it.id }) { p ->
+            items(pres) { p ->
                 Row(Modifier.fillMaxWidth().clickable { openPresentation = p }.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(p.title.ifBlank { "课件" }, fontWeight = FontWeight.Medium)
@@ -678,7 +694,7 @@ private fun PresentationPane(client: YktClient, lessonId: String, presentation: 
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, client, presentation.id) {
         slides = null; error = null
-        runCatching { client.slides(presentation.id, lessonId) }
+        yktResult { client.slides(presentation.id, lessonId) }
             .onSuccess { slides = it }
             .onFailure { error = it.message ?: "加载失败" }
     }
@@ -689,7 +705,7 @@ private fun PresentationPane(client: YktClient, lessonId: String, presentation: 
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("这份课件没有可显示的页面。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
             LazyVerticalGrid(columns = GridCells.Fixed(2), Modifier.fillMaxSize().padding(8.dp)) {
-                items(data, key = { it.index }) { s ->
+                items(data) { s ->
                     Column(Modifier.padding(4.dp)) {
                         RemoteImage(absUrl(client.region.base, s.cover), Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                         Text(
@@ -706,6 +722,7 @@ private fun PresentationPane(client: YktClient, lessonId: String, presentation: 
 @Composable
 private fun RemoteImage(url: String, modifier: Modifier) {
     val bmp by produceState<Bitmap?>(null, url) {
+        value = null
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()

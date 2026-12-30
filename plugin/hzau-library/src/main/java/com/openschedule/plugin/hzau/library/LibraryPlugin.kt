@@ -78,9 +78,15 @@ class LibraryPlugin : HostPlugin {
     }
 
     private fun openExternalUrl(context: Context, url: String) {
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme.orEmpty().lowercase()
+        if (scheme != "https" && scheme != "http") {
+            Toast.makeText(context, "链接不受支持", Toast.LENGTH_SHORT).show()
+            return
+        }
         runCatching {
             context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                Intent(Intent.ACTION_VIEW, uri).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
             )

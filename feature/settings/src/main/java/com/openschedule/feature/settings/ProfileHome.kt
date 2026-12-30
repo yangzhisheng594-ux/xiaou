@@ -101,6 +101,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -405,7 +406,7 @@ internal fun ProfileHome(
             onDismissRequest = { confirmLogout = false },
             containerColor = cardBg,
             title = { Text("确认退出") },
-            text = { Text("账号和缓存会保留，之后可重新登录。", color = muted, fontSize = 14.sp) },
+            text = { Text("退出后将清空本机保存的学号、密码、登录令牌与成绩缓存，之后可重新登录。", color = muted, fontSize = 14.sp) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLogout = false
@@ -922,28 +923,41 @@ private fun DzhLoginCard(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "发送验证码",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (loading) DzhPrimary.copy(alpha = 0.4f) else DzhPrimary,
+                Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = !loading) {
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(enabled = !loading, role = Role.Button) {
                             val sid = mfaSessionId ?: return@clickable
                             loading = true
+                            statusText = "正在发送验证码…"
                             scope.launch {
-                                val r = store?.sendSmsCode(sid)
-                                loading = false
-                                statusText = if (r?.isSuccess == true) {
-                                    "验证码已发送"
-                                } else {
-                                    "发送失败：${r?.exceptionOrNull()?.message ?: "未知错误"}"
+                                try {
+                                    val r = store?.sendSmsCode(sid)
+                                    statusText = if (r?.isSuccess == true) {
+                                        "验证码已发送"
+                                    } else {
+                                        "发送失败：${r?.exceptionOrNull()?.message ?: "未知错误"}"
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    statusText = "发送失败，请稍后重试"
+                                } finally {
+                                    loading = false
                                 }
                             }
                         }
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                )
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "发送验证码",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (loading) DzhPrimary.copy(alpha = 0.4f) else DzhPrimary,
+                    )
+                }
             }
         }
         error?.let {
@@ -969,33 +983,44 @@ private fun DzhLoginCard(
                     error = "请输入学号和密码"
                     return@DzhPrimaryButton
                 }
+                if (mfaSessionId != null && smsCode.isBlank()) {
+                    error = "请输入短信验证码"
+                    return@DzhPrimaryButton
+                }
                 val target = store ?: return@DzhPrimaryButton
                 loading = true
                 error = null
                 scope.launch {
-                    val sid = mfaSessionId
-                    val res = if (sid != null && smsCode.isNotBlank()) {
-                        target.submitSmsCode(username.trim(), password, sid, smsCode)
-                    } else {
-                        target.loginAndVerify(username.trim(), password)
-                    }
-                    loading = false
-                    when (res) {
-                        is CampusLoginResult.Success -> {
-                            mfaSessionId = null
-                            smsCode = ""
-                            statusText = null
-                            onLoggedIn()
+                    try {
+                        val sid = mfaSessionId
+                        val res = if (sid != null) {
+                            target.submitSmsCode(username.trim(), password, sid, smsCode.trim())
+                        } else {
+                            target.loginAndVerify(username.trim(), password)
                         }
-                        is CampusLoginResult.MfaRequired -> {
-                            mfaSessionId = res.sessionId
-                            mfaPhone = res.phone
-                            statusText = "请获取并填写短信验证码"
-                            error = null
+                        when (res) {
+                            is CampusLoginResult.Success -> {
+                                mfaSessionId = null
+                                smsCode = ""
+                                statusText = null
+                                onLoggedIn()
+                            }
+                            is CampusLoginResult.MfaRequired -> {
+                                mfaSessionId = res.sessionId
+                                mfaPhone = res.phone
+                                statusText = "请获取并填写短信验证码"
+                                error = null
+                            }
+                            is CampusLoginResult.Error -> {
+                                error = "登录失败：${res.message}"
+                            }
                         }
-                        is CampusLoginResult.Error -> {
-                            error = "登录失败：${res.message}"
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        error = "登录失败，请稍后重试"
+                    } finally {
+                        loading = false
                     }
                 }
             },
@@ -1273,6 +1298,7 @@ private fun Modifier.pressOverlay(
             interactionSource = interaction,
             indication = null,
             enabled = enabled,
+            role = Role.Button,
             onClick = onClick,
         )
         .drawWithContent {

@@ -30,8 +30,8 @@ object WeekMath {
         totalWeeks: Int,
         fallback: Int = 1,
     ): Int {
-        if (semesterStart == null) return fallback.coerceIn(1, totalWeeks)
-        return weekOf(today, semesterStart).coerceIn(1, totalWeeks)
+        if (semesterStart == null) return fallback.coerceIn(1, totalWeeks.coerceAtLeast(1))
+        return weekOf(today, semesterStart).coerceIn(1, totalWeeks.coerceAtLeast(1))
     }
 
     /** Position of an ISO weekday in the visible columns, starting from [weekStartDay]. */

@@ -116,24 +116,27 @@ class CampusAccountStore(context: Context) {
     fun save(
         username: String,
         password: String,
-        portalToken: String = current.portalToken,
-        jwxtToken: String = current.jwxtToken,
-        displayName: String = current.displayName,
-        casTgc: String = current.casTgc,
-        casIdToken: String = current.casIdToken,
-        phone: String = current.phone,
+        portalToken: String? = null,
+        jwxtToken: String? = null,
+        displayName: String? = null,
+        casTgc: String? = null,
+        casIdToken: String? = null,
+        phone: String? = null,
     ) {
+        val newUsername = username.trim()
+        val sameUser = newUsername == current.username
+        val fallback = current.takeIf { sameUser }
         val next = CampusAccount(
-            username = username.trim(),
+            username = newUsername,
             password = password,
-            portalToken = portalToken,
-            jwxtToken = jwxtToken,
-            displayName = displayName.trim(),
-            casTgc = casTgc.trim(),
-            casIdToken = casIdToken.trim(),
-            phone = phone.trim(),
+            portalToken = portalToken ?: fallback?.portalToken.orEmpty(),
+            jwxtToken = jwxtToken ?: fallback?.jwxtToken.orEmpty(),
+            displayName = (displayName ?: fallback?.displayName.orEmpty()).trim(),
+            casTgc = (casTgc ?: fallback?.casTgc.orEmpty()).trim(),
+            casIdToken = (casIdToken ?: fallback?.casIdToken.orEmpty()).trim(),
+            phone = (phone ?: fallback?.phone.orEmpty()).trim(),
         )
-        val switched = next.username != current.username
+        val switched = !sameUser
         val editor = prefs.edit()
             .putString(K_USERNAME, next.username)
             .putString(K_PASSWORD, next.password)
@@ -144,7 +147,7 @@ class CampusAccountStore(context: Context) {
             .putString(K_CAS_ID_TOKEN, next.casIdToken)
             .putString(K_PHONE, next.phone)
         if (switched) {
-            editor.remove("schoolScores")
+            editor.remove("schoolScores").remove(K_EXAMS_JSON)
             _scores.value = ScoreSnapshot()
         }
         editor.apply()
@@ -251,7 +254,8 @@ class CampusAccountStore(context: Context) {
                 formBody = "username=${URLEncoder.encode(mobile, "UTF-8")}",
             )
             val obj = runCatching { JSONObject(sendBody) }.getOrNull()
-            val dataObj = obj?.optJSONObject("data")
+                ?: error("发送验证码失败，请稍后重试")
+            val dataObj = obj.optJSONObject("data")
             val errMsg = dataObj?.optString("error").orEmpty().trim()
                 .ifBlank { obj?.optString("error").orEmpty().trim() }
             if (errMsg.isNotBlank()) {
@@ -491,8 +495,10 @@ class CampusAccountStore(context: Context) {
             }
             if (status in listOf(301, 302, 303, 307, 308) && !location.isNullOrBlank()) {
                 currentUrl = URL(u, location).toString()
-                currentMethod = "GET"
-                currentBody = null
+                if (status != 307 && status != 308) {
+                    currentMethod = "GET"
+                    currentBody = null
+                }
             } else {
                 return currentUrl to bodyText
             }
@@ -557,8 +563,12 @@ class CampusAccountStore(context: Context) {
             else -> JSONObject()
         }
         if (code == 22) {
+            val sessionId = data.optString("sessionId")
+            if (sessionId.isBlank()) {
+                return CampusLoginResult.Error("短信验证会话缺失，请重新登录")
+            }
             return CampusLoginResult.MfaRequired(
-                sessionId = data.optString("sessionId"),
+                sessionId = sessionId,
                 phone = data.optString("phone"),
             )
         }
@@ -580,7 +590,9 @@ class CampusAccountStore(context: Context) {
         }.getOrDefault("")
 
         synchronized(this) {
-            if (expected != null && current !== expected) return CampusLoginResult.Error("账号状态已变化，请重试")
+            if (expected != null && (current.username != expected.username || !current.isConfigured)) {
+                return CampusLoginResult.Error("账号状态已变化，请重试")
+            }
             val same = u == current.username
             save(username = u, password = p, portalToken = token, jwxtToken = "", displayName = name,
                 casTgc = if (same) current.casTgc else "", casIdToken = if (same) current.casIdToken else "",
@@ -659,7 +671,7 @@ class CampusAccountStore(context: Context) {
             }
 
             var resp = requestOnce(token, jwxt)
-            if (resp.optInt("code", -1) != 2 && !automatic && acc.portalToken.isNotBlank()) {
+            if (resp.optInt("code", -1) != 2 && !automatic && acc.portalToken.isNotBlank() && acc.password.isNotBlank()) {
                 when (val relogin = loginAndVerify(acc.username, acc.password, acc)) {
                     is CampusLoginResult.Success -> {
                         check(current.username == acc.username) { "账号已变化" }
@@ -720,8 +732,11 @@ class CampusAccountStore(context: Context) {
                     IllegalStateException("教务直连需要学号密码授权，请在「设置」使用学号密码登录一次"),
                 )
             }
-            when (val res = loginAndVerify(acc.username, acc.password)) {
+            when (val res = loginAndVerify(acc.username, acc.password, acc)) {
                 is CampusLoginResult.Success -> {
+                    if (current.username != acc.username) {
+                        return@withContext Result.failure(IllegalStateException("账号已变化，请重新查询"))
+                    }
                     token = current.portalToken
                     jwxt = current.jwxtToken
                 }
@@ -746,9 +761,10 @@ class CampusAccountStore(context: Context) {
             }
 
             var resp = requestOnce(token, jwxt)
-            if (resp.optInt("code", -1) != 2) {
-                when (val relogin = loginAndVerify(acc.username, acc.password)) {
+            if (resp.optInt("code", -1) != 2 && acc.password.isNotBlank()) {
+                when (val relogin = loginAndVerify(acc.username, acc.password, acc)) {
                     is CampusLoginResult.Success -> {
+                        check(current.username == acc.username) { "账号已变化，请重新查询" }
                         token = current.portalToken
                         jwxt = current.jwxtToken
                         resp = requestOnce(token, jwxt)
@@ -761,17 +777,20 @@ class CampusAccountStore(context: Context) {
                 error(resp.optString("msg").ifBlank { "考试接口返回异常（code=${resp.optInt("code")}）" })
             }
             val newJwxt = resp.optString("token").trim()
-            if (newJwxt.isNotBlank() && newJwxt != current.jwxtToken) {
-                save(
-                    username = current.username,
-                    password = current.password,
-                    portalToken = token,
-                    jwxtToken = newJwxt,
-                    displayName = current.displayName,
-                )
-            }
             val arrJson = (resp.optJSONArray("data") ?: org.json.JSONArray()).toString()
-            prefs.edit().putString(K_EXAMS_JSON, arrJson).apply()
+            synchronized(this@CampusAccountStore) {
+                check(current.username == acc.username && current.isConfigured) { "账号已变化，请重新查询" }
+                if (newJwxt.isNotBlank() && newJwxt != current.jwxtToken) {
+                    save(
+                        username = current.username,
+                        password = current.password,
+                        portalToken = token,
+                        jwxtToken = newJwxt,
+                        displayName = current.displayName,
+                    )
+                }
+                prefs.edit().putString(K_EXAMS_JSON, arrJson).apply()
+            }
             arrJson
         }
     }
@@ -797,6 +816,9 @@ class CampusAccountStore(context: Context) {
         for ((y, t) in candidates) {
             val result = fetchTimetableFromLion(y, t)
             if (result.isSuccess) {
+                if (current.username != acc.username || !current.isConfigured) {
+                    return@withContext Result.failure(IllegalStateException("账号已变化，请重新导入课表"))
+                }
                 val fetched = result.getOrThrow()
                 val existing = store.active
                 val next = when {
@@ -842,8 +864,11 @@ class CampusAccountStore(context: Context) {
                     IllegalStateException("教务直连需要学号密码授权，请在「设置」使用学号密码登录一次"),
                 )
             }
-            when (val res = loginAndVerify(acc.username, acc.password)) {
+            when (val res = loginAndVerify(acc.username, acc.password, acc)) {
                 is CampusLoginResult.Success -> {
+                    if (current.username != acc.username) {
+                        return@withContext Result.failure(IllegalStateException("账号已变化，请重新查询"))
+                    }
                     token = current.portalToken
                     jwxt = current.jwxtToken
                 }
@@ -868,9 +893,10 @@ class CampusAccountStore(context: Context) {
             }
 
             var resp = requestOnce(token, jwxt)
-            if (resp.optInt("code", -1) != 2) {
-                when (val relogin = loginAndVerify(acc.username, acc.password)) {
+            if (resp.optInt("code", -1) != 2 && acc.password.isNotBlank()) {
+                when (val relogin = loginAndVerify(acc.username, acc.password, acc)) {
                     is CampusLoginResult.Success -> {
+                        check(current.username == acc.username) { "账号已变化，请重新查询" }
                         token = current.portalToken
                         jwxt = current.jwxtToken
                         resp = requestOnce(token, jwxt)
@@ -884,14 +910,18 @@ class CampusAccountStore(context: Context) {
             }
             val newJwxt = resp.optString("token").trim()
             if (newJwxt.isNotBlank() && newJwxt != current.jwxtToken) {
-                save(
-                    username = current.username,
-                    password = current.password,
-                    portalToken = token,
-                    jwxtToken = newJwxt,
-                    displayName = current.displayName,
-                )
+                synchronized(this@CampusAccountStore) {
+                    check(current.username == acc.username && current.isConfigured) { "账号已变化，请重新查询" }
+                    save(
+                        username = current.username,
+                        password = current.password,
+                        portalToken = token,
+                        jwxtToken = newJwxt,
+                        displayName = current.displayName,
+                    )
+                }
             }
+            check(current.username == acc.username && current.isConfigured) { "账号已变化，请重新查询" }
 
             val dataObj = resp.optJSONObject("data") ?: JSONObject()
             val models = dataObj.optJSONArray("timetableModels") ?: org.json.JSONArray()

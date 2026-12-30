@@ -41,6 +41,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -73,6 +74,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -309,10 +314,13 @@ private fun NoticeTodoPage(
                     trailing = {
                         Box(
                             Modifier
-                                .size(32.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(if (draft.isNotBlank()) NoticePrimary else Color(0xFFC2D9FF))
-                                .clickable(enabled = draft.isNotBlank()) {
+                                .clickable(
+                                    enabled = draft.isNotBlank(),
+                                    role = Role.Button,
+                                    onClickLabel = "添加待办",
+                                ) {
                                     val text = draft.trim()
                                     if (text.isNotEmpty()) {
                                         onSaveTasks((tasks + text).distinct())
@@ -321,7 +329,15 @@ private fun NoticeTodoPage(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Rounded.Add, "添加", modifier = Modifier.size(20.dp), tint = Color.White)
+                            Box(
+                                Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(if (draft.isNotBlank()) NoticePrimary else Color(0xFFC2D9FF)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Add, "添加", modifier = Modifier.size(20.dp), tint = Color.White)
+                            }
                         }
                     },
                 )
@@ -329,14 +345,14 @@ private fun NoticeTodoPage(
             if (tasks.isEmpty()) {
                 item(key = "empty") { NoticeEmpty("还没有待办，上面输入后点＋添加") }
             } else {
-                itemsIndexed(tasks, key = { _, task -> task }) { _, task ->
+                itemsIndexed(tasks, key = { index, _ -> index }) { _, task ->
                     Box(
                         Modifier
                             .padding(horizontal = 16.dp)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(NoticeCardBg)
-                            .padding(16.dp),
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -349,9 +365,12 @@ private fun NoticeTodoPage(
                             Spacer(Modifier.width(8.dp))
                             Box(
                                 Modifier
-                                    .size(36.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
-                                    .clickable { onSaveTasks(tasks - task) },
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = "删除待办",
+                                    ) { onSaveTasks(tasks - task) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -425,7 +444,15 @@ private fun NoticeCircleButton(onClick: () -> Unit, content: @Composable () -> U
         label = "noticeCirclePress",
     )
     Box(
-        modifier = Modifier.size(48.dp).clip(CircleShape).clickable(interaction, null, onClick = onClick),
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -459,6 +486,7 @@ private fun NoticeSearchField(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val focusManager = LocalFocusManager.current
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -467,6 +495,7 @@ private fun NoticeSearchField(
         textStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium, color = NoticeInk),
         cursorBrush = SolidColor(NoticePrimary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier
@@ -500,9 +529,12 @@ private fun NoticeSearchField(
                 if (value.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .clickable { onValueChange("") },
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "清空搜索",
+                            ) { onValueChange("") },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -555,6 +587,7 @@ private fun NoticeChip(text: String, selected: Boolean, onClick: () -> Unit) {
     )
     val shape = CircleShape
     val base = Modifier
+        .semantics { this.selected = selected }
         .height(32.dp)
         .widthIn(min = 52.dp)
         .graphicsLayer {
@@ -581,7 +614,12 @@ private fun NoticeChip(text: String, selected: Boolean, onClick: () -> Unit) {
             shape,
         )
         .then(if (selected) Modifier.border(0.8.dp, Color.White, shape) else Modifier)
-        .clickable(interaction, null, onClick = onClick)
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            role = Role.Tab,
+            onClick = onClick,
+        )
         .padding(horizontal = 12.dp)
     Box(base, contentAlignment = Alignment.Center) {
         Text(
@@ -619,7 +657,13 @@ private fun NoticeCard(
             }
             .clip(RoundedCornerShape(16.dp))
             .background(NoticeCardBg)
-            .clickable(interaction, null, onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "查看通知",
+                onClick = onClick,
+            ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),

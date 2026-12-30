@@ -56,12 +56,12 @@ class Move {
 
         val s = ucciString[0]
         val e = ucciString[2]
-        var pos = Position(s - 'a', 9 - (ucciString[1] - '0'))
-        if (!Board.isValidPosition(pos)) return false
-        fromPosition = pos
-        pos = Position(e - 'a', 9 - (ucciString[3] - '0'))
-        if (!Board.isValidPosition(pos)) return false
-        toPosition = pos
+        val from = Position(s - 'a', 9 - (ucciString[1] - '0'))
+        if (!Board.isValidPosition(from)) return false
+        val to = Position(e - 'a', 9 - (ucciString[3] - '0'))
+        if (!Board.isValidPosition(to)) return false
+        fromPosition = from
+        toPosition = to
 
         updatePieceInfo()
         return true
