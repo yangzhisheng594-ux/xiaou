@@ -1,0 +1,16 @@
+name = "xiaou-games"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# 建库后把 database_id 换成 `wrangler d1 create xiaou-games` 输出的 id
+[[d1_databases]]
+binding = "DB"
+database_name = "xiaou-games"
+database_id = "REPLACE_WITH_YOUR_D1_ID"
+
+# 小游戏 zip 存 R2（免费 10GB）；建桶：wrangler r2 bucket create xiaou-minigames
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "xiaou-minigames"
+
+# 审核口令是密钥，不要写在这里：wrangler secret put ADMIN_TOKEN

@@ -1,0 +1,267 @@
+package com.openschedule.app
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.openschedule.app.games.MinigameManifest
+import com.openschedule.app.games.MinigameRules
+import com.openschedule.app.hop.GameSound
+import com.openschedule.app.hop.Sfx
+import com.openschedule.app.hop.rememberGameHaptics
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.net.URLDecoder
+
+/**
+ * 玩家小游戏的 H5 沙箱宿主：
+ * - 只放行 https://game.xiaou.local/<id>/<version>/ 下的本地文件，其它请求一律 403；
+ * - 关掉 file/content 访问、外跳、多窗口、混合内容；manifest 禁止 network:true；
+ * - 只暴露 XiaouGameBridge 白名单方法：ready / submitScore / finishRun / bestScore / playSound / haptic / exit。
+ */
+@Composable
+internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val haptics = rememberGameHaptics()
+    val prefs = remember { gamePrefs(context) }
+    var best by remember { mutableIntStateOf(prefs.getInt("minigame_best_${manifest.id}", 0)) }
+    val latestBack by rememberUpdatedState(onBack)
+    val latestHaptics by rememberUpdatedState(haptics)
+    var webView by remember { mutableStateOf<WebView?>(null) }
+
+    BackHandler { latestBack() }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    webView?.onPause()
+                    webView?.evaluateJavascript("typeof pauseGame === 'function' && pauseGame()", null)
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    webView?.onResume()
+                    webView?.evaluateJavascript("typeof resumeGame === 'function' && resumeGame()", null)
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            webView?.removeJavascriptInterface("XiaouGameBridge")
+            webView?.destroy()
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 16.dp)) {
+        CampusTitle(manifest.name, { latestBack() }, trailing = {
+            Text("最高 $best", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        })
+        Text(
+            "作者：${manifest.author} · 玩家小游戏",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
+        )
+        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B1226))) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    createMinigameWebView(
+                        context = ctx,
+                        manifest = manifest,
+                        dir = dir,
+                        bridge = MinigameBridge(
+                            onSubmitScore = { score ->
+                                val v = score.coerceIn(0, 10_000_000)
+                                if (v > best) {
+                                    best = v
+                                    prefs.edit().putInt("minigame_best_${manifest.id}", v).apply()
+                                }
+                            },
+                            onBestScore = { prefs.getInt("minigame_best_${manifest.id}", 0) },
+                            onPlaySound = { name, rate ->
+                                val sfx = runCatching { Sfx.valueOf(name.uppercase()) }.getOrNull()
+                                if (sfx != null) GameSound.play(sfx, 0.8f, rate)
+                            },
+                            onHaptic = { type ->
+                                when (type.lowercase()) {
+                                    "success" -> latestHaptics.success()
+                                    "error" -> latestHaptics.error()
+                                    else -> latestHaptics.tick()
+                                }
+                            },
+                            onExit = { latestBack() },
+                        ),
+                    ).also { webView = it }
+                },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+private class MinigameBridge(
+    private val onSubmitScore: (Int) -> Unit,
+    private val onBestScore: () -> Int,
+    private val onPlaySound: (String, Float) -> Unit,
+    private val onHaptic: (String) -> Unit,
+    private val onExit: () -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun ready() = Unit
+
+    @JavascriptInterface
+    fun submitScore(score: Int) {
+        main.post { onSubmitScore(score) }
+    }
+
+    @JavascriptInterface
+    fun finishRun(score: Int) {
+        main.post { onSubmitScore(score) }
+    }
+
+    @JavascriptInterface
+    fun bestScore(): Int = onBestScore()
+
+    @JavascriptInterface
+    fun playSound(name: String?, rate: Double) {
+        val n = name.orEmpty()
+        val r = rate.toFloat()
+        main.post { onPlaySound(n, r) }
+    }
+
+    @JavascriptInterface
+    fun haptic(type: String?) {
+        val t = type.orEmpty()
+        main.post { onHaptic(t) }
+    }
+
+    @JavascriptInterface
+    fun exit() {
+        main.post { onExit() }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun createMinigameWebView(context: Context, manifest: MinigameManifest, dir: File, bridge: MinigameBridge): WebView {
+    val host = "https://game.xiaou.local"
+    val basePath = "/${manifest.id}/${manifest.version}/"
+    val entry = manifest.entry.ifBlank { "index.html" }
+    val rootCanon = dir.canonicalFile
+    fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    fun missing() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    val web = WebView(context)
+    with(web.settings) {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        databaseEnabled = false
+        allowFileAccess = false
+        allowContentAccess = false
+        @Suppress("DEPRECATION")
+        allowFileAccessFromFileURLs = false
+        @Suppress("DEPRECATION")
+        allowUniversalAccessFromFileURLs = false
+        setSupportMultipleWindows(false)
+        javaScriptCanOpenWindowsAutomatically = false
+        mediaPlaybackRequiresUserGesture = true
+        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        cacheMode = WebSettings.LOAD_NO_CACHE
+        builtInZoomControls = false
+        displayZoomControls = false
+    }
+    web.isVerticalScrollBarEnabled = false
+    web.isHorizontalScrollBarEnabled = false
+    web.overScrollMode = WebView.OVER_SCROLL_NEVER
+
+    web.webViewClient = object : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+            val uri = request.url
+            if (uri.scheme != "https" || uri.host != "game.xiaou.local") return blocked()
+            val path = uri.path ?: return blocked()
+            if (!path.startsWith(basePath)) return blocked()
+            val rel = path.removePrefix(basePath)
+            val decoded = runCatching { URLDecoder.decode(rel, "UTF-8") }.getOrNull() ?: return blocked()
+            if (!MinigameRules.safeRelPath(decoded)) return blocked()
+            val file = runCatching { File(rootCanon, decoded).canonicalFile }.getOrNull() ?: return blocked()
+            if (!file.path.startsWith(rootCanon.path + File.separator)) return blocked()
+            if (!file.isFile) return missing()
+            val mime = mimeOf(file.name)
+            val encoding = if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json") || mime.contains("svg")) "utf-8" else null
+            return WebResourceResponse(mime, encoding, FileInputStream(file))
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+    }
+    web.webChromeClient = object : WebChromeClient() {
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean = false
+    }
+    web.addJavascriptInterface(bridge, "XiaouGameBridge")
+    web.loadUrl("$host$basePath$entry")
+    return web
+}
+
+private fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+    "html", "htm" -> "text/html"
+    "js", "mjs" -> "application/javascript"
+    "css" -> "text/css"
+    "json" -> "application/json"
+    "png" -> "image/png"
+    "jpg", "jpeg" -> "image/jpeg"
+    "webp" -> "image/webp"
+    "gif" -> "image/gif"
+    "svg" -> "image/svg+xml"
+    "ico" -> "image/x-icon"
+    "mp3" -> "audio/mpeg"
+    "wav" -> "audio/wav"
+    "ogg" -> "audio/ogg"
+    "mp4" -> "video/mp4"
+    "woff" -> "font/woff"
+    "woff2" -> "font/woff2"
+    "ttf" -> "font/ttf"
+    else -> "application/octet-stream"
+}

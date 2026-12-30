@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.games.GameCloud
 import com.openschedule.app.gomoku.GOMOKU_BOARD_SIZE
 import com.openschedule.app.gomoku.GOMOKU_EMPTY
 import com.openschedule.app.gomoku.GOMOKU_SJTU
@@ -55,6 +56,11 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val haptics = rememberGameHaptics()
+    var online by rememberSaveable { mutableStateOf(false) }
+    if (online) {
+        GomokuOnlineScreen(onBack = { online = false })
+        return
+    }
     val board = remember { GomokuBoard() }
     var version by remember { mutableIntStateOf(0) }
     var turn by remember { mutableIntStateOf(GOMOKU_XJTU) }
@@ -163,6 +169,9 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(aiMode, { if (!aiMode) { aiMode = true; reset() } }, { Text("人机对战") })
             FilterChip(!aiMode, { if (aiMode) { aiMode = false; reset() } }, { Text("双人同屏") })
+            if (GameCloud.enabled) {
+                FilterChip(online, { online = true }, { Text("联机对战") })
+            }
             if (aiMode) {
                 FilterChip(!hard, { if (hard) hard = false }, { Text("简单") })
                 FilterChip(hard, { if (!hard) hard = true }, { Text("困难") })

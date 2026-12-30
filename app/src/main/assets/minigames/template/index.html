@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>点点星光</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1226; font-family: system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  body { background: radial-gradient(120% 80% at 50% 0%, #1d2b5c 0%, #0b1226 70%); color: #eaf1ff; }
+  #hud { position: fixed; top: 14px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 20px; font-size: 16px; font-weight: 700; }
+  #bar { position: fixed; top: 44px; left: 20px; right: 20px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+  #bar > i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #7dd3fc, #f0abfc); transform-origin: left; }
+  #star { position: fixed; width: 76px; height: 76px; left: 0; top: 0; display: none; align-items: center; justify-content: center; font-size: 46px; line-height: 1; cursor: pointer; filter: drop-shadow(0 0 14px #fde68a); transition: transform .08s; }
+  #star:active { transform: scale(.86); }
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(7,12,28,.86); text-align: center; padding: 24px; }
+  #overlay h1 { margin: 0; font-size: 26px; }
+  #overlay p { margin: 0; color: #a9b8dd; font-size: 14px; line-height: 1.7; }
+  #overlay button { margin-top: 8px; border: 0; border-radius: 999px; padding: 12px 34px; font-size: 17px; font-weight: 800; color: #0b1226; background: linear-gradient(90deg, #93c5fd, #f0abfc); }
+</style>
+</head>
+<body>
+<div id="hud"><span id="score">0</span><span id="best">最高 0</span></div>
+<div id="bar"><i id="left"></i></div>
+<div id="star">⭐</div>
+<div id="overlay">
+  <h1>点点星光</h1>
+  <p>15 秒内点中闪光星星<br>点得越快、连击越高，分数越多</p>
+  <button id="start">开始</button>
+</div>
+<script>
+(function () {
+  var bridge = window.XiaouGameBridge || null;
+  var DURATION = 15000;
+  var score = 0, combo = 0, endAt = 0, starAt = 0, paused = false, running = false, pausedLeft = 0;
+  var scoreEl = document.getElementById('score');
+  var bestEl = document.getElementById('best');
+  var leftEl = document.getElementById('left');
+  var starEl = document.getElementById('star');
+  var overlay = document.getElementById('overlay');
+  var startBtn = document.getElementById('start');
+
+  function best() {
+    try { return bridge && bridge.bestScore ? (bridge.bestScore() | 0) : 0; } catch (e) { return 0; }
+  }
+  function refreshBest() { bestEl.textContent = '最高 ' + best(); }
+  function sound(rate) { try { bridge && bridge.playSound && bridge.playSound('POP', rate); } catch (e) {} }
+  function haptic() { try { bridge && bridge.haptic && bridge.haptic('tick'); } catch (e) {} }
+
+  function placeStar() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var pad = 24, size = 76;
+    var x = pad + Math.random() * Math.max(1, w - size - pad * 2);
+    var y = 80 + Math.random() * Math.max(1, h - 80 - size - pad * 2);
+    starEl.style.left = x + 'px';
+    starEl.style.top = y + 'px';
+    starEl.style.display = 'flex';
+    starAt = performance.now();
+  }
+
+  function start() {
+    score = 0; combo = 0; running = true; paused = false;
+    scoreEl.textContent = '0';
+    overlay.style.display = 'none';
+    endAt = performance.now() + DURATION;
+    placeStar();
+    sound(0.9);
+    try { bridge && bridge.ready && bridge.ready(); } catch (e) {}
+    requestAnimationFrame(tick);
+  }
+
+  function tick(now) {
+    if (!running || paused) return;
+    var left = Math.max(0, endAt - now);
+    leftEl.style.transform = 'scaleX(' + (left / DURATION) + ')';
+    if (left <= 0) { finish(); return; }
+    if (now - starAt > 1300) { combo = 0; placeStar(); }
+    requestAnimationFrame(tick);
+  }
+
+  function hit(e) {
+    if (!running || paused) return;
+    if (e) e.preventDefault();
+    combo++;
+    var gain = 10 + Math.min(combo - 1, 5) * 2;
+    score += gain;
+    scoreEl.textContent = score;
+    sound(Math.min(1.6, 0.88 + Math.min(combo - 1, 9) * 0.08));
+    haptic();
+    placeStar();
+  }
+
+  function finish() {
+    running = false;
+    starEl.style.display = 'none';
+    try { bridge && bridge.finishRun && bridge.finishRun(score); } catch (e) {}
+    refreshBest();
+    overlay.querySelector('h1').textContent = '本局 ' + score + ' 分';
+    overlay.querySelector('p').innerHTML = '历史最高 ' + best() + ' 分<br>再来一局试试更高分';
+    startBtn.textContent = '再来一局';
+    overlay.style.display = 'flex';
+    try { bridge && bridge.haptic && bridge.haptic(score >= best() ? 'success' : 'tick'); } catch (e) {}
+  }
+
+  window.pauseGame = function () {
+    if (!running || paused) return;
+    paused = true;
+    pausedLeft = Math.max(0, endAt - performance.now());
+  };
+  window.resumeGame = function () {
+    if (!running || !paused) return;
+    paused = false;
+    endAt = performance.now() + pausedLeft;
+    requestAnimationFrame(tick);
+  };
+
+  startBtn.addEventListener('click', start);
+  starEl.addEventListener('pointerdown', hit);
+  starEl.addEventListener('touchstart', hit, { passive: false });
+  refreshBest();
+})();
+</script>
+</body>
+</html>
