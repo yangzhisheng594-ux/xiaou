@@ -38,8 +38,8 @@ android {
         minSdk = 29
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 77
-        versionName = "0.1.0-alpha42"
+        versionCode = 78
+        versionName = "0.1.0-alpha43"
         // 瘦身：只打真机在用的 arm64，去掉 x86/x86_64/armeabi-v7a 三套 .so（约 -158MB）
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -86,6 +86,7 @@ android {
     // 2) libjingle：仅 Skydive 网页实时操控用，小U 未接入 Skydive（约 11.8MB）
     packaging {
         jniLibs {
+            useLegacyPackaging = true
             excludes += listOf(
                 "lib/arm64-v8a/libjingle_peerconnection_so.so",
                 "lib/arm64-v8a/libtesseract.so",
