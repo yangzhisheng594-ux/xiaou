@@ -2,8 +2,13 @@ package com.openschedule.plugin.hzau.affairs
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
 import com.openschedule.plugin.hzau.shared.HzauCasSession
@@ -419,6 +424,7 @@ class AffairsAndGuidePlugin : HostPlugin {
         var status = ""
         val blueFg = LiquidGlass.readableAccent(context, accentBlue)
         val details = mutableMapOf<String, JSONObject>()
+        val expandedIntros = mutableSetOf<String>()
         var detailLoadGeneration = 0
 
         lateinit var render: () -> Unit
@@ -490,7 +496,7 @@ class AffairsAndGuidePlugin : HostPlugin {
                         details[id] = d
                         if (d.length() > 0) LiquidGlass.safePut(host, detailKey(id), d.toString())
                         val left = remaining.decrementAndGet()
-                        if (left == 0 || batch.incrementAndGet() % 8 == 0) render()
+                        if (left == 0 || batch.incrementAndGet() % 16 == 0) render()
                     }
                 }
             }
@@ -528,7 +534,7 @@ class AffairsAndGuidePlugin : HostPlugin {
                 top.addView(
                     LiquidGlass.text(
                         context,
-                        "共 ${flat.size} 个社团 · 点群号可复制",
+                        "共 ${flat.size} 个社团 · 含 Logo、招新时间与介绍 · 点群号可复制",
                         13f,
                         LiquidGlass.textSecondary(context),
                     ).apply { setPadding(0, LiquidGlass.dp(context, 4), 0, 0) },
@@ -544,18 +550,106 @@ class AffairsAndGuidePlugin : HostPlugin {
                     val name = c.optString("name").ifBlank { c.optString("clubName") }
                     val detail = details[id]
                     val card = LiquidGlass.card(context, tintColor = accentBlue, padV = 12, bottomMarginDp = 8)
-                    card.addView(LiquidGlass.text(context, name, 15.5f, bold = true))
+                    val header = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val logoSize = LiquidGlass.dp(context, 58)
+                    val dark = LiquidGlass.isDark(context)
+                    val initial = LiquidGlass.text(
+                        context,
+                        name.trim().take(1).ifBlank { "社" },
+                        22f,
+                        blueFg,
+                        bold = true,
+                        maxLines = 1,
+                    ).apply {
+                        gravity = Gravity.CENTER
+                        includeFontPadding = false
+                    }
+                    val logoBox = FrameLayout(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(logoSize, logoSize)
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(if (dark) Color.parseColor("#223247") else Color.parseColor("#EAF2FB"))
+                            setStroke(
+                                LiquidGlass.dp(context, 1).coerceAtLeast(1),
+                                if (dark) Color.parseColor("#38FFFFFF") else Color.parseColor("#264A6E9E"),
+                            )
+                        }
+                        clipToOutline = true
+                    }
+                    logoBox.addView(initial, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    val avatarUrl = c.optString("avatar").trim().ifBlank {
+                        detail?.optString("avatar")?.trim().orEmpty()
+                    }
+                    if (avatarUrl.isNotBlank()) {
+                        val logo = ImageView(context).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            contentDescription = "$name 社团 Logo"
+                        }
+                        logoBox.addView(logo, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                        ClubLogoLoader.load(context, avatarUrl, logo) { initial.visibility = View.GONE }
+                    }
+                    header.addView(logoBox)
+                    val info = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(LiquidGlass.dp(context, 12), 0, 0, 0)
+                    }
+                    info.addView(LiquidGlass.text(context, name, 16f, bold = true, maxLines = 1))
+                    info.addView(
+                        LiquidGlass.text(
+                            context,
+                            "招新时间：一般在秋季学期（百团大战/社团文化节期间），以社团群通知为准",
+                            12f,
+                            LiquidGlass.textSecondary(context),
+                            maxLines = 2,
+                        ).apply { setPadding(0, LiquidGlass.dp(context, 4), 0, 0) },
+                    )
+                    header.addView(
+                        info,
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                    )
+                    card.addView(header)
+
                     val intro = detail?.optString("introduction")?.trim().orEmpty()
                     if (intro.isNotBlank()) {
-                        card.addView(
-                            LiquidGlass.text(
+                        val longIntro = intro.length > 110
+                        val expanded = id in expandedIntros
+                        val introView = LiquidGlass.text(
+                            context,
+                            intro,
+                            13.5f,
+                            LiquidGlass.textSecondary(context),
+                            maxLines = if (!longIntro || expanded) Int.MAX_VALUE else 4,
+                        ).apply { setPadding(0, LiquidGlass.dp(context, 10), 0, 0) }
+                        card.addView(introView)
+                        if (longIntro) {
+                            val toggle = LiquidGlass.text(
                                 context,
-                                intro,
-                                13.5f,
-                                LiquidGlass.textSecondary(context),
-                                maxLines = 6,
-                            ).apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) },
-                        )
+                                if (expanded) "收起" else "展开全文",
+                                12.5f,
+                                blueFg,
+                                bold = true,
+                                maxLines = 1,
+                            ).apply {
+                                setPadding(0, LiquidGlass.dp(context, 4), 0, 0)
+                                setOnClickListener {
+                                    val nowExpanded = if (id in expandedIntros) {
+                                        expandedIntros.remove(id)
+                                        false
+                                    } else {
+                                        expandedIntros.add(id)
+                                        true
+                                    }
+                                    introView.maxLines = if (nowExpanded) Int.MAX_VALUE else 4
+                                    introView.ellipsize = if (nowExpanded) null else TextUtils.TruncateAt.END
+                                    text = if (nowExpanded) "收起" else "展开全文"
+                                    introView.requestLayout()
+                                }
+                            }
+                            card.addView(toggle)
+                        }
                     } else if (detail == null) {
                         card.addView(
                             LiquidGlass.text(
@@ -563,7 +657,7 @@ class AffairsAndGuidePlugin : HostPlugin {
                                 "正在加载社团介绍…",
                                 13f,
                                 LiquidGlass.textSecondary(context),
-                            ).apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) },
+                            ).apply { setPadding(0, LiquidGlass.dp(context, 10), 0, 0) },
                         )
                     } else {
                         card.addView(
@@ -572,7 +666,7 @@ class AffairsAndGuidePlugin : HostPlugin {
                                 "暂无社团介绍",
                                 13f,
                                 LiquidGlass.textSecondary(context),
-                            ).apply { setPadding(0, LiquidGlass.dp(context, 6), 0, 0) },
+                            ).apply { setPadding(0, LiquidGlass.dp(context, 10), 0, 0) },
                         )
                     }
                     val contacts = detail?.let { parseContacts(it) }.orEmpty()

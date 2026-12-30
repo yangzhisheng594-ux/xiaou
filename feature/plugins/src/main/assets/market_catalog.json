@@ -110,11 +110,11 @@
       "name": "请假、报修与指南",
       "description": "集合新学工请假服务与审批记录、宿舍报修进度查询与报修入口、公寓/西苑速购等数智后勤服务，以及狮山生活指南与百团广场。",
       "category": "校园服务",
-      "version": "2.3.3",
-      "url": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/plugins-latest/hzau.affairs-2.3.3.osplugin",
-      "fallbackUrl": "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/games-platform/plugins/hzau.affairs-2.3.3.osplugin",
-      "sha256": "ceedb3512963b9130662d93fe613e97f80cdca09c3966fdf1cd67bc46212a2bb",
-      "sizeBytes": 123918,
+      "version": "2.3.4",
+      "url": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/plugins-latest/hzau.affairs-2.3.4.osplugin",
+      "fallbackUrl": "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/games-platform/plugins/hzau.affairs-2.3.4.osplugin",
+      "sha256": "3e04518c0072310b0948d7b17cb37b326f53081f8c138e05765e7486ce1d2522",
+      "sizeBytes": 131651,
       "iconKey": "list",
       "type": "module"
     }
