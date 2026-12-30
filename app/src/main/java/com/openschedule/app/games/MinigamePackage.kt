@@ -99,7 +99,8 @@ object MinigameRules {
         "missing_entry" -> "zip 内缺少入口文件"
         "not_zip" -> "不是有效的 zip 文件"
         "not_html" -> "只支持 zip 或单个 HTML 文件"
-        "zip_too_large" -> "zip 超过 5MB"
+        "empty" -> "文件是空的"
+        "zip_too_large" -> "文件超过 5MB"
         "unzipped_too_large" -> "解压后超过 12MB"
         else -> "预检未通过（$code）"
     }

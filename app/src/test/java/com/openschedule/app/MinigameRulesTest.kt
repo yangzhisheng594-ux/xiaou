@@ -86,7 +86,7 @@ class MinigameRulesTest {
             "bad_json", "bad_id", "bad_name", "bad_version", "bad_author", "bad_entry",
             "network_not_allowed", "bad_permissions", "bad_zip_entry", "empty_zip",
             "too_many_files", "missing_manifest", "missing_entry", "not_zip", "not_html",
-            "zip_too_large", "unzipped_too_large",
+            "empty", "zip_too_large", "unzipped_too_large",
         )
         for (c in codes) assertFalse(c, MinigameRules.humanError(c).startsWith("预检未通过"))
     }

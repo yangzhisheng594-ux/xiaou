@@ -81,6 +81,8 @@ internal fun MinigameHall(onBack: () -> Unit) {
     val store = remember { MinigameStore(context) }
     val scope = rememberCoroutineScope()
     val prefs = remember { gamePrefs(context) }
+    val dark = LocalIsDarkTheme.current
+    val blueText = if (dark) Color(0xFF38BDF8) else SubmissionBlueDeep
 
     var running by remember { mutableStateOf<InstalledGame?>(null) }
     var installed by remember { mutableStateOf<List<InstalledGame>>(emptyList()) }
@@ -224,7 +226,7 @@ internal fun MinigameHall(onBack: () -> Unit) {
             TextButton(
                 onClick = { noticeOpen = true },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF0284C7)),
+                colors = ButtonDefaults.textButtonColors(contentColor = blueText),
             ) { Text("投稿须知", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
 
@@ -246,10 +248,11 @@ internal fun MinigameHall(onBack: () -> Unit) {
             )
         }
         if (message.isNotBlank()) {
+            val failed = message.startsWith("上传失败") || message.startsWith("提交失败") || message.startsWith("在线投稿暂未开通")
             Text(
                 message,
                 fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (failed) MaterialTheme.colorScheme.error else blueText,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
@@ -460,7 +463,10 @@ private fun HtmlInfoDialog(defaultName: String, onDismiss: () -> Unit, onConfirm
             ) { Text("下一步", fontSize = 16.sp) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", fontSize = 16.sp) }
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            ) { Text("取消", fontSize = 16.sp) }
         },
     )
 }
@@ -478,7 +484,7 @@ private fun SubmissionNoticeDialog(onDismiss: () -> Unit) {
                 Text("能投什么", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text("能离线玩的 H5 小游戏，zip 或单个 HTML 都行。", fontSize = 15.sp)
                 Text("要求", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("竖屏能玩 · 不联网 · 不收集信息 · zip 不超过 5MB", fontSize = 15.sp)
+                Text("竖屏能玩 · 不联网 · 不收集信息 · 文件不超过 5MB", fontSize = 15.sp)
                 Text("审核与收益", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text("人工审核通过后署名上架；接入广告后按广告净收入的 50% 分成、月结（草案）。", fontSize = 15.sp)
             }
@@ -521,7 +527,11 @@ private fun HallRow(title: String, subtitle: String, action: String, onClick: ()
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
-            TextButton(onClick = onClick) { Text(action, fontSize = 16.sp) }
+            val blueText = if (LocalIsDarkTheme.current) Color(0xFF38BDF8) else SubmissionBlueDeep
+            TextButton(
+                onClick = onClick,
+                colors = ButtonDefaults.textButtonColors(contentColor = blueText),
+            ) { Text(action, fontSize = 16.sp) }
         }
     }
 }
@@ -559,7 +569,10 @@ private fun SubmitDialog(
             ) { Text(if (submitting) "提交中…" else "提交", fontSize = 16.sp) }
         },
         dismissButton = {
-            TextButton(onClick = { if (!submitting) onDismiss() }) { Text("取消", fontSize = 16.sp) }
+            TextButton(
+                onClick = { if (!submitting) onDismiss() },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            ) { Text("取消", fontSize = 16.sp) }
         },
     )
 }
