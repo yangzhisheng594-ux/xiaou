@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0-alpha06",
-  "title": "小U · 0.1.0-alpha06 真折射液态玻璃",
-  "notes": "液态玻璃升级为真透镜折射：底部导航与分段标签栏的选中透镜会把底下图标/文字实时放大并回填到球面玻璃里（GraphicsLayer 记录 + 挖空防重影），加入顶部球面高光、右下冷色聚光、青/粉边缘色散与双层镜面描边；拖动/切页时透镜弹性挤压、回弹并带高光视差，整体玻璃外壳更清透。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha06",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha06/xiaou-0.1.0-alpha06.apk",
-  "sha256": "33565fc47448130e6e83d1d4ddcceb7c6e438cbe51fe67be26e6e3631ddf733e",
-  "sizeBytes": 72320827
+  "version": "0.1.0-alpha45",
+  "title": "小U · 0.1.0-alpha45 雨课堂扫码修复 + 校园网页电脑版 + 小游戏平台",
+  "notes": "1. 长江雨课堂：「保存二维码并打开微信」只打开微信首页（不再跳 weixin:// 报错），自己点右上角 + → 扫一扫 → 相册选二维码；扫码确认后切回小U自动续查，成功自动进课程页，并加手动刷新按钮。2. 校园内嵌网页：工具栏新增电脑版/手机版切换，评教等 PC 页面一键适配；WebView 渲染进程被回收自动恢复。3. 小游戏平台一期：合成华农 2048 对齐 GPA 音效动效，新增小游戏大厅、排行榜、H5 小游戏投稿与五子棋联机房间，并有全局静音开关。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha45",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha45/xiaou-0.1.0-alpha45.apk",
+  "sha256": "d62abe128c2880a670b99f5005efa3f1828746e235aa0b6d73427f38e7c40ffe",
+  "sizeBytes": 50567983
 }
