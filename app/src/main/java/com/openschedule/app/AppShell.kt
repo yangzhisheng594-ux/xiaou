@@ -162,6 +162,7 @@ import com.openschedule.core.ui.drawLiquidGlassLensRim
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.LocalWallpaperActive
+import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.NativePluginView
 import com.openschedule.core.ui.NativePluginWidgetView
 import com.openschedule.core.ui.NavIcons
@@ -306,6 +307,7 @@ fun AppShell(
     LaunchedEffect(requestedDestination) {
         val target = requestedDestination?.trim().orEmpty()
         if (target.isNotBlank() && target !in setOf("assistant", "todos")) {
+            if (selectedId != target) CardZoomOrigins.requestDirectSwitch()
             selectedId = target
             pluginSettingsId = null
             wallpaperOpen = false
@@ -359,6 +361,9 @@ fun AppShell(
                 WidgetUpdater.refreshAll(context)
             },
             graph.nativePlugins.onPluginEvent(CampusAccountStore.EVENT_OPEN_SETTINGS) {
+                val stayingOnSettings = selectedId == "settings" && pluginSettingsId == null &&
+                    !wallpaperOpen && openModuleId == null && openNativeId == null
+                if (!stayingOnSettings) CardZoomOrigins.requestDirectSwitch()
                 openNativeId = null
                 openModuleId = null
                 pluginSettingsId = null
@@ -430,11 +435,19 @@ fun AppShell(
     }
     val openDestination: (String) -> Unit = { id ->
         browserUrl = null
+        yktOpen = false
         selectedId = id
         pluginSettingsId = null
         wallpaperOpen = false
         openModuleId = null
         openNativeId = null
+    }
+    // 底部导航切 Tab：走直切，不能拿上一页的卡片起点做缩回动画。
+    val switchTab: (String) -> Unit = { id ->
+        val sameRootPage = selectedId == id && !yktOpen && browserUrl == null &&
+            pluginSettingsId == null && !wallpaperOpen && openModuleId == null && openNativeId == null
+        if (!sameRootPage) CardZoomOrigins.requestDirectSwitch()
+        openDestination(id)
     }
 
     // The original widget canvas remains in feature/home. XiaoU uses the campus directory.
@@ -615,7 +628,7 @@ fun AppShell(
             content = {
                 ScoresScreen(
                     campusAccountStore = graph.campusAccountStore,
-                    onOpenSettings = { selectedId = "settings" },
+                    onOpenSettings = { switchTab("settings") },
                 )
             },
         ),
@@ -673,7 +686,7 @@ fun AppShell(
                     onRefreshNative = { graph.nativePlugins.refresh() },
                     onOpenPluginSettings = { pluginSettingsId = it },
                     onOpenSettings = {
-                        selectedId = "settings"
+                        switchTab("settings")
                         pluginSettingsId = null
                     },
                 )
@@ -1071,7 +1084,7 @@ fun AppShell(
                     if (openNativeId != null || active.id.startsWith("native:")) {
                         WidgetUpdater.refreshAll(context)
                     }
-                    openDestination(id)
+                    switchTab(id)
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

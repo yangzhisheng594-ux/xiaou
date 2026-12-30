@@ -88,6 +88,7 @@ data class CardZoomOrigin(
 object CardZoomOrigins {
     private var pending: CardZoomOrigin? = null
     private var armedAt = 0L
+    private var directSwitchAt = 0L
 
     /** 转场期间被叠加层替身接管的原卡：[BentoCard]/工具卡等拿自己的 key 比对后隐藏，落地同一帧放出来。 */
     var hiddenKey by mutableStateOf<Any?>(null)
@@ -106,11 +107,23 @@ object CardZoomOrigins {
         }
     }
 
+    /** 底部导航切 Tab：主页面直接换页，不能拿上一页卡片起点给另一个 Tab 做缩回动画。 */
+    fun requestDirectSwitch() {
+        pending = null
+        directSwitchAt = android.os.SystemClock.uptimeMillis()
+    }
+
     internal fun consume(): CardZoomOrigin? {
         val value = pending
         pending = null
         val fresh = android.os.SystemClock.uptimeMillis() - armedAt <= 1_500L
         return value?.takeIf { fresh }
+    }
+
+    internal fun consumeDirectSwitch(): Boolean {
+        val at = directSwitchAt
+        directSwitchAt = 0L
+        return at > 0L && android.os.SystemClock.uptimeMillis() - at <= 1_500L
     }
 
     internal fun clear() {
@@ -235,6 +248,7 @@ private data class OriginEntry(
     val snapshot: ImageBitmap?,
     val face: ZoomFace?,
     val key: Any? = null,
+    val fromKey: Any? = null,
 )
 
 /** 岱宗 AppPageMotion：无起点子页转场 360ms (0.4, 0, 0.2, 1)。 */
@@ -441,6 +455,23 @@ fun <S> CardZoomHost(
                 return@LaunchedEffect
             }
             if (targetState == displayed) return@LaunchedEffect
+            // 底部导航切 Tab：不播卡片缩放，直接换页并清掉上一页记录的卡片起点，避免错卡面叠到新 Tab。
+            if (CardZoomOrigins.consumeDirectSwitch()) {
+                origins.clear()
+                CardZoomOrigins.clear()
+                val baseSlot = 1 - curTopSlot
+                if (baseSlot == 0) slotA = null else slotB = null
+                if (curTopSlot == 0) slotA = targetState else slotB = targetState
+                displayed = targetState
+                mode = CardZoomMode.Idle
+                windowRect = null
+                grown = 1f
+                overlaySnapshot = null
+                overlayFace = null
+                CardZoomOrigins.hiddenKey = null
+                slideProgress = 0f
+                return@LaunchedEffect
+            }
             val from = displayed
             val fromDepth = depthOf(from)
             val toDepth = depthOf(targetState)
@@ -520,7 +551,7 @@ fun <S> CardZoomHost(
                 } else {
                     null
                 }
-                origins.addLast(OriginEntry(origin, snapshot, clicked.face, clicked.key))
+                origins.addLast(OriginEntry(origin, snapshot, clicked.face, clicked.key, fromKey = stateKey(from)))
                 // 旧页留在原槽位当底页（不搬家）；新页放进另一个空槽位成为顶页。
                 val newTop = 1 - curTopSlot
                 if (newTop == 0) slotA = targetState else slotB = targetState
@@ -577,7 +608,28 @@ fun <S> CardZoomHost(
                 CardZoomOrigins.hiddenKey = null
             } else {
                 // 只 peek 不 remove：返回途中被取消（又点回原页）时起点仍然保留，下次返回还能落回原卡片。
-                val entry = origins.lastOrNull()
+                val peek = origins.lastOrNull()
+                // 起点必须确实来自目标页（fromKey 匹配）；否则是跨页切换，绝不能用别的页面的卡片做缩回动画。
+                val entry = peek?.takeIf { it.fromKey == stateKey(targetState) }
+                if (peek != null && entry == null) {
+                    origins.clear()
+                    // 切回根 Tab（depth 0）而不是原页返回：直接换页，不播任何旧卡面动画。
+                    if (toDepth == 0) {
+                        CardZoomOrigins.clear()
+                        val baseSlot = 1 - curTopSlot
+                        if (baseSlot == 0) slotA = null else slotB = null
+                        if (curTopSlot == 0) slotA = targetState else slotB = targetState
+                        displayed = targetState
+                        mode = CardZoomMode.Idle
+                        windowRect = null
+                        grown = 1f
+                        overlaySnapshot = null
+                        overlayFace = null
+                        CardZoomOrigins.hiddenKey = null
+                        slideProgress = 0f
+                        return@LaunchedEffect
+                    }
+                }
                 // 没登记起点：整屏滑出，回到上一页。
                 if (entry == null) {
                     val baseSlot = 1 - curTopSlot
