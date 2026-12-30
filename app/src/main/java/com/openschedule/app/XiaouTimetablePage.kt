@@ -1,10 +1,15 @@
 package com.openschedule.app
 
 import android.app.DatePickerDialog
+import android.content.Context
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +66,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.newyear.FireworksOverlay
+import com.openschedule.app.newyear.NEW_YEAR_FLIP_END
+import com.openschedule.app.newyear.NewYearCards
+import com.openschedule.app.newyear.ShareCardDialog
+import com.openschedule.app.newyear.buildBattle
+import com.openschedule.app.newyear.portraitOf
+import com.openschedule.app.newyear.portraitVerdict
+import com.openschedule.app.newyear.shouldAutoFlip
 import com.openschedule.core.data.TimetableStore
 import com.openschedule.core.model.AppSettings
 import com.openschedule.core.model.Course
@@ -79,6 +93,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 // ────────────────────────────────────────────── 课表首页（资料库课表样式迁移） ──
@@ -201,6 +216,37 @@ internal fun XiaouTimetablePage(
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailId by rememberSaveable(table.id) { mutableStateOf<String?>(null) }
 
+    // ── 狮山欢乐节特别版：2026 翻成 2027 的整页 3D 翻面 + 烟花 + 跨年分享卡 ──
+    val newYearPrefs = remember { context.getSharedPreferences("xiaou_newyear", Context.MODE_PRIVATE) }
+    val flipAngle = remember { Animatable(0f) }
+    var fireworksTick by remember { mutableIntStateOf(0) }
+    var showFireworks by remember { mutableStateOf(false) }
+    var shareCard by remember { mutableStateOf<Bitmap?>(null) }
+    var shareCardName by remember { mutableStateOf("小U-分享卡.png") }
+    suspend fun flipTo2027() {
+        if (flipAngle.isRunning) return
+        showFireworks = true
+        fireworksTick += 1
+        flipAngle.animateTo(180f, tween(680, easing = FastOutSlowInEasing))
+    }
+    suspend fun flipBackTo2026() {
+        if (flipAngle.isRunning) return
+        flipAngle.animateTo(0f, tween(600, easing = FastOutSlowInEasing))
+    }
+    // 元旦 00:00~00:05 之间在课表页自动翻一次（只翻一次，记在本地）
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = LocalDateTime.now()
+            if (shouldAutoFlip(now, newYearPrefs.getBoolean("auto_flip_2027", false))) {
+                newYearPrefs.edit().putBoolean("auto_flip_2027", true).apply()
+                if (flipAngle.value < 90f) flipTo2027()
+                break
+            }
+            if (now.isAfter(NEW_YEAR_FLIP_END)) break
+            delay(500)
+        }
+    }
+
     // 左右滑切周：临界阻尼弹簧 + 最多一页，松手只轻轻落位，不回弹乱晃。
     val fling = PagerDefaults.flingBehavior(
         state = pagerState,
@@ -208,115 +254,169 @@ internal fun XiaouTimetablePage(
         snapAnimationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
     )
 
+    val showingBack by remember { derivedStateOf { flipAngle.value > 90f } }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            // 顶栏：第一行日期 + 导入/查某天/加课，第二行周次切换；所有按钮保留 48dp 触控区
-            val toolbarInk = MaterialTheme.colorScheme.onBackground
-            val toolbarMuted = MaterialTheme.colorScheme.onSurfaceVariant
-            val toolbarSurface = MaterialTheme.colorScheme.surface
-            Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "%04d/%02d/%02d".format(selectedDate.year, selectedDate.monthValue, selectedDate.dayOfMonth),
-                        fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, color = toolbarInk,
-                        maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
-                    )
-                    TimetableToolButton(
-                        icon = Icons.Rounded.CalendarMonth, label = "查询某一天",
-                        iconTint = toolbarInk.copy(alpha = 0.72f), background = toolbarSurface,
-                        onClick = {
-                            DatePickerDialog(context, { _, y, m, d ->
-                                val picked = LocalDate.of(y, m + 1, d)
-                                selectedDayIso = picked.dayOfWeek.value
-                                scope.launch { pagerState.animateScrollToPage(weekOfDate(picked) - 1) }
-                            }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).show()
-                        },
-                    )
-                    TimetableToolButton(
-                        icon = Icons.Rounded.Add, label = "手动添加课程",
-                        iconTint = MaterialTheme.colorScheme.onPrimary, background = MaterialTheme.colorScheme.primary,
-                        onClick = { editingId = null; editorOpen = true },
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
-                        enabled = visibleWeek > 1, modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(Icons.Rounded.ChevronLeft, "上一周", Modifier.size(20.dp),
-                            tint = if (visibleWeek > 1) toolbarInk.copy(alpha = 0.72f) else toolbarMuted.copy(alpha = 0.35f))
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .liquidGlassFill(RoundedCornerShape(14.dp), alpha = 0.72f),
-                    ) {
-                        Text(
-                            (if (isCurrentWeek) "" else "非本周 · ") + "第${visibleWeek}周 · ${periodHint}节",
-                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                            color = if (isCurrentWeek) LocalBrandAccent.current else toolbarMuted,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(
-                        onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(maxWeek - 1)) } },
-                        enabled = visibleWeek < maxWeek, modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(Icons.Rounded.ChevronRight, "下一周", Modifier.size(20.dp),
-                            tint = if (visibleWeek < maxWeek) toolbarInk.copy(alpha = 0.72f) else toolbarMuted.copy(alpha = 0.35f))
-                    }
-                }
-            }
-            // 星期条 + 可左右滑的周网格
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                beyondViewportPageCount = 1,
-                flingBehavior = fling,
-                overscrollEffect = null,
-                key = { it },
-            ) { page ->
-                val week = page + 1
-                val monday = baseMonday.plusWeeks((week - 1).toLong())
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                rotationY = flipAngle.value
+                cameraDistance = 14f * density
+            },
+        ) {
+            if (!showingBack) {
                 Column(Modifier.fillMaxSize()) {
-                    WeekdayStrip(
-                        week = week,
-                        monday = monday,
-                        selectedDayIso = selectedDayIso,
-                        today = now,
-                        onSelectDay = { selectedDayIso = it },
-                    )
-                    if (table.courses.isEmpty()) {
-                        EmptyTimetable(onAdd = { editingId = null; editorOpen = true })
-                    } else {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingNavSpace.current + 24.dp)) {
-                            WeekCanvas(
-                                table = table,
-                                week = week,
-                                onCourseClick = { course -> detailId = course.id },
+                    // 顶栏：第一行日期 + 查某天/跨年翻篇/加课，第二行周次切换；所有按钮保留 48dp 触控区
+                    val toolbarInk = MaterialTheme.colorScheme.onBackground
+                    val toolbarMuted = MaterialTheme.colorScheme.onSurfaceVariant
+                    val toolbarSurface = MaterialTheme.colorScheme.surface
+                    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "%04d/%02d/%02d".format(selectedDate.year, selectedDate.monthValue, selectedDate.dayOfMonth),
+                                fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, color = toolbarInk,
+                                maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
                             )
-                            Spacer(Modifier.height(12.dp))
+                            TimetableToolButton(
+                                icon = Icons.Rounded.CalendarMonth, label = "查询某一天",
+                                iconTint = toolbarInk.copy(alpha = 0.72f), background = toolbarSurface,
+                                onClick = {
+                                    DatePickerDialog(context, { _, y, m, d ->
+                                        val picked = LocalDate.of(y, m + 1, d)
+                                        selectedDayIso = picked.dayOfWeek.value
+                                        scope.launch { pagerState.animateScrollToPage(weekOfDate(picked) - 1) }
+                                    }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).show()
+                                },
+                            )
+                            TimetableToolButton(
+                                icon = Icons.Rounded.Celebration, label = "2026 翻到 2027",
+                                iconTint = toolbarInk.copy(alpha = 0.72f), background = toolbarSurface,
+                                onClick = { scope.launch { flipTo2027() } },
+                            )
+                            TimetableToolButton(
+                                icon = Icons.Rounded.Add, label = "手动添加课程",
+                                iconTint = MaterialTheme.colorScheme.onPrimary, background = MaterialTheme.colorScheme.primary,
+                                onClick = { editingId = null; editorOpen = true },
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
+                                enabled = visibleWeek > 1, modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(Icons.Rounded.ChevronLeft, "上一周", Modifier.size(20.dp),
+                                    tint = if (visibleWeek > 1) toolbarInk.copy(alpha = 0.72f) else toolbarMuted.copy(alpha = 0.35f))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .liquidGlassFill(RoundedCornerShape(14.dp), alpha = 0.72f),
+                            ) {
+                                Text(
+                                    (if (isCurrentWeek) "" else "非本周 · ") + "第${visibleWeek}周 · ${periodHint}节",
+                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                                    color = if (isCurrentWeek) LocalBrandAccent.current else toolbarMuted,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(maxWeek - 1)) } },
+                                enabled = visibleWeek < maxWeek, modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(Icons.Rounded.ChevronRight, "下一周", Modifier.size(20.dp),
+                                    tint = if (visibleWeek < maxWeek) toolbarInk.copy(alpha = 0.72f) else toolbarMuted.copy(alpha = 0.35f))
+                            }
+                        }
+                    }
+                    // 星期条 + 可左右滑的周网格
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        beyondViewportPageCount = 1,
+                        flingBehavior = fling,
+                        overscrollEffect = null,
+                        key = { it },
+                    ) { page ->
+                        val week = page + 1
+                        val monday = baseMonday.plusWeeks((week - 1).toLong())
+                        Column(Modifier.fillMaxSize()) {
+                            WeekdayStrip(
+                                week = week,
+                                monday = monday,
+                                selectedDayIso = selectedDayIso,
+                                today = now,
+                                onSelectDay = { selectedDayIso = it },
+                            )
+                            if (table.courses.isEmpty()) {
+                                EmptyTimetable(onAdd = { editingId = null; editorOpen = true })
+                            } else {
+                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingNavSpace.current + 24.dp)) {
+                                    WeekCanvas(
+                                        table = table,
+                                        week = week,
+                                        onCourseClick = { course -> detailId = course.id },
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                }
+                            }
                         }
                     }
                 }
+
+                if (!isCurrentWeek && table.courses.isNotEmpty()) {
+                    Surface(
+                        onClick = {
+                            selectedDayIso = now.dayOfWeek.value
+                            scope.launch { pagerState.animateScrollToPage((currentWeek - 1).coerceIn(0, maxWeek - 1)) }
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = LocalFloatingNavSpace.current + 4.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 6.dp,
+                    ) {
+                        Text("切回本周", Modifier.padding(horizontal = 18.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else {
+                NewYear2027Back(
+                    table = table,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { rotationY = 180f },
+                    onFlipBack = { scope.launch { flipBackTo2026() } },
+                    onPortrait = {
+                        scope.launch {
+                            val p = portraitOf(table)
+                            val v = portraitVerdict(p)
+                            val bmp = withContext(Dispatchers.Default) { NewYearCards.portraitCard(p, v) }
+                            shareCardName = "小U-2026课表画像.png"
+                            shareCard = bmp
+                        }
+                    },
+                    onBattle = {
+                        scope.launch {
+                            val rows = withContext(Dispatchers.IO) {
+                                runCatching { MaterialCatalog(context.applicationContext).load() }.getOrElse { emptyList() }
+                            }
+                            val summary = buildBattle(table.courses.map { it.name }, rows)
+                            val bmp = withContext(Dispatchers.Default) { NewYearCards.examBattleCard(summary) }
+                            shareCardName = "小U-期末作战图.png"
+                            shareCard = bmp
+                        }
+                    },
+                )
             }
         }
 
-        if (!isCurrentWeek && table.courses.isNotEmpty()) {
-            Surface(
-                onClick = {
-                    selectedDayIso = now.dayOfWeek.value
-                    scope.launch { pagerState.animateScrollToPage((currentWeek - 1).coerceIn(0, maxWeek - 1)) }
-                },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = LocalFloatingNavSpace.current + 4.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 6.dp,
-            ) {
-                Text("切回本周", Modifier.padding(horizontal = 18.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
+        if (showFireworks) {
+            FireworksOverlay(trigger = fireworksTick, onFinished = { showFireworks = false }, modifier = Modifier.fillMaxSize())
         }
+    }
+
+    shareCard?.let { bmp ->
+        ShareCardDialog(
+            bitmap = bmp,
+            fileName = shareCardName,
+            hint = "卡片带二维码，发朋友圈 / 群里，让同学扫码生成自己的",
+            onDismiss = { shareCard = null },
+        )
     }
 
     if (editorOpen) {
@@ -676,5 +776,64 @@ private fun DetailRow(icon: ImageVector, text: String) {
         Icon(icon, null, Modifier.size(18.dp), tint = muted)
         Spacer(Modifier.width(8.dp))
         Text(text, fontSize = 14.sp, color = ink)
+    }
+}
+
+/** 翻面后的背面：一张空的 2027 课表（占位）+ 两张跨年分享卡入口。 */
+@Composable
+private fun NewYear2027Back(
+    table: Timetable,
+    modifier: Modifier = Modifier,
+    onFlipBack: () -> Unit,
+    onPortrait: () -> Unit,
+    onBattle: () -> Unit,
+) {
+    val emptyTable = remember(table) { table.copy(courses = emptyList()) }
+    val ink = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("2027", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, color = ink)
+                Text(
+                    "2026 翻篇了 · 2027 的课还没出，先占个位",
+                    fontSize = 12.5.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onFlipBack) {
+                Icon(Icons.Rounded.Undo, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("翻回 2026")
+            }
+        }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
+        ) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(onClick = onPortrait, shape = CircleShape, modifier = Modifier.weight(1f)) {
+                    Text("2026 课表画像", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                Button(onClick = onBattle, shape = CircleShape, modifier = Modifier.weight(1f)) {
+                    Text("期末作战图", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // 背面 = 一张 2027 空课表（复用课表网格，只是没有课）
+            WeekCanvas(table = emptyTable, week = 1, onCourseClick = {})
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "2027 的课表是空的 —— 等开学，再把它填满。",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center, fontSize = 13.sp, color = muted,
+            )
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.openschedule.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -15,15 +16,22 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -49,6 +58,9 @@ import com.openschedule.app.games.MinigameRules
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
+import com.openschedule.app.newyear.NewYearCards
+import com.openschedule.app.newyear.NewYearShare
+import com.openschedule.app.newyear.ShareCardDialog
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -66,6 +78,8 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
     val haptics = rememberGameHaptics()
     val prefs = remember { gamePrefs(context) }
     var best by remember { mutableIntStateOf(prefs.getInt("minigame_best_${manifest.id}", 0)) }
+    var runScore by remember { mutableStateOf<Int?>(null) } // 上一局结束（finishRun）后的分数，出现「分享战绩」
+    var scoreCard by remember { mutableStateOf<Bitmap?>(null) }
     val latestBack by rememberUpdatedState(onBack)
     val latestHaptics by rememberUpdatedState(haptics)
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -107,13 +121,28 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
             Spacer(Modifier.width(2.dp))
             GameSoundToggleButton()
         })
-        Text(
-            "作者：${manifest.author} · 玩家小游戏",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "作者：${manifest.author} · 玩家小游戏",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            runScore?.let { score ->
+                TextButton(
+                    onClick = { scoreCard = NewYearCards.gameResultCard(manifest.name, score) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                ) {
+                    Icon(Icons.Rounded.Share, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("分享战绩", fontSize = 13.sp)
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B1226))) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -125,6 +154,7 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
                         bridge = MinigameBridge(
                             onSubmitScore = { score ->
                                 val v = score.coerceIn(0, 10_000_000)
+                                runScore = v
                                 if (v > best) {
                                     best = v
                                     prefs.edit().putInt("minigame_best_${manifest.id}", v).apply()
@@ -149,6 +179,15 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
             )
         }
         Spacer(Modifier.height(8.dp))
+    }
+
+    scoreCard?.let { bmp ->
+        ShareCardDialog(
+            bitmap = bmp,
+            fileName = "小U-${NewYearShare.safeFileName(manifest.name)}-战绩.png",
+            hint = "扫码打开小U → 小游戏 → ${manifest.name}",
+            onDismiss = { scoreCard = null },
+        )
     }
 }
 

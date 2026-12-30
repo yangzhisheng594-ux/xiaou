@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "youyou.newyear.drop2026",
+  "name": "点掉 2026",
+  "version": "1.0.0",
+  "author": "小U官方",
+  "entry": "index.html",
+  "icon": "",
+  "description": "15 秒一局：点掉 2026 的破事，最后 5 秒接住 2027",
+  "orientation": "portrait",
+  "permissions": ["sound", "haptic", "score"],
+  "network": false
+}

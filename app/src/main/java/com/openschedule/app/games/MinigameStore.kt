@@ -46,6 +46,50 @@ class MinigameStore(private val context: Context) {
         m
     }.getOrNull()
 
+    /** 把随包内置的小游戏资源目录（如 minigames/drop2026）铺到私有目录；每次覆盖，跟随版本更新。 */
+    fun installAssetDir(assetDir: String): Pair<MinigameManifest, File>? {
+        val json = runCatching {
+            context.assets.open("$assetDir/manifest.json").bufferedReader().use { it.readText() }
+        }.getOrNull() ?: return null
+        val m = MinigameRules.parseManifest(json) ?: return null
+        if (MinigameRules.validateManifest(m) != null) return null
+        return runCatching {
+            val dest = dirOf(m.id, m.version)
+            val tmp = File(root, ".asset-${System.nanoTime()}").apply { mkdirs() }
+            try {
+                copyAssetTree(assetDir, tmp, "")
+                if (!File(tmp, m.entry).isFile) error("missing_entry")
+                if (dest.exists()) dest.deleteRecursively()
+                dest.parentFile?.mkdirs()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyRecursively(dest, overwrite = true)
+                    tmp.deleteRecursively()
+                }
+                m to dest
+            } catch (t: Throwable) {
+                tmp.deleteRecursively()
+                throw t
+            }
+        }.getOrNull()
+    }
+
+    private fun copyAssetTree(assetDir: String, outDir: File, rel: String) {
+        val prefix = if (rel.isEmpty()) assetDir else "$assetDir/$rel"
+        val names = context.assets.list(prefix) ?: return
+        for (n in names) {
+            val childRel = if (rel.isEmpty()) n else "$rel/$n"
+            val childPrefix = "$assetDir/$childRel"
+            val children = context.assets.list(childPrefix)
+            if (!children.isNullOrEmpty()) {
+                copyAssetTree(assetDir, outDir, childRel)
+            } else {
+                val f = File(outDir, childRel)
+                f.parentFile?.mkdirs()
+                context.assets.open(childPrefix).use { input -> f.outputStream().use { input.copyTo(it) } }
+            }
+        }
+    }
+
     /** 校验并安装 zip（整包 ≤5MB）。返回（manifest, 安装目录）。 */
     fun installZip(input: InputStream): Result<Pair<MinigameManifest, File>> = runCatching {
         val bytes = readLimited(input, MinigameRules.MAX_ZIP_BYTES + 1)
@@ -133,5 +177,7 @@ class MinigameStore(private val context: Context) {
 
     companion object {
         const val BUILTIN_ID = "youyou.demo.tap"
+        const val DROP2026_ID = "youyou.newyear.drop2026"
+        const val DROP2026_ASSET_DIR = "minigames/drop2026"
     }
 }

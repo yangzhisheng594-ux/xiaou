@@ -128,6 +128,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
             "memory" -> MemoryGame(onBack = { game = "" })
             "reaction" -> ReactionGame(onBack = { game = "" })
             "minigames" -> MinigameHall(onBack = { game = "" })
+            "drop2026" -> NewYearGameScreen(onBack = { game = "" })
             else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
         }
     }
@@ -200,6 +201,16 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CampusTitle("小游戏", onBack, trailing = { GameSoundHubToggle() })
+        // 元旦限定：点掉 2026（内置 H5 小游戏，15 秒一局）
+        val drop2026Best = prefs.getInt("minigame_best_${com.openschedule.app.games.MinigameStore.DROP2026_ID}", 0)
+        GameFeatureCard(
+            title = "点掉 2026",
+            subtitle = "元旦限定 · 15 秒一局",
+            icon = Icons.Rounded.Celebration,
+            color = Color(0xFFE11D48),
+            record = drop2026Best.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
+            onClick = { open("drop2026") },
+        )
         // 2048 主推大卡：岱宗盒子游戏合集同款整卡彩色渐变 + 右下角放大水印图标
         val best2048 = prefs.getInt("best_2048", 0)
         GameFeatureCard(

@@ -4,5 +4,6 @@
     <cache-path name="market" path="market/" />
     <cache-path name="updates" path="updates/" />
     <cache-path name="course_import" path="course_import/" />
+    <cache-path name="share" path="share/" />
     <files-path name="course_files" path="course_files/" />
 </paths>

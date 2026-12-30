@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>点掉 2026</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1226;
+    font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    user-select: none; -webkit-user-select: none; }
+  body { color: #eaf1ff; touch-action: none; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; padding: 14px 18px 0; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  #scoreBox { font-size: 34px; font-weight: 900; letter-spacing: -1px; text-shadow: 0 2px 14px rgba(0,0,0,.5); }
+  #scoreBox small { font-size: 14px; font-weight: 700; opacity: .6; margin-left: 4px; }
+  #timer { height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+  #timer > i { display: block; height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, #7dd3fc, #f0abfc); }
+  #timer.hot > i { background: linear-gradient(90deg, #f5c451, #fb7185); }
+  #final5 { position: fixed; left: 0; right: 0; top: 96px; text-align: center; font-size: 15px; font-weight: 800;
+    color: #fde68a; letter-spacing: 1px; opacity: 0; transition: opacity .25s; pointer-events: none;
+    text-shadow: 0 0 18px rgba(245,196,81,.6); }
+  #final5.on { opacity: 1; }
+  .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 28px; text-align: center; background: rgba(7, 12, 28, .88); }
+  .overlay h1 { margin: 0; font-size: 44px; letter-spacing: -1px; }
+  .overlay h1 em { font-style: normal; color: #f5c451; }
+  .overlay p { margin: 0; color: #a9b8dd; font-size: 14.5px; line-height: 1.8; }
+  .overlay p b { color: #f5c451; }
+  .overlay button { margin-top: 10px; border: 0; border-radius: 999px; padding: 14px 46px; font-size: 18px; font-weight: 800;
+    color: #1a1206; background: linear-gradient(90deg, #f5c451, #fb923c); box-shadow: 0 8px 30px rgba(245,196,81,.35);
+    touch-action: manipulation; }
+  .overlay button:active { transform: scale(.96); }
+  .best { font-size: 13px; color: #8e9ac0; }
+  .best span { color: #f5c451; font-weight: 800; }
+  #over .ttl { font-size: 16px; color: #a9b8dd; letter-spacing: 1px; }
+  #over .big { font-size: 96px; line-height: 1; font-weight: 900; color: #fff; letter-spacing: -3px; }
+  #over .big small { font-size: 20px; font-weight: 700; opacity: .6; margin-left: 4px; letter-spacing: 0; }
+  #over .stat { font-size: 14.5px; color: #c7d2ef; line-height: 1.6; }
+  #over .stat b { color: #f5c451; }
+  #over .hint { font-size: 12px; color: #7f8bb0; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud">
+  <div id="scoreBox"><span id="score">0</span><small>分</small></div>
+  <div id="timer"><i id="left"></i></div>
+</div>
+<div id="final5">最后 5 秒 · 接住 2027，别点它！</div>
+
+<div id="start" class="overlay">
+  <h1>点掉 <em>2026</em></h1>
+  <p>15 秒一局：点掉掉下来的「2026 的破事」<br>最后 5 秒掉下来的 <b>2027</b> 别点 —— 让它落地，+10 分</p>
+  <button id="startBtn">开始</button>
+  <div class="best">历史最高 <span id="best1">0</span> 分</div>
+</div>
+
+<div id="over" class="overlay" style="display:none">
+  <div class="ttl">15 秒到 · 2026 翻篇</div>
+  <div class="big"><span id="finalScore">0</span><small>分</small></div>
+  <div class="stat">点掉 2026 的破事 <b id="sPopped">0</b> 件</div>
+  <div class="stat">漏掉 <b id="sMissed">0</b> 件 · 接住 2027 <b id="sCaught">0</b> 次 · 手快点了 2027 <b id="sTapped">0</b> 次</div>
+  <button id="againBtn">再来一局</button>
+  <div class="hint">顶部「分享战绩」可生成分享卡</div>
+  <div class="best">历史最高 <span id="best2">0</span> 分</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var bridge = window.XiaouGameBridge || null;
+
+  var DURATION = 15000;
+  var FINAL_PHASE = 5000;
+
+  var BAD_WORDS = ['早八', '实验报告', '外卖凉了', '抢不到座', '小组作业', '体测', '查寝', '背单词',
+    '绩点', '校园跑', '排队', '没座位', '选课掉线', '论文', '期末周', '早八点名', '高数', '查重', '抢课', '闹钟没响'];
+
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var W = 0, H = 0, DPR = 1, stars = [];
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 3);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    cv.width = Math.max(1, Math.round(W * DPR));
+    cv.height = Math.max(1, Math.round(H * DPR));
+    cv.style.width = W + 'px';
+    cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    stars = [];
+    var n = Math.round(W * H / 12000);
+    for (var i = 0; i < n; i++) {
+      stars.push({ x: Math.random() * W, y: Math.random() * H * 0.85, r: 0.6 + Math.random() * 1.4, a: 0.15 + Math.random() * 0.45 });
+    }
+  }
+
+  var state = 'idle';
+  var items = [], fx = [];
+  var score = 0, popped = 0, missed = 0, caught = 0, tapped = 0;
+  var combo = 0, comboT = 0;
+  var endAt = 0, lastTs = 0, nextBadAt = 0, nextGoodAt = 0;
+  var paused = false, pausedAt = 0, rafId = 0;
+
+  var elScore = document.getElementById('score');
+  var elLeft = document.getElementById('left');
+  var elTimer = document.getElementById('timer');
+  var elFinal5 = document.getElementById('final5');
+  var elStart = document.getElementById('start');
+  var elOver = document.getElementById('over');
+
+  function best() {
+    try { return bridge && bridge.bestScore ? (bridge.bestScore() | 0) : 0; } catch (e) { return 0; }
+  }
+  function refreshBest() {
+    var b = best();
+    document.getElementById('best1').textContent = b;
+    document.getElementById('best2').textContent = b;
+  }
+  function sound(name, rate) { try { bridge && bridge.playSound && bridge.playSound(name, rate || 1); } catch (e) {} }
+  function haptic(type) { try { bridge && bridge.haptic && bridge.haptic(type || 'tick'); } catch (e) {} }
+  function font(size, weight) {
+    return (weight || 700) + ' ' + size + 'px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+  }
+
+  function spawnBad() {
+    var text = BAD_WORDS[(Math.random() * BAD_WORDS.length) | 0];
+    var size = 22 + Math.random() * 4;
+    ctx.font = font(size, 700);
+    var w = ctx.measureText(text).width + 34;
+    var h = 46;
+    items.push({
+      kind: 'bad', text: text, size: size, w: w, h: h,
+      x: 14 + Math.random() * Math.max(1, W - w - 28),
+      y: -h - Math.random() * 50,
+      vy: H * (0.30 + Math.random() * 0.22) / 1000,
+      rot: (Math.random() - 0.5) * 0.18,
+      vr: (Math.random() - 0.5) * 0.0006
+    });
+  }
+
+  function spawnGood() {
+    var text = '2027';
+    var size = 30;
+    ctx.font = font(size, 900);
+    var w = ctx.measureText(text).width + 44;
+    var h = 58;
+    items.push({
+      kind: 'good', text: text, size: size, w: w, h: h,
+      x: 24 + Math.random() * Math.max(1, W - w - 48),
+      y: -h - 10,
+      vy: H * 0.20 / 1000,
+      rot: 0, vr: 0
+    });
+  }
+
+  function addFx(x, y, text, color, big) {
+    fx.push({ x: x, y: y, text: text, color: color, t: 0, life: 700, big: !!big, dot: false });
+    for (var i = 0; i < 9; i++) {
+      var a = Math.random() * Math.PI * 2, sp = 0.08 + Math.random() * 0.22;
+      fx.push({ dot: true, x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 420 + Math.random() * 240, color: color });
+    }
+  }
+
+  function hitAt(px, py) {
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      if (px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h) return i;
+    }
+    return -1;
+  }
+
+  function onTap(e) {
+    if (state !== 'running' || paused) return;
+    if (e && e.preventDefault) e.preventDefault();
+    var t = (e.touches && e.touches[0]) ? e.touches[0] : (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : e;
+    var rect = cv.getBoundingClientRect();
+    var x = t.clientX - rect.left, y = t.clientY - rect.top;
+    var idx = hitAt(x, y);
+    if (idx < 0) return;
+    var it = items[idx];
+    items.splice(idx, 1);
+    var cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+    if (it.kind === 'bad') {
+      popped++;
+      combo++;
+      comboT = performance.now();
+      var gain = combo >= 5 ? 2 : 1;
+      score += gain;
+      addFx(cx, cy, '+' + gain, '#7dd3fc', false);
+      sound('POP', Math.min(1.8, 0.9 + combo * 0.04));
+      haptic('tick');
+    } else {
+      tapped++;
+      combo = 0;
+      score = Math.max(0, score - 10);
+      addFx(cx, cy, '-10 手太快', '#fb7185', true);
+      sound('UH_OH', 0.9);
+      haptic('error');
+    }
+    updateHud();
+  }
+
+  function updateHud(left) {
+    elScore.textContent = score;
+    if (typeof left === 'number') {
+      elLeft.style.transform = 'scaleX(' + Math.max(0, Math.min(1, left / DURATION)) + ')';
+      var hot = left <= FINAL_PHASE;
+      elTimer.className = hot ? 'hot' : '';
+      elFinal5.className = (hot && left > 0) ? 'on' : '';
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function draw(left) {
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0b1226');
+    g.addColorStop(0.6, '#1b1f4b');
+    g.addColorStop(1, '#3b1d63');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#ffffff';
+    for (var s = 0; s < stars.length; s++) {
+      var st = stars[s];
+      ctx.globalAlpha = st.a;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, 6.2832);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (typeof left === 'number' && left <= FINAL_PHASE && left > 0) {
+      ctx.strokeStyle = 'rgba(245,196,81,.35)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+    }
+
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      ctx.save();
+      ctx.translate(it.x + it.w / 2, it.y + it.h / 2);
+      ctx.rotate(it.rot || 0);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (it.kind === 'good') {
+        var gg = ctx.createLinearGradient(-it.w / 2, 0, it.w / 2, 0);
+        gg.addColorStop(0, '#fde68a');
+        gg.addColorStop(1, '#f59e0b');
+        ctx.fillStyle = gg;
+        roundRect(-it.w / 2, -it.h / 2, it.w, it.h, 18);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.85)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#3b1d00';
+        ctx.font = font(it.size, 900);
+        ctx.fillText(it.text, 0, 2);
+      } else {
+        ctx.fillStyle = 'rgba(43, 56, 108, .92)';
+        roundRect(-it.w / 2, -it.h / 2, it.w, it.h, it.h / 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125,211,252,.75)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#eaf1ff';
+        ctx.font = font(it.size, 700);
+        ctx.fillText(it.text, 0, 1);
+      }
+      ctx.restore();
+    }
+
+    for (var j = 0; j < fx.length; j++) {
+      var f = fx[j];
+      var k = f.t / f.life;
+      ctx.globalAlpha = Math.max(0, 1 - k);
+      if (f.dot) {
+        ctx.fillStyle = f.color;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 3 * (1 - k) + 1, 0, 6.2832);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = f.color;
+        ctx.font = font(f.big ? 26 : 20, 800);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(f.text, f.x, f.y);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function frame(ts) {
+    if (state !== 'running' || paused) return;
+    var dt = Math.min(48, ts - lastTs);
+    lastTs = ts;
+    var left = endAt - ts;
+
+    if (left > 350) {
+      while (ts >= nextBadAt) {
+        spawnBad();
+        nextBadAt += 330 + Math.random() * 190;
+      }
+    }
+    if (left <= FINAL_PHASE && left > 500) {
+      while (ts >= nextGoodAt) {
+        spawnGood();
+        nextGoodAt += 650 + Math.random() * 260;
+      }
+    }
+
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      it.y += it.vy * dt;
+      it.rot += (it.vr || 0) * dt;
+      if (it.y > H + 10) {
+        items.splice(i, 1);
+        if (it.kind === 'bad') {
+          missed++;
+        } else {
+          caught++;
+          score += 10;
+          addFx(it.x + it.w / 2, H - 80, '接住 2027  +10', '#f5c451', true);
+          sound('COIN', 1.05);
+          haptic('success');
+        }
+      }
+    }
+
+    for (var j = fx.length - 1; j >= 0; j--) {
+      var f = fx[j];
+      f.t += dt;
+      if (f.dot) {
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.vy += 0.0006 * dt;
+      } else {
+        f.y -= 0.03 * dt;
+      }
+      if (f.t > f.life) fx.splice(j, 1);
+    }
+    if (combo > 0 && ts - comboT > 1600) combo = 0;
+
+    draw(left);
+    updateHud(left);
+
+    if (left <= 0) { finish(); return; }
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function start() {
+    state = 'running';
+    paused = false;
+    items = [];
+    fx = [];
+    score = 0; popped = 0; missed = 0; caught = 0; tapped = 0; combo = 0; comboT = 0;
+    elStart.style.display = 'none';
+    elOver.style.display = 'none';
+    var now = performance.now();
+    lastTs = now;
+    endAt = now + DURATION;
+    nextBadAt = now + 350;
+    nextGoodAt = endAt - FINAL_PHASE + 150;
+    updateHud(DURATION);
+    try { bridge && bridge.ready && bridge.ready(); } catch (e) {}
+    sound('SLIDE_UP', 1);
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function finish() {
+    state = 'over';
+    items = [];
+    draw(0);
+    elFinal5.className = '';
+    elTimer.className = '';
+    elLeft.style.transform = 'scaleX(0)';
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('sPopped').textContent = popped;
+    document.getElementById('sMissed').textContent = missed;
+    document.getElementById('sCaught').textContent = caught;
+    document.getElementById('sTapped').textContent = tapped;
+    try { bridge && bridge.finishRun && bridge.finishRun(score); } catch (e) {}
+    refreshBest();
+    elOver.style.display = 'flex';
+    sound(score > 0 ? 'TADA' : 'SAD_TROMBONE', 0.95);
+    haptic('success');
+  }
+
+  window.pauseGame = function () {
+    if (state !== 'running' || paused) return;
+    paused = true;
+    pausedAt = performance.now();
+    cancelAnimationFrame(rafId);
+  };
+  window.resumeGame = function () {
+    if (state !== 'running' || !paused) return;
+    var shift = performance.now() - pausedAt;
+    endAt += shift;
+    nextBadAt += shift;
+    nextGoodAt += shift;
+    lastTs = performance.now();
+    paused = false;
+    rafId = requestAnimationFrame(frame);
+  };
+
+  document.getElementById('startBtn').addEventListener('click', start);
+  document.getElementById('againBtn').addEventListener('click', start);
+  if (window.PointerEvent) {
+    cv.addEventListener('pointerdown', onTap, { passive: false });
+  } else {
+    cv.addEventListener('touchstart', onTap, { passive: false });
+    cv.addEventListener('mousedown', onTap);
+  }
+  window.addEventListener('resize', resize);
+
+  resize();
+  refreshBest();
+  draw(undefined);
+})();
+</script>
+</body>
+</html>
