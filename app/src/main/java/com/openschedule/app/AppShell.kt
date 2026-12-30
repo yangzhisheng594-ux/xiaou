@@ -1,6 +1,8 @@
 package com.openschedule.app
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
@@ -25,6 +27,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -66,8 +70,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,6 +127,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.widget.Toast
+import android.os.SystemClock
 import com.openschedule.R
 import com.openschedule.app.widget.WidgetUpdater
 import com.openschedule.core.data.Announcement
@@ -761,6 +768,40 @@ fun AppShell(
         destinations.first { it.id == "home" }
     }
 
+    var exitArmedAt by remember { mutableLongStateOf(0L) }
+    var showExitHint by remember { mutableStateOf(false) }
+    var exitHintSwipe by remember { mutableStateOf(true) }
+    val activity = remember(context) { context.findActivity() }
+    val atRootPage = pluginSettingsId == null &&
+        !wallpaperOpen &&
+        openModuleId == null &&
+        openNativeId == null &&
+        browserUrl == null &&
+        !yktOpen &&
+        !showOnboarding &&
+        !assistantCoversDock &&
+        navSlots.any { it.id == active.id }
+    val armExit: (Boolean) -> Unit = { fromSwipe ->
+        val now = SystemClock.uptimeMillis()
+        if (exitArmedAt > 0L && now - exitArmedAt in 0..2_200L) {
+            exitArmedAt = 0L
+            showExitHint = false
+            activity?.finish()
+        } else {
+            exitArmedAt = now
+            exitHintSwipe = fromSwipe
+            showExitHint = true
+        }
+    }
+    val armExitState = rememberUpdatedState(armExit)
+    LaunchedEffect(showExitHint) {
+        if (showExitHint) {
+            delay(1_900L)
+            showExitHint = false
+            exitArmedAt = 0L
+        }
+    }
+
     BackHandler(enabled = pluginSettingsId != null) {
         pluginSettingsId = null
     }
@@ -783,6 +824,14 @@ fun AppShell(
     BackHandler(enabled = wallpaperOpen) {
         wallpaperOpen = false
     }
+    // 根页面按返回：非首页先回学堂，学堂再按第一次提示、2 秒内第二次才退出，防误触直接退 App。
+    BackHandler(enabled = atRootPage) {
+        if (active.id != "home") {
+            selectedId = "home"
+        } else {
+            armExit(false)
+        }
+    }
 
     val wallpaperFile = remember(active.id, settings.appWallpaper, settings.pageWallpapers, context) {
         val pageWallpaper = settings.pageWallpapers[active.id]
@@ -803,7 +852,35 @@ fun AppShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(shellBg),
+                .background(shellBg)
+                .then(
+                    if (atRootPage) {
+                        Modifier.pointerInput(atRootPage) {
+                            // 根页面顶部下滑：第一次提示，2 秒内再下滑一次退出（抖音式防误退）。
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial,
+                                )
+                                if (down.position.y > 180.dp.toPx()) return@awaitEachGesture
+                                var last = down
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    last = change
+                                    if (!change.pressed) break
+                                }
+                                val dy = last.position.y - down.position.y
+                                val dx = abs(last.position.x - down.position.x)
+                                if (dy > 140.dp.toPx() && dy > dx * 1.6f) {
+                                    armExitState.value(true)
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             Box(
                 modifier = Modifier
@@ -988,6 +1065,23 @@ fun AppShell(
                     onDockCoverChange = { assistantCoversDock = it },
                 )
                 SkillControls(assistant, { key -> openDestination("home"); launchTool(key) }, Modifier.align(Alignment.TopCenter))
+            }
+            if (showExitHint) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 132.dp)
+                        .background(Color(0xE6222222), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = if (exitHintSwipe) "再下滑一次退出小U" else "再按一次返回退出小U",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
             if (showOnboarding) {
                 WelcomeSteps(
@@ -1859,3 +1953,12 @@ private data class ShellPageState(
     val wallpaperOpen: Boolean = false,
     val pluginSettingsId: String? = null,
 )
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}

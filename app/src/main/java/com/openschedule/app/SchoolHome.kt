@@ -795,21 +795,10 @@ internal fun SchoolHome(
             ),
         )
 
-        // 教务与课程：4×4 便当格，和岱宗盒子「教务与课程」同版式
+        // 教务与课程：4 列便当格。课表已在底栏并有「我的日程」入口，不再放「课表与考试」卡避免误跳 tab。
         BentoSection(
             title = "教务与课程",
             items = listOf(
-                TileItem(
-                    TileEntry(
-                        title = "课表与考试",
-                        icon = Icons.Rounded.CalendarMonth,
-                        color = Color(0xFF2B76FF),
-                        labelColor = Color(0xFF1D56C8),
-                        label = "日程",
-                        span = Span(2, 1),
-                        action = onOpenTimetable,
-                    ),
-                ),
                 TileItem(
                     TileEntry(
                         title = "作业与资料",

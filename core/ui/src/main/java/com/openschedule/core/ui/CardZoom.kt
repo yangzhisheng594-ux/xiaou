@@ -117,7 +117,7 @@ private object CardZoomHandoff {
     }
 }
 
-private enum class CardZoomMode { Idle, Push, Pop }
+private enum class CardZoomMode { Idle, Push, Pop, Landing }
 
 private data class LocalOrigin(val bounds: Rect, val cornerPx: Float)
 
@@ -139,6 +139,9 @@ fun <S> CardZoomHost(
     val density = LocalDensity.current
     val view = LocalView.current
     val screenCornerPx = with(density) { 28.dp.toPx() }
+    // 顶页窗口铺满的是 Scaffold 内容区（不含状态栏），到满屏时四角必须是直角；
+    // 用 28dp 圆角会悬在状态栏下方露出底色，看起来就是顶部两个角很久不消失。
+    val fullCornerPx = 0f
     val saveable = rememberSaveableStateHolder()
 
     var displayed by remember { mutableStateOf(targetState) }
@@ -147,6 +150,7 @@ fun <S> CardZoomHost(
     var windowRect by remember { mutableStateOf<Rect?>(null) }
     var grown by remember { mutableFloatStateOf(1f) }
     var originCornerPx by remember { mutableFloatStateOf(24f) }
+    var originBounds by remember { mutableStateOf<Rect?>(null) }
     var overlaySnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
     var fullSize by remember { mutableStateOf(IntSize.Zero) }
     var rootOffset by remember { mutableStateOf(Offset.Zero) }
@@ -155,6 +159,7 @@ fun <S> CardZoomHost(
     val fullW = fullSize.width.toFloat()
     val fullH = fullSize.height.toFloat()
     val active = mode != CardZoomMode.Idle
+    val windowed = mode == CardZoomMode.Push || mode == CardZoomMode.Pop
 
     Box(
         modifier = modifier
@@ -222,13 +227,17 @@ fun <S> CardZoomHost(
 
                 val motion = CardMotion(origin.bounds)
                 val startedAt = withFrameNanos { it }
+                var prevFrame = startedAt
+                var elapsed = 0f
                 while (isActive) {
                     val now = withFrameNanos { it }
+                    elapsed += ((now - prevFrame).coerceIn(0L, 34_000_000L)) / 1e9f
+                    prevFrame = now
                     motion.advance(now, fullRect, CardMotion.Mode.Open)
                     val rect = motion.rect
                     windowRect = rect
                     grown = motion.grown(origin.bounds, Size(fullW, fullH))
-                    if (motion.settled || now - startedAt > 2_500_000_000L) break
+                    if (motion.visuallyAt(fullRect) || elapsed >= 0.46f || now - startedAt > 2_500_000_000L) break
                 }
                 windowRect = fullRect
                 grown = 1f
@@ -242,26 +251,54 @@ fun <S> CardZoomHost(
                 behind = targetState
                 mode = CardZoomMode.Pop
                 originCornerPx = origin.cornerPx
+                originBounds = origin.bounds
                 overlaySnapshot = entry?.snapshot
                 grown = 1f
                 windowRect = fullRect
 
                 val motion = CardMotion(fullRect)
                 val startedAt = withFrameNanos { it }
+                var prevFrame = startedAt
+                var elapsed = 0f
                 while (isActive) {
                     val now = withFrameNanos { it }
+                    elapsed += ((now - prevFrame).coerceIn(0L, 34_000_000L)) / 1e9f
+                    prevFrame = now
                     motion.advance(now, origin.bounds, CardMotion.Mode.Pop)
                     val rect = motion.rect
                     windowRect = rect
                     grown = motion.grown(origin.bounds, Size(fullW, fullH))
-                    if (motion.settled || now - startedAt > 2_500_000_000L) break
+                    if (elapsed >= 0.46f || motion.visuallyAt(origin.bounds) || now - startedAt > 2_500_000_000L) break
                 }
-                displayed = targetState
-                behind = null
-                mode = CardZoomMode.Idle
-                windowRect = null
-                grown = 1f
-                overlaySnapshot = null
+                if (motion.visuallyAt(origin.bounds) || motion.settled || elapsed >= 0.9f) {
+                    displayed = targetState
+                    behind = null
+                    mode = CardZoomMode.Idle
+                    windowRect = null
+                    grown = 1f
+                    overlaySnapshot = null
+                } else {
+                    // 页面转场时钟到这里就结束了：底页恢复原样（不再模糊/压暗），
+                    // 只有原卡替身继续收尾落到原位，避免背景一直糊着等弹簧、看起来在卡片位置卡一下。
+                    displayed = targetState
+                    behind = null
+                    mode = CardZoomMode.Landing
+                    var tailPrev = prevFrame
+                    var tailElapsed = 0f
+                    while (isActive) {
+                        val now = withFrameNanos { it }
+                        tailElapsed += ((now - tailPrev).coerceIn(0L, 34_000_000L)) / 1e9f
+                        tailPrev = now
+                        motion.advance(now, origin.bounds, CardMotion.Mode.Pop)
+                        windowRect = motion.rect
+                        grown = motion.grown(origin.bounds, Size(fullW, fullH))
+                        if (motion.settled || motion.visuallyAt(origin.bounds) || tailElapsed >= 0.7f) break
+                    }
+                    mode = CardZoomMode.Idle
+                    windowRect = null
+                    grown = 1f
+                    overlaySnapshot = null
+                }
             }
         }
 
@@ -305,7 +342,7 @@ fun <S> CardZoomHost(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val rect = if (active) windowRect else null
+                    val rect = if (windowed) windowRect else null
                     if (rect != null) {
                         val winWidth = rect.width.coerceAtLeast(1f)
                         val winHeight = rect.height.coerceAtLeast(1f)
@@ -315,7 +352,7 @@ fun <S> CardZoomHost(
                         scaleY = s
                         translationX = rect.left
                         translationY = rect.top
-                        val radius = (originCornerPx + (screenCornerPx - originCornerPx) * grown) / s
+                        val radius = (originCornerPx + (fullCornerPx - originCornerPx) * grown) / s
                         shape = PixelRoundRectShape(
                             Rect(0f, 0f, winWidth / s, winHeight / s),
                             radius,
@@ -356,15 +393,31 @@ fun <S> CardZoomHost(
         // 返回时页面先缩、卡面在后半段浮出来，最后整张卡落回原位（移植自岱宗盒子 OriginContentOverlay）。
         val snap = overlaySnapshot
         if (active && snap != null) {
-            val popNow = mode == CardZoomMode.Pop
+            val popNow = mode == CardZoomMode.Pop || mode == CardZoomMode.Landing
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val rect = windowRect ?: return@Canvas
                 val winWidth = rect.width.coerceAtLeast(1f)
                 val winHeight = rect.height.coerceAtLeast(1f)
                 if (winWidth <= 1f || winHeight <= 1f) return@Canvas
-                val veil = CardZoomHandoff.veilAlpha(grown, popNow)
+                val standIn = if (mode == CardZoomMode.Landing) {
+                    val anchor = originBounds ?: return@Canvas
+                    val sizeAway = maxOf(
+                        abs(rect.width / anchor.width.coerceAtLeast(1f) - 1f),
+                        abs(rect.height / anchor.height.coerceAtLeast(1f) - 1f),
+                    ) / 0.14f
+                    val shiftAway = (rect.center - anchor.center).getDistance() /
+                        (anchor.minDimension.coerceAtLeast(1f) * 0.6f)
+                    val away = maxOf(sizeAway, shiftAway)
+                    val t = ((away - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                    t * t * (3f - 2f * t)
+                } else 1f
+                val veil = CardZoomHandoff.veilAlpha(grown, popNow) * standIn
                 if (veil <= 0f) return@Canvas
-                val corner = lerp(originCornerPx, screenCornerPx, grown.coerceIn(0f, 1f))
+                val corner = if (mode == CardZoomMode.Landing) {
+                    originCornerPx
+                } else {
+                    lerp(originCornerPx, fullCornerPx, grown.coerceIn(0f, 1f))
+                }
                 val path = Path().apply {
                     addRoundRect(RoundRect(rect, CornerRadius(corner.coerceAtLeast(0f))))
                 }
@@ -480,6 +533,17 @@ private class CardMotion(start: Rect) {
         get() = abs(cx - target.center.x) < 0.5f && abs(cy - target.center.y) < 0.5f &&
             abs(w - target.width) < 0.5f && abs(h - target.height) < 0.5f &&
             abs(vx) + abs(vy) + abs(vw) + abs(vh) < 20f
+
+    /**
+     * 画出来的窗口已经贴到目标矩形（含返回时的过冲软封顶与弧线）。
+     * 不能再用内部 raw 弹簧速度判断“停稳”：返回时位置被 capped 封在原位，raw 速度还要衰减几百毫秒，
+     * 画面早就停在卡片位置不动了，用户看到的就是返回末尾卡一下。
+     */
+    fun visuallyAt(anchor: Rect): Boolean {
+        val r = rect
+        return abs(r.left - anchor.left) < 1f && abs(r.top - anchor.top) < 1f &&
+            abs(r.right - anchor.right) < 1f && abs(r.bottom - anchor.bottom) < 1f
+    }
 
     fun advance(nowNanos: Long, to: Rect, next: Mode) {
         if (lastNanos == Long.MIN_VALUE || next != mode) {

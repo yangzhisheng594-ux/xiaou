@@ -55,8 +55,10 @@ internal fun CampusBrowser(
     }
     LaunchedEffect(Unit) {
         if (!bootstrapDone) {
+            // 拿 TGC 只是加速免密，不能把整页卡在启动页：最多等 1.5 秒，
+            // 拿不到就直接打开页面走密码自动填充，避免点网站后一直“正在准备校园账号…”。
             val tgc = try {
-                withTimeoutOrNull(6_000L) { onNeedTgc() }.orEmpty()
+                withTimeoutOrNull(1_500L) { onNeedTgc() }.orEmpty()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -70,10 +72,11 @@ internal fun CampusBrowser(
         }
     }
     val initialUri = remember(start) { Uri.parse(start) }
-    val safeStart = initialUri.scheme.equals("https", ignoreCase = true) && !initialUri.host.isNullOrBlank()
+    val startScheme = initialUri.scheme.orEmpty().lowercase()
+    val safeStart = (startScheme == "http" || startScheme == "https") && !initialUri.host.isNullOrBlank()
     var web by remember { mutableStateOf<WebView?>(null) }
     var host by remember { mutableStateOf(initialUri.host.orEmpty()) }
-    var error by remember { mutableStateOf(if (safeStart) "" else "仅支持打开 HTTPS 网页链接，请从学校门户重新进入。") }
+    var error by remember { mutableStateOf(if (safeStart) "" else "仅支持打开网页链接，请从学校门户重新进入。") }
     var loading by remember { mutableStateOf(safeStart) }
     var slow by remember { mutableStateOf(false) }
     var callback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
@@ -81,7 +84,7 @@ internal fun CampusBrowser(
     LaunchedEffect(loading, host) {
         if (loading) {
             slow = false
-            delay(8_000L)
+            delay(4_500L)
             if (loading) slow = true
         }
     }
@@ -90,19 +93,20 @@ internal fun CampusBrowser(
     }
     val reload: () -> Unit = {
         val v = web
-        error = if (safeStart) "" else "仅支持打开 HTTPS 网页链接，请从学校门户重新进入。"
+        error = if (safeStart) "" else "仅支持打开网页链接，请从学校门户重新进入。"
         slow = false
         loading = v != null && safeStart
         if (safeStart) v?.reload()
         Unit
     }
     val openInSystem = {
-        val url = web?.url ?: start
-        val scheme = Uri.parse(url).scheme.orEmpty().lowercase()
+        val current = web?.url
+        val fallback = if (current != null && Uri.parse(current).scheme?.lowercase() in listOf("http", "https")) current else start
+        val scheme = Uri.parse(fallback).scheme.orEmpty().lowercase()
         if (scheme != "https" && scheme != "http") {
             error = "当前页面不是可打开的网页链接，请复制链接后手动访问。"
         } else try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
             error = "没有可用的系统浏览器，请安装夸克或其他浏览器后重试。"
         } catch (_: Exception) {
@@ -138,10 +142,11 @@ internal fun CampusBrowser(
                         domStorageEnabled = true
                         allowFileAccess = false
                         allowContentAccess = false
-                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         safeBrowsingEnabled = true
                         setGeolocationEnabled(false)
-                        javaScriptCanOpenWindowsAutomatically = false
+                        setSupportMultipleWindows(true)
+                        javaScriptCanOpenWindowsAutomatically = true
                         builtInZoomControls = true
                         displayZoomControls = false
                     }
@@ -151,8 +156,15 @@ internal fun CampusBrowser(
                     injectCasCookie(cookieManager, cookieSeed)
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            if (request.url.scheme == "https") return false
-                            if (request.isForMainFrame) error = "该链接不是 HTTPS，请从学校门户重新进入。"
+                            val scheme = request.url.scheme.orEmpty().lowercase()
+                            // 学校不少老系统/子系统仍会跳 http 或加载混合资源，只拦非网页 scheme。
+                            if (scheme == "https" || scheme == "http" || scheme == "about") return false
+                            if (request.isForMainFrame) {
+                                val handled = runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }.isSuccess
+                                if (!handled) error = "该链接无法在网页或系统应用中打开。"
+                            }
                             return true
                         }
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
@@ -186,6 +198,42 @@ internal fun CampusBrowser(
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
+                        override fun onCreateWindow(
+                            view: WebView,
+                            isDialog: Boolean,
+                            isUserGesture: Boolean,
+                            resultMsg: android.os.Message,
+                        ): Boolean {
+                            val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                            // 校园门户/教务很多菜单是 target=_blank / window.open，没有 onCreateWindow 会全部点不动。
+                            val popup = WebView(view.context)
+                            var handedOff = false
+                            fun handoff(url: String) {
+                                if (handedOff) return
+                                handedOff = true
+                                view.post {
+                                    if (url.startsWith("http://", true) || url.startsWith("https://", true)) {
+                                        view.loadUrl(url)
+                                    }
+                                    runCatching { popup.destroy() }
+                                }
+                            }
+                            popup.webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                                    handoff(request.url.toString())
+                                    return true
+                                }
+
+                                override fun onPageStarted(v: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                                    if (url.startsWith("http://", true) || url.startsWith("https://", true)) handoff(url)
+                                }
+                            }
+                            transport.webView = popup
+                            resultMsg.sendToTarget()
+                            view.postDelayed({ if (!handedOff) runCatching { popup.destroy() } }, 8_000L)
+                            return true
+                        }
+
                         override fun onShowFileChooser(v: WebView, result: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                             callback?.onReceiveValue(null); callback = result
                             val types = chooserMimeTypes(params.acceptTypes.orEmpty().toList()) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
