@@ -1,9 +1,9 @@
 {
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha55",
-  "notes": "选课拆成「选课指南」和「直接进入选课」；修复选课内嵌浏览器闪屏；课程查询改名蹭课查询直达全校蹭课；含 alpha54 雨课堂扫码登录修复。",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha55/xiaou-0.1.0-alpha55.apk",
-  "title": "小U · 0.1.0-alpha55 选课入口重做 + 浏览器闪屏修复",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha56",
+  "notes": "课表导入收进设置，课表页只留手动添加；新手引导说明不登录也能用、账号仅存本机。含选课指南/浏览器闪屏修复/雨课堂修复。",
+  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha56/xiaou-0.1.0-alpha56.apk",
+  "title": "小U · 0.1.0-alpha56 课表导入收进设置 + 新手引导",
   "sizeBytes": 50813743,
-  "sha256": "48a931738d39cdb19082b13e55e31561d059a4793b5bc4e31995d3746cbd163a",
-  "version": "0.1.0-alpha55"
+  "sha256": "684c9da638383d05bb69b444a5b31b0c8de81bb6e6fdc4e029ef514c519624c1",
+  "version": "0.1.0-alpha56"
 }
