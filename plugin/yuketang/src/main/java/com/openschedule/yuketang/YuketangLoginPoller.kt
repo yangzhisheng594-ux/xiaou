@@ -29,6 +29,7 @@ object YktLoginPoller {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private var activeToken: String? = null
+    private var startedAt = 0L
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
@@ -36,10 +37,12 @@ object YktLoginPoller {
         if (activeToken == token && job?.isActive == true) return
         job?.cancel()
         activeToken = token
+        startedAt = System.currentTimeMillis()
         _state.value = State(token = token, running = true)
         val app = context.applicationContext
         val store = YktSessionStore(app)
         job = scope.launch {
+            val self = coroutineContext[Job]
             val deadline = System.currentTimeMillis() + 280_000L
             try {
                 while (isActive && System.currentTimeMillis() < deadline) {
@@ -63,7 +66,8 @@ object YktLoginPoller {
                 store.clearPending()
                 _state.value = State(token = token, error = e.message ?: "登录失败，请检查网络")
             } finally {
-                if (activeToken == token) {
+                // 只清理自己这一轮：recheck 重开新轮询后，旧协程收尾不能把新任务的状态清掉。
+                if (job === self) {
                     activeToken = null
                     job = null
                     _state.value = _state.value.copy(running = false)
@@ -72,10 +76,26 @@ object YktLoginPoller {
         }
     }
 
+    /**
+     * 回到小U时主动用同一 token 重开长轮询：退后台/微信切走会冻结或掐断旧连接，
+     * 旧调用要等超时才返回，重开一次能立刻拿到刚确认的登录结果。已有明确结果（成功/过期/报错）则不覆盖。
+     */
+    fun recheck(context: Context, region: YktRegion, token: String) {
+        val st = _state.value
+        // 成功/已过期是终态不重开；报错（多为切后台时网络被掐断）允许重试。
+        if (st.token == token && (st.success || st.expired)) return
+        if (activeToken == token && job?.isActive == true && System.currentTimeMillis() - startedAt < 1_500L) return
+        job?.cancel()
+        job = null
+        activeToken = null
+        start(context, region, token)
+    }
+
     fun cancel() {
         job?.cancel()
         job = null
         activeToken = null
+        startedAt = 0L
         _state.value = State()
     }
 }

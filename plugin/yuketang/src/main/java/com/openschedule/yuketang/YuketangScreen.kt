@@ -39,6 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -64,7 +67,12 @@ fun YuketangScreen(onBack: () -> Unit) {
     var lesson by remember { mutableStateOf<YktActivity?>(null) }
     val sid = if (logged) store.sessionId else ""
     val client = remember(region, sid, logged) { YktClient(region, sid) }
+    val pollState by YktLoginPoller.state.collectAsState()
     LaunchedEffect(logged) { if (logged) store.clearUnseenLogin() }
+    // 进程级轮询在后台（微信里扫码确认、App 退后台）完成时，回到前台这里必须自己切去课程页。
+    LaunchedEffect(pollState.success, pollState.token) {
+        if (pollState.success && store.loggedIn) logged = true
+    }
 
     BackHandler(enabled = true) {
         when {
@@ -120,8 +128,33 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
+    var awaitingReturn by remember { mutableStateOf(false) }
     val qr = remember(ticket) { ticket?.qrContent?.takeIf { it.isNotBlank() }?.let { qrBitmap(it, 640) } }
     val pollState by YktLoginPoller.state.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // 从微信扫完码切回小U：主动重开一次同 token 长轮询，不等退后台时被冻结的旧连接慢慢超时。
+    DisposableEffect(lifecycleOwner, ticket?.token) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !store.loggedIn) {
+                val pending = store.pendingLogin()
+                if (pending != null) {
+                    val (pendingRegion, pendingToken) = pending
+                    if (ticket?.token != pendingToken) ticket = YktQrTicket("", pendingToken)
+                    val cameFromWeChat = awaitingReturn
+                    status = if (cameFromWeChat) "已回到小U，继续等待微信确认登录…" else "正在继续确认登录结果…"
+                    awaitingReturn = false
+                    YktLoginPoller.recheck(context, pendingRegion, pendingToken)
+                    // 重开轮询时 StateFlow 值若没变不会触发上面 effect，主动落回等待文案。
+                    if (YktLoginPoller.state.value.running) {
+                        status = if (cameFromWeChat) "已回到小U，继续等待微信确认登录…" else "等待微信确认登录…"
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     if (webLogin) {
         YktWebLoginPane(region, onBack = { webLogin = false }, onLogged = { webLogin = false; onLogged() })
@@ -138,7 +171,11 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
         val t = ticket ?: return@LaunchedEffect
         if (pollState.token != t.token) return@LaunchedEffect
         when {
-            pollState.success -> onLogged()
+            pollState.success -> {
+                status = "登录成功，正在进入课程…"
+                Toast.makeText(context, "雨课堂登录成功", Toast.LENGTH_SHORT).show()
+                onLogged()
+            }
             pollState.expired -> {
                 store.clearPending()
                 status = "二维码已过期，请重新获取"
@@ -150,6 +187,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                 status = ""
                 ticket = null
             }
+            pollState.running && pollState.token == t.token -> status = "等待微信确认登录…"
         }
     }
 
@@ -161,6 +199,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                 if (busy) return@Button
                 busy = true
                 error = ""
+                awaitingReturn = false
                 status = "正在获取二维码…"
                 ticket = null
                 YktLoginPoller.cancel()
@@ -201,8 +240,9 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                     }
                     status = "已保存到相册，正在打开微信…"
                     val opened = openWeChat(context)
+                    if (opened) awaitingReturn = true
                     status = if (opened) {
-                        "已保存到相册，请用微信扫一扫→相册选择二维码"
+                        "已保存到相册并打开微信：点右上角 + → 扫一扫 → 相册选刚保存的二维码 → 确认后返回小U"
                     } else {
                         "已保存到相册，但打不开微信"
                     }
@@ -212,6 +252,20 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
         }
         if (status.isNotBlank()) Text(status, Modifier.padding(top = 12.dp), fontSize = 14.sp)
         if (error.isNotBlank()) Text(error, Modifier.padding(top = 12.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
+        if (ticket != null) {
+            TextButton(
+                onClick = {
+                    val t = ticket ?: return@TextButton
+                    error = ""
+                    status = "正在确认登录结果…"
+                    awaitingReturn = false
+                    YktLoginPoller.recheck(context, region, t.token)
+                    // 重开轮询时若 StateFlow 值未变不会触发上面的 effect，这里主动把文案切回等待态，避免停在“正在确认…”。
+                    if (YktLoginPoller.state.value.running) status = "等待微信确认登录…"
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("已扫码确认？点这里立即刷新登录状态") }
+        }
         OutlinedButton(onClick = { webLogin = true }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text("用账号密码登录（内置网页）") }
     }
 }
@@ -341,25 +395,15 @@ private fun saveQrToGallery(context: Context, bitmap: Bitmap): Boolean = runCatc
     true
 }.getOrDefault(false)
 
+/** 只打开微信首页（微信主界面），由用户自己点右上角 + → 扫一扫 → 相册选刚保存的二维码。 */
 private fun openWeChat(context: Context): Boolean {
-    val pkg = "com.tencent.mm"
-    val pm = context.packageManager
-    val launch = pm.getLaunchIntentForPackage(pkg)
-    if (launch == null) {
+    val layout = context.packageManager.getLaunchIntentForPackage("com.tencent.mm")
+    if (layout == null) {
         Toast.makeText(context, "未安装微信", Toast.LENGTH_SHORT).show()
         return false
     }
-    val scan = Intent(Intent.ACTION_VIEW, Uri.parse("weixin://dl/scan")).apply {
-        setPackage(pkg)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    val scanStarted = runCatching {
-        if (scan.resolveActivity(pm) == null) error("no scan activity")
-        context.startActivity(scan)
-    }.isSuccess
-    if (scanStarted) return true
     return runCatching {
-        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(layout.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure {
         Toast.makeText(context, "打不开微信：${it.message}", Toast.LENGTH_SHORT).show()
     }.isSuccess

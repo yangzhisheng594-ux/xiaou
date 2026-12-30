@@ -13,6 +13,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -150,6 +151,23 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
             return n == 50000 || n == 401002 || n == 10005 || n == 401
         }
 
+        /** Set-Cookie 里的 sessionid；OkHttp 自动跟随重定向时，中途响应的 Set-Cookie 挂在 priorResponse 链上。 */
+        private fun sessionIdFromCookies(res: Response): String? {
+            var cur: Response? = res
+            while (cur != null) {
+                for (c in cur.headers.values("Set-Cookie")) {
+                    val first = c.substringBefore(';')
+                    val idx = first.indexOf('=')
+                    if (idx <= 0) continue
+                    val name = first.substring(0, idx).trim()
+                    val value = first.substring(idx + 1).trim()
+                    if (name.equals("sessionid", ignoreCase = true) && value.isNotEmpty()) return value
+                }
+                cur = cur.priorResponse
+            }
+            return null
+        }
+
         /** 申请扫码登录二维码：GET /api/v3/user/login/app-web-pre-info。 */
         suspend fun requestQr(region: YktRegion): YktQrTicket = withContext(Dispatchers.IO) {
             val req = Request.Builder().url(region.base + "/api/v3/user/login/app-web-pre-info")
@@ -189,28 +207,32 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                     .build()
                 try {
                     client.newCall(req).execute().use { res ->
-                        val cookies = res.headers.values("Set-Cookie")
-                        val sid = cookies.firstNotNullOfOrNull { c ->
-                            val first = c.substringBefore(';')
-                            val idx = first.indexOf('=')
-                            if (idx <= 0) null else first.substring(0, idx).trim().takeIf { it == "sessionid" }
-                                ?.let { first.substring(idx + 1).trim().takeIf { v -> v.isNotEmpty() } }
-                        }
+                        val sid = sessionIdFromCookies(res)
                         val text = res.body.string()
                         val body = if (text.isBlank()) null else runCatching { JSONObject(text) }.getOrNull()
                         val data = body?.optJSONObject("data")
-                        if (body != null && statusOk(body) && data != null) {
-                            val uid = data.opt("UserID")?.toString().orEmpty()
-                            if (sid == null) {
-                                // 少数区域不回 Set-Cookie，sessionid 放在 data 里
-                                val fromBody = listOf("sessionid", "sessionId", "session_id", "cookie")
-                                    .map { data.optString(it).trim() }
-                                    .firstOrNull { it.isNotBlank() }
-                                if (fromBody == null) throw YktException("登录成功但未拿到 sessionid，请重试")
-                                return@withContext fromBody.removePrefix("sessionid=").substringBefore(';') to
-                                    YktUser(uid, data.optString("Name"))
+                        val user = YktUser(
+                            userId = data?.opt("UserID")?.toString().orEmpty(),
+                            name = data?.optString("Name").orEmpty(),
+                        )
+                        val codeVal = body?.opt("code")
+                        val codeZero = codeVal == 0 || codeVal == "0"
+                        val noCode = body == null || !body.has("code") || body.isNull("code")
+                        // 扫码确认成功时服务端可能只回 {code:0} + Set-Cookie（data 为空），也必须判成功，否则会一直等到二维码过期。
+                        if (sid != null && (noCode || codeZero)) return@withContext sid to user
+                        if (body != null && (codeZero || statusOk(body))) {
+                            // 少数区域不回 Set-Cookie，sessionid 放在 data 里
+                            val fromBody = listOf("sessionid", "sessionId", "session_id", "cookie")
+                                .map { data?.optString(it).orEmpty().trim() }
+                                .firstOrNull { it.isNotBlank() }
+                            if (fromBody != null) {
+                                return@withContext fromBody.removePrefix("sessionid=").substringBefore(';') to user
                             }
-                            return@withContext sid to YktUser(uid, data.optString("Name"))
+                            throw YktException("登录成功但未拿到 sessionid，请重试")
+                        }
+                        // 服务端明确返回业务错误（如二维码已过期）：停止轮询并把原因交给界面提示刷新。
+                        if (body != null && !noCode) {
+                            throw YktException(message(body).ifBlank { "二维码已过期，请刷新后重试" })
                         }
                         null
                     }

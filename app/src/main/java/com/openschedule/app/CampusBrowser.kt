@@ -95,12 +95,25 @@ internal fun CampusBrowser(
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         callback?.onReceiveValue(uri?.let { arrayOf(it) }); callback = null
     }
+    var generation by remember { mutableIntStateOf(0) }
+    var reloadUrl by remember { mutableStateOf<String?>(null) }
+    var desktopMode by rememberSaveable { mutableStateOf(false) }
+    val desktopNow = rememberUpdatedState(desktopMode)
+    val mobileUa = remember { WebSettings.getDefaultUserAgent(context) }
     val reload: () -> Unit = {
         val v = web
         error = if (safeStart) "" else "仅支持打开网页链接，请从学校门户重新进入。"
         slow = false
         loading = v != null && safeStart
         if (safeStart) v?.reload()
+        Unit
+    }
+    val toggleDesktop = {
+        desktopMode = !desktopMode
+        web?.let { v ->
+            v.settings.userAgentString = if (desktopMode) DESKTOP_UA else mobileUa
+            if (safeStart) v.reload()
+        }
         Unit
     }
     val openInSystem = {
@@ -123,6 +136,10 @@ internal fun CampusBrowser(
         Row(Modifier.zIndex(2f).fillMaxWidth().background(MaterialTheme.colorScheme.background), verticalAlignment = Alignment.CenterVertically) {
             IconButton(back) { Icon(Icons.Rounded.ChevronLeft, "上一页") }
             Text(host, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // 不少校内系统（评教、教务等）只适配电脑宽屏，手机上排版挤成一团；一键切电脑版按 1280 宽整页缩放。
+            TextButton(onClick = toggleDesktop, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text(if (desktopMode) "手机版" else "电脑版", fontSize = 12.sp)
+            }
             IconButton(reload) { Icon(Icons.Rounded.Refresh, "刷新") }
             IconButton(close) { Icon(Icons.Rounded.Close, "关闭浏览器") }
         }
@@ -138,6 +155,7 @@ internal fun CampusBrowser(
             return@Column
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            key(generation) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
                 WebView(context).apply {
                     web = this
@@ -153,6 +171,10 @@ internal fun CampusBrowser(
                         javaScriptCanOpenWindowsAutomatically = true
                         builtInZoomControls = true
                         displayZoomControls = false
+                        // 让没有 viewport 的老校内系统按整页概览显示（可双指放大），带 viewport 的站点仍按移动端自适应排版。
+                        useWideViewPort = true
+                        loadWithOverviewMode = true
+                        userAgentString = if (desktopNow.value) DESKTOP_UA else mobileUa
                     }
                     val cookieManager = CookieManager.getInstance()
                     cookieManager.setAcceptCookie(true)
@@ -183,6 +205,8 @@ internal fun CampusBrowser(
                                 cookieSeed = liveTgc
                                 onCasTgc(liveTgc)
                             }
+                            // 电脑版：按 1280 宽排版再整页缩到屏幕内，PC-only 的评教/教务系统也能正常点。
+                            if (desktopNow.value) view.evaluateJavascript(desktopViewportScript(), null)
                             val isCasLogin = Uri.parse(url).let { host ->
                                 host.host.orEmpty().endsWith("hzau.edu.cn") && host.path.orEmpty().contains("/cas/login")
                             }
@@ -193,6 +217,16 @@ internal fun CampusBrowser(
                             if (user.isNotBlank() && pass.isNotBlank()) {
                                 view.evaluateJavascript(campusAutofillScript(user, pass), null)
                             }
+                        }
+                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                            // 低内存时系统会回收 WebView 渲染进程，旧 WebView 之后永久白屏；记下地址换一个新 WebView 重新加载。
+                            val cur = view.url.orEmpty()
+                            reloadUrl = if (cur.startsWith("http://", true) || cur.startsWith("https://", true)) cur else (reloadUrl ?: start)
+                            error = ""
+                            slow = false
+                            loading = true
+                            generation++
+                            return true
                         }
                         override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
                             if (request.isForMainFrame) { loading = false; slow = false; error = "网页无法加载。校内系统（教务、校园卡等）在校外需先连接 aTrust；也可点下方按钮换系统浏览器再试。" }
@@ -263,9 +297,14 @@ internal fun CampusBrowser(
                             error = "该下载链接不受支持，请复制链接后手动访问。"
                         }
                     }
-                    if (safeStart) loadUrl(start)
+                    if (safeStart) loadUrl(reloadUrl ?: start)
                 }
-            }, onRelease = { it.stopLoading(); callback?.onReceiveValue(null); callback = null; web = null; it.destroy() })
+            }, onRelease = { v ->
+                v.stopLoading(); callback?.onReceiveValue(null); callback = null
+                if (web === v) web = null
+                v.destroy()
+            })
+            }
             // 加载/超时/错误时盖一层明确的状态页，避免学校站点慢或校外连不上时只剩一片白。
             // 加载完成时淡出而不是一帧抽掉：WebView 首帧还没合成完就撤掉遮罩会闪一下白/黑。
             androidx.compose.animation.AnimatedVisibility(
@@ -321,6 +360,18 @@ internal fun CampusBrowser(
 
 private const val CAS_COOKIE_URL = "https://cas-paas.hzau.edu.cn/cas/"
 private const val CAS_COOKIE_FALLBACK_URL = "https://cas-paas.hzau.edu.cn/"
+private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+/** 电脑版页面按 1280 宽排版，WebView 的 loadWithOverviewMode 会把它整页缩放进屏幕，长文/表格也能完整显示。 */
+private fun desktopViewportScript(): String = """
+(function() {
+  var head = document.head || document.getElementsByTagName('head')[0];
+  if (!head) return;
+  var m = document.querySelector('meta[name="viewport"]');
+  if (!m) { m = document.createElement('meta'); m.name = 'viewport'; head.appendChild(m); }
+  m.content = 'width=1280';
+})();
+""".trimIndent()
 
 /** 把原生登录保存的 CAS TGC 注入 WebView，让教务/门户等统一认证子系统直接免密跳转。 */
 private fun injectCasCookie(cookieManager: CookieManager, tgc: String) {
@@ -412,16 +463,21 @@ private fun campusAutofillScript(username: String, password: String): String {
     if (hp && hp.value !== PASS) setValue(hp, PASS);
     window.setTimeout(function() {
       if (window.__xiaouAutoSubmitted) return;
-      // 直接调用 CAS 页自带的密码登录函数最稳：它只读 #fm1 隐藏表单，不依赖 Vue 组件状态同步。
-      if (typeof window._passwordLogin === 'function') {
-        window.__xiaouAutoSubmitted = true;
-        window._passwordLogin();
-        return;
-      }
-      var btn = document.querySelector('button.login-btn, .login-btn');
-      if (btn && !btn.disabled) {
-        window.__xiaouAutoSubmitted = true;
-        btn.click();
+      try {
+        // 直接调用 CAS 页自带的密码登录函数最稳：它只读 #fm1 隐藏表单，不依赖 Vue 组件状态同步。
+        if (typeof window._passwordLogin === 'function') {
+          window._passwordLogin();
+          window.__xiaouAutoSubmitted = true;
+          return;
+        }
+        var btn = document.querySelector('button.login-btn, .login-btn');
+        if (btn && !btn.disabled) {
+          btn.click();
+          window.__xiaouAutoSubmitted = true;
+        }
+      } catch (e) {
+        // 脚本抛错时允许下一次页面加载/重试再自动提交，不把状态永久锁死。
+        window.__xiaouAutoSubmitted = false;
       }
     }, 800);
   }
