@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +69,12 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
     val latestBack by rememberUpdatedState(onBack)
     val latestHaptics by rememberUpdatedState(haptics)
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val soundOn = GameSound.enabled
+
+    // 小游戏音效总开关变化时同步给 H5：桥接 playSound 走 GameSound 自动静音，这里再兜住 H5 自带的 audio/video
+    LaunchedEffect(soundOn) {
+        webView?.evaluateJavascript(minigameSoundScript(soundOn), null)
+    }
 
     BackHandler { latestBack() }
 
@@ -96,6 +104,8 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 16.dp)) {
         CampusTitle(manifest.name, { latestBack() }, trailing = {
             Text("最高 $best", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(2.dp))
+            GameSoundToggleButton()
         })
         Text(
             "作者：${manifest.author} · 玩家小游戏",
@@ -236,6 +246,10 @@ private fun createMinigameWebView(context: Context, manifest: MinigameManifest, 
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            view.evaluateJavascript(minigameSoundScript(GameSound.enabled), null)
+        }
     }
     web.webChromeClient = object : WebChromeClient() {
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean = false
@@ -244,6 +258,25 @@ private fun createMinigameWebView(context: Context, manifest: MinigameManifest, 
     web.loadUrl("$host$basePath$entry")
     return web
 }
+
+/** 把全局静音状态同步进 H5 页面：已有/新播放的 <audio>、<video> 跟随静音并暂停。 */
+private fun minigameSoundScript(on: Boolean): String = """
+    (function(on){
+      window.__xiaouSoundOn = !!on;
+      var ms = document.querySelectorAll('audio,video');
+      for (var i = 0; i < ms.length; i++) {
+        try { ms[i].muted = !on; if (!on) ms[i].pause(); } catch (e) {}
+      }
+      if (!window.__xiaouAudioPatched && window.HTMLMediaElement) {
+        window.__xiaouAudioPatched = true;
+        var origPlay = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function() {
+          if (window.__xiaouSoundOn === false) { try { this.muted = true; } catch (e) {} return Promise.resolve(); }
+          return origPlay.apply(this, arguments);
+        };
+      }
+    })(${if (on) "true" else "false"});
+""".trimIndent()
 
 private fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
     "html", "htm" -> "text/html"

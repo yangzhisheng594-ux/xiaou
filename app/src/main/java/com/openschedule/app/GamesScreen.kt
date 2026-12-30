@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -197,7 +199,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
             .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CampusTitle("小游戏", onBack)
+        CampusTitle("小游戏", onBack, trailing = { GameSoundHubToggle() })
         // 2048 主推大卡：岱宗盒子游戏合集同款整卡彩色渐变 + 右下角放大水印图标
         val best2048 = prefs.getInt("best_2048", 0)
         GameFeatureCard(
@@ -510,7 +512,10 @@ private fun GameColorFaceBox(
 internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String = "", trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CampusTitle(title, onBack, trailing = trailing)
+        CampusTitle(title, onBack, trailing = {
+            trailing()
+            GameSoundToggleButton()
+        })
         if (subtitle.isNotBlank()) {
             Text(
                 subtitle,
@@ -520,6 +525,51 @@ internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String = "",
             )
         }
         content()
+    }
+}
+
+/** 小游戏音效总开关（全局）：所有原生小游戏和玩家 H5 小游戏共用同一个静音状态，记在本机。 */
+@Composable
+internal fun GameSoundToggleButton(modifier: Modifier = Modifier, size: Dp = 36.dp) {
+    val haptics = rememberGameHaptics()
+    val on = GameSound.enabled
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                GameSound.toggle()
+                haptics.tick()
+                if (GameSound.enabled) GameSound.play(Sfx.POP, 0.6f)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (on) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+            contentDescription = if (on) "关闭小游戏声音" else "打开小游戏声音",
+            tint = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(size * 0.62f),
+        )
+    }
+}
+
+/** 游戏大厅顶部的全局音效开关，带文字，一眼看出现在是不是静音。 */
+@Composable
+private fun GameSoundHubToggle() {
+    val haptics = rememberGameHaptics()
+    val on = GameSound.enabled
+    TextButton(onClick = {
+        GameSound.toggle()
+        haptics.tick()
+        if (GameSound.enabled) GameSound.play(Sfx.POP, 0.6f)
+    }) {
+        Icon(
+            if (on) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(if (on) "全部音效开" else "全部静音", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
