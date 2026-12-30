@@ -98,6 +98,7 @@ object MinigameRules {
         "missing_manifest" -> "zip 根目录缺少 manifest.json"
         "missing_entry" -> "zip 内缺少入口文件"
         "not_zip" -> "不是有效的 zip 文件"
+        "not_html" -> "只支持 zip 或单个 HTML 文件"
         "zip_too_large" -> "zip 超过 5MB"
         "unzipped_too_large" -> "解压后超过 12MB"
         else -> "预检未通过（$code）"
@@ -107,3 +108,43 @@ object MinigameRules {
 /** 小写十六进制 SHA-256，与 Worker / 目录里的 sha256 对账用。 */
 fun sha256Hex(bytes: ByteArray): String =
     java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+private fun String.takeCodePoints(max: Int): String {
+    if (codePointCount(0, length) <= max) return this
+    return substring(0, offsetByCodePoints(0, max))
+}
+
+/**
+ * 把单个 HTML 小游戏包成小U小游戏 zip：自动生成 manifest，用户不用自己写 json / 打包。
+ * 作者留空时默认「匿名玩家」。
+ */
+fun packSingleHtmlGame(htmlBytes: ByteArray, name: String, author: String): Pair<MinigameManifest, ByteArray> {
+    val manifest = MinigameManifest(
+        id = "u" + java.util.UUID.randomUUID().toString().replace("-", "").take(12),
+        name = name.trim().takeCodePoints(16).ifBlank { "我的小游戏" },
+        version = "1.0.0",
+        author = author.trim().takeCodePoints(16).ifBlank { "匿名玩家" },
+        entry = "index.html",
+        orientation = "portrait",
+        permissions = emptyList(),
+        network = false,
+    )
+    val json = JSONObject()
+        .put("id", manifest.id)
+        .put("name", manifest.name)
+        .put("version", manifest.version)
+        .put("author", manifest.author)
+        .put("entry", manifest.entry)
+        .put("orientation", manifest.orientation)
+        .put("network", false)
+    val out = java.io.ByteArrayOutputStream()
+    java.util.zip.ZipOutputStream(out).use { zos ->
+        zos.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+        zos.write(json.toString().toByteArray(Charsets.UTF_8))
+        zos.closeEntry()
+        zos.putNextEntry(java.util.zip.ZipEntry("index.html"))
+        zos.write(htmlBytes)
+        zos.closeEntry()
+    }
+    return manifest to out.toByteArray()
+}

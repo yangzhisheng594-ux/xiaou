@@ -1,23 +1,34 @@
 package com.openschedule.app
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,15 +42,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.app.games.GameCloud
 import com.openschedule.app.games.GamesApi
 import com.openschedule.app.games.MinigameManifest
 import com.openschedule.app.games.MinigameRules
 import com.openschedule.app.games.MinigameStore
+import com.openschedule.app.games.packSingleHtmlGame
 import com.openschedule.app.games.sha256Hex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -48,15 +66,21 @@ import java.io.File
 
 private data class InstalledGame(val manifest: MinigameManifest, val dir: File)
 
+private sealed interface PickedGame {
+    data class Zip(val manifest: MinigameManifest, val bytes: ByteArray) : PickedGame
+    data class Html(val name: String, val bytes: ByteArray) : PickedGame
+}
+
 /**
- * 小游戏大厅（玩家作品）：可玩内置模板与已安装作品；联网时可拉线上已上架目录（校验 sha256 后安装）；
- * 「我要投稿」支持选 zip 预检 → 本机试玩 → 填联系方式提交审核。
+ * 小游戏大厅（玩家作品）：只列玩家已安装作品 / 线上投稿目录，不再摆官方模板。
+ * 投稿只有一条路：上传 zip / 单个 HTML → 预检 → 试玩 / 提交审核；规则收进「投稿须知」。
  */
 @Composable
 internal fun MinigameHall(onBack: () -> Unit) {
     val context = LocalContext.current
     val store = remember { MinigameStore(context) }
     val scope = rememberCoroutineScope()
+    val prefs = remember { gamePrefs(context) }
 
     var running by remember { mutableStateOf<InstalledGame?>(null) }
     var installed by remember { mutableStateOf<List<InstalledGame>>(emptyList()) }
@@ -66,14 +90,17 @@ internal fun MinigameHall(onBack: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Pair<MinigameManifest, ByteArray>?>(null) }
     var submitOpen by remember { mutableStateOf(false) }
+    var noticeOpen by remember { mutableStateOf(false) }
+    var htmlPick by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
 
     fun reload() {
-        installed = store.listInstalled().map { InstalledGame(it, store.dirOf(it.id, it.version)) }
+        installed = store.listInstalled()
+            .filter { it.id != MinigameStore.BUILTIN_ID }
+            .map { InstalledGame(it, store.dirOf(it.id, it.version)) }
     }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            store.installBuiltin()
             if (GameCloud.enabled) {
                 GamesApi.minigameCatalog().onSuccess { list ->
                     catalog = list
@@ -91,17 +118,35 @@ internal fun MinigameHall(onBack: () -> Unit) {
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("empty")
                     if (bytes.size > MinigameRules.MAX_ZIP_BYTES) error("zip_too_large")
-                    store.installZipBytes(bytes) to bytes
+                    val isZip = bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte()
+                    if (isZip) {
+                        val (m, _) = store.installZipBytes(bytes)
+                        PickedGame.Zip(m, bytes)
+                    } else {
+                        val head = String(bytes, Charsets.UTF_8).take(2048).lowercase()
+                        if (!head.contains("<html") && !head.contains("<!doctype") && !head.contains("<script") && !head.contains("<canvas")) {
+                            error("not_html")
+                        }
+                        PickedGame.Html(queryDisplayName(context, uri).substringBeforeLast('.').trim(), bytes)
+                    }
                 }
             }
-            res.onSuccess { (installedPair, bytes) ->
-                val (m, _) = installedPair
-                pending = m to bytes
-                message = "预检通过：${m.name}（作者 ${m.author} · v${m.version}）已装到本机，可直接试玩"
-                reload()
+            res.onSuccess { picked ->
+                message = ""
+                when (picked) {
+                    is PickedGame.Zip -> {
+                        htmlPick = null
+                        pending = picked.manifest to picked.bytes
+                        reload()
+                    }
+                    is PickedGame.Html -> {
+                        pending = null
+                        htmlPick = picked.name to picked.bytes
+                    }
+                }
             }.onFailure { e ->
-                val raw = e.message.orEmpty()
-                message = "预检未通过：" + (if (raw.isBlank() || raw.length > 30) "读取失败" else MinigameRules.humanError(raw))
+                pending = null
+                message = precheckError(e)
             }
         }
     }
@@ -137,76 +182,76 @@ internal fun MinigameHall(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CampusTitle("玩家小游戏", onBack)
-        Text(
-            "开放投稿：用豆包写的小游戏也能投 · 人工审核上架 · 标注作者 · 有广告收入后按规则分成",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
 
-        HallSection("可玩的小游戏")
-        installed.forEach { game ->
-            val tag = if (game.manifest.id == MinigameStore.BUILTIN_ID) " · 官方模板" else ""
-            HallRow(
-                title = game.manifest.name,
-                subtitle = "作者：${game.manifest.author} · v${game.manifest.version}$tag",
-                action = "开始",
-                onClick = { running = game },
-            )
-        }
-        catalog.filter { c -> installed.none { it.manifest.id == c.id } }.forEach { c ->
-            HallRow(
-                title = c.name,
-                subtitle = buildString {
-                    append("作者：${c.author} · ${formatKb(c.sizeBytes)}")
-                    if (c.description.isNotBlank()) append(" · ${c.description}")
-                },
-                action = if (downloading == c.id) "下载中…" else "下载并玩",
-                onClick = { runRemote(c) },
-            )
-        }
-        if (catalogFailed && catalog.isEmpty()) {
-            HintText("在线小游戏大厅暂时连不上，本机已安装的作品照常可玩")
-        } else if (!GameCloud.enabled) {
-            HintText("在线大厅上线中：当前可玩内置模板与本地导入的作品")
-        }
-
-        HallSection("我要投稿")
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("① 照模板做：仓库 minigames-sdk/template，一个 index.html 就能跑", fontSize = 13.sp)
-                Text("② 打成 zip：根目录放 manifest.json + index.html + 素材，整包 ≤5MB、不联网", fontSize = 13.sp)
-                Text("③ 在这里选 zip 预检 → 本机试玩 → 提交审核，通过后署名上架", fontSize = 13.sp)
-                Text(
-                    "收益：上架即署名 + 推荐位；接入广告后按广告净收入 50% 分成、月结（细则见 minigames-sdk/投稿说明.md）",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        val catalogOnly = catalog.filter { c -> installed.none { it.manifest.id == c.id } }
+        if (installed.isNotEmpty() || catalogOnly.isNotEmpty()) {
+            HallSection("可玩的小游戏")
+            installed.forEach { game ->
+                HallRow(
+                    title = game.manifest.name,
+                    subtitle = "作者：${game.manifest.author} · v${game.manifest.version}",
+                    action = "开始",
+                    onClick = { running = game },
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { zipPicker.launch(arrayOf("*/*")) }) { Text("选择 zip 预检") }
-                    val p = pending
-                    if (p != null) {
-                        OutlinedButton(onClick = { running = InstalledGame(p.first, store.dirOf(p.first.id, p.first.version)) }) { Text("试玩这个包") }
-                    }
-                }
-                if (message.isNotBlank()) {
-                    Text(message, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                }
-                val p = pending
-                if (p != null) {
-                    if (GameCloud.enabled) {
-                        TextButton({ submitOpen = true }) { Text("填写联系方式，提交审核（${p.first.name}）") }
-                    } else {
-                        HintText("投稿上传服务暂未开通：把 zip 发给小U管理员（微信/QQ 群）人工审核上架，同样署名并参与分成")
-                    }
-                }
             }
+            catalogOnly.forEach { c ->
+                HallRow(
+                    title = c.name,
+                    subtitle = buildString {
+                        append("作者：${c.author} · ${formatKb(c.sizeBytes)}")
+                        if (c.description.isNotBlank()) append(" · ${c.description}")
+                    },
+                    action = if (downloading == c.id) "下载中…" else "下载并玩",
+                    onClick = { runRemote(c) },
+                )
+            }
+            if (catalogFailed && catalog.isEmpty() && GameCloud.enabled) {
+                HintText("在线小游戏大厅暂时连不上，稍后再试")
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(start = 2.dp, top = 16.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "我要投稿",
+                modifier = Modifier.weight(1f),
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            TextButton(
+                onClick = { noticeOpen = true },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF0284C7)),
+            ) { Text("投稿须知", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        }
+
+        val p = pending
+        if (p == null) {
+            UploadGameCard(onUpload = { zipPicker.launch(arrayOf("*/*")) })
+        } else {
+            PendingGameCard(
+                manifest = p.first,
+                onTry = { running = InstalledGame(p.first, store.dirOf(p.first.id, p.first.version)) },
+                onChange = { pending = null; message = "" },
+                onSubmit = {
+                    if (GameCloud.enabled) {
+                        submitOpen = true
+                    } else {
+                        message = "在线投稿暂未开通，先把文件发给小U管理员"
+                    }
+                },
+            )
+        }
+        if (message.isNotBlank()) {
+            Text(
+                message,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         }
     }
 
@@ -214,17 +259,237 @@ internal fun MinigameHall(onBack: () -> Unit) {
     if (submitOpen && p != null) {
         SubmitDialog(
             manifest = p.first,
+            initialContact = prefs.getString("minigame_contact", "").orEmpty(),
             onDismiss = { submitOpen = false },
             onSubmit = { contact, done ->
+                prefs.edit().putString("minigame_contact", contact).apply()
                 scope.launch {
                     val res = withContext(Dispatchers.IO) { GamesApi.submitMinigame(p.first, contact, p.second) }
                     done(res.isSuccess)
                     submitOpen = false
-                    message = if (res.isSuccess) "已提交审核：${p.first.name}，管理员通过后就会出现在小游戏大厅" else "提交失败：${res.exceptionOrNull()?.message ?: "网络问题"}"
+                    if (res.isSuccess) {
+                        pending = null
+                        message = "已提交审核，通过后就上架"
+                    } else {
+                        message = "提交失败：${res.exceptionOrNull()?.message ?: "网络问题"}"
+                    }
                 }
             },
         )
     }
+
+    val draft = htmlPick
+    if (draft != null) {
+        HtmlInfoDialog(
+            defaultName = draft.first.ifBlank { "我的小游戏" },
+            onDismiss = { htmlPick = null },
+            onConfirm = { name, author ->
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val (m, zipBytes) = packSingleHtmlGame(draft.second, name, author)
+                            MinigameRules.validateManifest(m)?.let { error(it) }
+                            store.installZipBytes(zipBytes)
+                            m to zipBytes
+                        }
+                    }
+                    htmlPick = null
+                    res.onSuccess { (m, zipBytes) ->
+                        pending = m to zipBytes
+                        message = ""
+                        reload()
+                    }.onFailure { e ->
+                        message = precheckError(e)
+                    }
+                }
+            },
+        )
+    }
+
+    if (noticeOpen) {
+        SubmissionNoticeDialog(onDismiss = { noticeOpen = false })
+    }
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String =
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0).orEmpty() else ""
+        }.orEmpty()
+    }.getOrDefault("")
+
+private fun precheckError(e: Throwable): String {
+    val raw = e.message.orEmpty()
+    return "上传失败：" + if (raw.isBlank() || raw.length > 30) "文件读取失败" else MinigameRules.humanError(raw)
+}
+
+private val SubmissionBlue = Color(0xFF0EA5E9)
+private val SubmissionBlueDeep = Color(0xFF0284C7)
+
+@Composable
+private fun UploadGameCard(onUpload: () -> Unit) {
+    val dark = LocalIsDarkTheme.current
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        Modifier.fillMaxWidth()
+            .shadow(
+                4.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.10f),
+            )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(gameCardTop(SubmissionBlue, dark), SubmissionBlue, gameCardBottom(SubmissionBlue, dark)))),
+    ) {
+        Icon(
+            Icons.Rounded.Extension,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.14f),
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 16.dp, y = 14.dp).size(98.dp),
+        )
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("做好的小游戏，传上来", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("审核通过后署名上架", fontSize = 16.sp, color = Color.White.copy(alpha = 0.9f))
+            Spacer(Modifier.height(6.dp))
+            Button(
+                onClick = onUpload,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0369A1)),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+            ) { Text("上传小游戏", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@Composable
+private fun PendingGameCard(
+    manifest: MinigameManifest,
+    onTry: () -> Unit,
+    onSubmit: () -> Unit,
+    onChange: () -> Unit,
+) {
+    val dark = LocalIsDarkTheme.current
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        Modifier.fillMaxWidth()
+            .shadow(
+                4.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.10f),
+            )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(gameCardTop(SubmissionBlue, dark), SubmissionBlue, gameCardBottom(SubmissionBlue, dark)))),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        manifest.name,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${manifest.author} · v${manifest.version}",
+                        fontSize = 15.sp,
+                        color = Color.White.copy(alpha = 0.9f),
+                    )
+                }
+                TextButton(
+                    onClick = onChange,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                ) { Text("换一个", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onTry,
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White.copy(alpha = 0.22f),
+                        contentColor = Color.White,
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                ) { Text("试玩", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                Button(
+                    onClick = onSubmit,
+                    modifier = Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0369A1)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                ) { Text("提交审核", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HtmlInfoDialog(defaultName: String, onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+    var name by remember { mutableStateOf(defaultName.take(16)) }
+    var author by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("确认游戏信息", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(16) },
+                    singleLine = true,
+                    label = { Text("游戏名", fontSize = 15.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = author,
+                    onValueChange = { author = it.take(16) },
+                    singleLine = true,
+                    label = { Text("作者署名", fontSize = 15.sp) },
+                    placeholder = { Text("匿名玩家", fontSize = 16.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = name.trim().isNotBlank(),
+                onClick = { onConfirm(name.trim(), author.trim()) },
+                colors = ButtonDefaults.buttonColors(containerColor = SubmissionBlue, contentColor = Color.White),
+            ) { Text("下一步", fontSize = 16.sp) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消", fontSize = 16.sp) }
+        },
+    )
+}
+
+@Composable
+private fun SubmissionNoticeDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("投稿须知", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("能投什么", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("能离线玩的 H5 小游戏，zip 或单个 HTML 都行。", fontSize = 15.sp)
+                Text("要求", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("竖屏能玩 · 不联网 · 不收集信息 · zip 不超过 5MB", fontSize = 15.sp)
+                Text("审核与收益", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("人工审核通过后署名上架；接入广告后按广告净收入的 50% 分成、月结（草案）。", fontSize = 15.sp)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = SubmissionBlue, contentColor = Color.White),
+            ) { Text("知道了", fontSize = 16.sp) }
+        },
+    )
 }
 
 @Composable
@@ -240,7 +505,7 @@ private fun HallSection(text: String) {
 
 @Composable
 private fun HintText(text: String) {
-    Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -253,47 +518,49 @@ private fun HallRow(title: String, subtitle: String, action: String, onClick: ()
     ) {
         Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
-            TextButton(onClick = onClick) { Text(action) }
+            TextButton(onClick = onClick) { Text(action, fontSize = 16.sp) }
         }
     }
 }
 
 @Composable
-private fun SubmitDialog(manifest: MinigameManifest, onDismiss: () -> Unit, onSubmit: (String, (Boolean) -> Unit) -> Unit) {
-    var contact by remember { mutableStateOf("") }
+private fun SubmitDialog(
+    manifest: MinigameManifest,
+    initialContact: String,
+    onDismiss: () -> Unit,
+    onSubmit: (String, (Boolean) -> Unit) -> Unit,
+) {
+    var contact by remember { mutableStateOf(initialContact) }
     var submitting by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
-        title = { Text("投稿：${manifest.name}") },
+        title = { Text("提交《${manifest.name}》", fontSize = 19.sp, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("作者：${manifest.author}（来自 manifest.json） · v${manifest.version}", fontSize = 13.sp)
-                OutlinedTextField(
-                    value = contact,
-                    onValueChange = { contact = it.take(40) },
-                    singleLine = true,
-                    label = { Text("联系方式（微信 / QQ）") },
-                )
-                Text(
-                    "提交后进入人工审核，通过后上架并在游戏页标注作者；广告分成细则见投稿说明。",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            OutlinedTextField(
+                value = contact,
+                onValueChange = { contact = it.take(40) },
+                singleLine = true,
+                label = { Text("联系方式", fontSize = 15.sp) },
+                placeholder = { Text("微信 / QQ", fontSize = 16.sp) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
         confirmButton = {
-            TextButton(
+            Button(
                 enabled = !submitting && contact.isNotBlank(),
                 onClick = {
                     submitting = true
                     onSubmit(contact.trim()) { submitting = false }
                 },
-            ) { Text(if (submitting) "提交中…" else "提交审核") }
+                colors = ButtonDefaults.buttonColors(containerColor = SubmissionBlue, contentColor = Color.White),
+            ) { Text(if (submitting) "提交中…" else "提交", fontSize = 16.sp) }
         },
-        dismissButton = { TextButton({ if (!submitting) onDismiss() }) { Text("取消") } },
+        dismissButton = {
+            TextButton(onClick = { if (!submitting) onDismiss() }) { Text("取消", fontSize = 16.sp) }
+        },
     )
 }
 

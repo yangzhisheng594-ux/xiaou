@@ -149,7 +149,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
     val arcade = listOf(
         GameItem(
             "minigames", "玩家小游戏", "开放投稿 · 作者署名", Icons.Rounded.Extension, Color(0xFF0EA5E9),
-            "模板示例 + 本地导入",
+            "上传作品 · 审核上架",
         ),
         GameItem(
             "hop", "跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, Color(0xFF1E8FD8),
@@ -239,10 +239,10 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
     }
 }
 
-private fun gameCardTop(color: Color, dark: Boolean): Color =
+internal fun gameCardTop(color: Color, dark: Boolean): Color =
     lerp(color, Color.White, if (dark) 0.08f else 0.16f)
 
-private fun gameCardBottom(color: Color, dark: Boolean): Color =
+internal fun gameCardBottom(color: Color, dark: Boolean): Color =
     lerp(color, Color.Black, if (dark) 0.32f else 0.18f)
 
 @Composable

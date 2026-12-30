@@ -1,7 +1,10 @@
 package com.openschedule.app
 
 import com.openschedule.app.games.MinigameRules
+import com.openschedule.app.games.packSingleHtmlGame
 import com.openschedule.app.games.sha256Hex
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -82,9 +85,32 @@ class MinigameRulesTest {
         val codes = listOf(
             "bad_json", "bad_id", "bad_name", "bad_version", "bad_author", "bad_entry",
             "network_not_allowed", "bad_permissions", "bad_zip_entry", "empty_zip",
-            "too_many_files", "missing_manifest", "missing_entry", "not_zip",
+            "too_many_files", "missing_manifest", "missing_entry", "not_zip", "not_html",
             "zip_too_large", "unzipped_too_large",
         )
         for (c in codes) assertFalse(c, MinigameRules.humanError(c).startsWith("预检未通过"))
+    }
+
+    @Test
+    fun packSingleHtmlGameProducesValidInstallableZip() {
+        val html = "<!doctype html><html><body><canvas id='c'></canvas><script>1</script></body></html>"
+        val (m, zip) = packSingleHtmlGame(html.toByteArray(), "  一个小游戏名字特别特别特别长长长  ", "")
+        assertNull(MinigameRules.validateManifest(m))
+        assertEquals("一个小游戏名字特别特别特别长长长", m.name)
+        assertEquals("匿名玩家", m.author)
+        assertEquals("index.html", m.entry)
+        assertFalse(m.network)
+
+        val entries = mutableMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(zip)).use { zis ->
+            var e = zis.nextEntry
+            while (e != null) {
+                entries[e.name] = zis.readBytes().toString(Charsets.UTF_8)
+                e = zis.nextEntry
+            }
+        }
+        assertEquals(setOf("manifest.json", "index.html"), entries.keys)
+        assertEquals(html, entries["index.html"])
+        assertEquals(m, MinigameRules.parseManifest(entries.getValue("manifest.json")))
     }
 }
