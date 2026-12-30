@@ -500,12 +500,14 @@ fun AppShell(
             onDestinationConsumed()
         }
     }
-    // 已保存华农账号时，华农域名一律走内嵌网页并自动填 CAS 学号+密码；其余外链仍交给系统浏览器。
+    // 华农域名统一走内嵌浏览器：不再依赖系统默认浏览器选择器，也不等校园账号异步加载，
+    // 避免刚启动时同一入口有时内嵌、有时跳到外部浏览器；其余外链优先交给夸克。
     val openExternal: (String) -> Unit = { url ->
-        val acc = graph.campusAccountStore.account.value
-        val host = Uri.parse(url).host.orEmpty().lowercase()
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme.orEmpty().lowercase()
+        val host = uri.host.orEmpty().lowercase()
         val isHzau = host == "hzau.edu.cn" || host.endsWith(".hzau.edu.cn")
-        if (acc.username.isNotBlank() && (acc.password.isNotBlank() || acc.casTgc.isNotBlank()) && isHzau) {
+        if ((scheme == "http" || scheme == "https") && isHzau) {
             browserUrl = url
         } else if (!openSchoolUrl(context, url)) {
             browserUrl = url

@@ -61,11 +61,19 @@ internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/main.html"
 internal const val CARD_URL = "https://ykt.hzau.edu.cn/"
 internal const val PHONE_URL = "https://www.hzau.edu.cn/info/1036/11994.htm"
 
-/** 学校系统统一交给系统浏览器（CAS 登录/重定向兼容性远好于内嵌 WebView）；失败时返回 false 由调用方兜底。 */
+/** 校外外链优先交给夸克；未安装夸克时再走系统默认浏览器；失败时返回 false 由调用方兜底。 */
 internal fun openSchoolUrl(context: Context, url: String): Boolean {
     val uri = Uri.parse(url)
     val scheme = uri.scheme.orEmpty().lowercase()
     if (scheme != "https" && scheme != "http") return false
+    val quark = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, uri)
+                .setPackage("com.quark.browser")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+    if (quark) return true
     return runCatching {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

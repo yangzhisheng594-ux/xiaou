@@ -88,7 +88,7 @@ internal fun CampusBrowser(
     LaunchedEffect(loading, host) {
         if (loading) {
             slow = false
-            delay(4_500L)
+            delay(8_000L)
             if (loading) slow = true
         }
     }
