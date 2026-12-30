@@ -82,6 +82,7 @@ internal fun CampusBrowser(
     var host by remember { mutableStateOf(initialUri.host.orEmpty()) }
     var error by remember { mutableStateOf(if (safeStart) "" else "仅支持打开网页链接，请从学校门户重新进入。") }
     var loading by remember { mutableStateOf(safeStart) }
+    var firstPageLoaded by remember { mutableStateOf(!safeStart) }
     var slow by remember { mutableStateOf(false) }
     var callback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val context = LocalContext.current
@@ -199,6 +200,7 @@ internal fun CampusBrowser(
                         override fun onPageFinished(view: WebView, url: String) {
                             loading = false
                             slow = false
+                            firstPageLoaded = true
                             cookieManager.flush()
                             val liveTgc = readCasTgc(cookieManager)
                             if (liveTgc.isNotBlank() && liveTgc != cookieSeed) {
@@ -306,9 +308,9 @@ internal fun CampusBrowser(
             })
             }
             // 加载/超时/错误时盖一层明确的状态页，避免学校站点慢或校外连不上时只剩一片白。
-            // 加载完成时淡出而不是一帧抽掉：WebView 首帧还没合成完就撤掉遮罩会闪一下白/黑。
+            // 仅首次加载显示整屏遮罩；CAS/教务多跳重定向时只用顶部进度条，避免每次跳转整屏淡入淡出闪屏。
             androidx.compose.animation.AnimatedVisibility(
-                visible = error.isNotBlank() || slow || loading,
+                visible = error.isNotBlank() || slow || (loading && !firstPageLoaded),
                 enter = fadeIn(tween(120)),
                 exit = fadeOut(tween(220)),
             ) {

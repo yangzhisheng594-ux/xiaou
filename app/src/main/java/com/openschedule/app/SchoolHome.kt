@@ -885,11 +885,11 @@ internal fun SchoolHome(
                 ),
                 TileItem(
                     TileEntry(
-                        title = "课程查询",
+                        title = "蹭课查询",
                         icon = Icons.AutoMirrored.Rounded.ManageSearch,
                         color = Color(0xFF06B6D4),
                         labelColor = Color(0xFF0E7490),
-                        action = { launch("enroll") },
+                        action = { launch("courseQuery") },
                     ),
                 ),
                 TileItem(

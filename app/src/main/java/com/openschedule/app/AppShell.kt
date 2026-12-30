@@ -303,6 +303,7 @@ fun AppShell(
     var wallpaperOpen by rememberSaveable { mutableStateOf(false) }
     var openModuleId by rememberSaveable { mutableStateOf<String?>(null) }
     var openNativeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var nativeInitialScreen by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(requestedDestination) {
         val target = requestedDestination?.trim().orEmpty()
@@ -313,6 +314,7 @@ fun AppShell(
             wallpaperOpen = false
             openModuleId = null
             openNativeId = null
+            nativeInitialScreen = null
             onDestinationConsumed()
         }
     }
@@ -365,6 +367,7 @@ fun AppShell(
                     !wallpaperOpen && openModuleId == null && openNativeId == null
                 if (!stayingOnSettings) CardZoomOrigins.requestDirectSwitch()
                 openNativeId = null
+                nativeInitialScreen = null
                 openModuleId = null
                 pluginSettingsId = null
                 wallpaperOpen = false
@@ -425,6 +428,7 @@ fun AppShell(
 
     var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var yktOpen by rememberSaveable { mutableStateOf(false) }
+    var enrollOpen by rememberSaveable { mutableStateOf(false) }
     val yktSessionStore = remember(context) { com.openschedule.yuketang.YktSessionStore(context) }
     // 去微信扫码返回时 Activity 可能被系统回收重建：有未完成授权或后台刚完成登录，自动回到雨课堂页。
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -436,16 +440,19 @@ fun AppShell(
     val openDestination: (String) -> Unit = { id ->
         browserUrl = null
         yktOpen = false
+        enrollOpen = false
         selectedId = id
         pluginSettingsId = null
         wallpaperOpen = false
         openModuleId = null
         openNativeId = null
+        nativeInitialScreen = null
     }
     // 底部导航切 Tab：走直切，不能拿上一页的卡片起点做缩回动画。
     val switchTab: (String) -> Unit = { id ->
         val sameRootPage = selectedId == id && !yktOpen && browserUrl == null &&
             pluginSettingsId == null && !wallpaperOpen && openModuleId == null && openNativeId == null
+            && !enrollOpen
         if (!sameRootPage) CardZoomOrigins.requestDirectSwitch()
         openDestination(id)
     }
@@ -528,8 +535,16 @@ fun AppShell(
     }
     val launchTool: (String) -> Unit = { key ->
         when {
-            key.startsWith("hzau.") -> openNativeId = key
-            key in listOf("enroll", "evaluate") -> openExternal(STUDY_URL)
+            key.startsWith("hzau.") -> {
+                nativeInitialScreen = null
+                openNativeId = key
+            }
+            key == "enroll" -> enrollOpen = true
+            key == "courseQuery" -> {
+                nativeInitialScreen = "rub"
+                openNativeId = "hzau.exams"
+            }
+            key == "evaluate" -> openExternal(STUDY_URL)
             key == "portal" -> openExternal(PORTAL_URL)
             key == "rain" -> yktOpen = true
             key == "card" -> openExternal(CARD_URL)
@@ -837,6 +852,7 @@ fun AppShell(
     }
     BackHandler(enabled = openNativeId != null) {
         openNativeId = null
+        nativeInitialScreen = null
     }
     BackHandler(
         enabled = pluginSettingsId == null &&
@@ -992,6 +1008,7 @@ fun AppShell(
                             val plugin = nativePlugins.firstOrNull { it.id == page.openNativeId }
                             NativePluginScreen(
                                 plugin = plugin,
+                                initialScreenId = if (page.openNativeId == "hzau.exams") nativeInitialScreen else null,
                                 onCreateView = { screenId ->
                                     graph.nativePlugins.createScreenView(
                                         page.openNativeId,
@@ -1002,6 +1019,7 @@ fun AppShell(
                                 onRetry = { graph.nativePlugins.refresh() },
                                 onBack = {
                                     openNativeId = null
+                                    nativeInitialScreen = null
                                     WidgetUpdater.refreshAll(context)
                                 },
                             )
@@ -1170,6 +1188,16 @@ fun AppShell(
             },
         )
     }
+
+    if (enrollOpen) {
+        EnrollDialog(
+            onDismiss = { enrollOpen = false },
+            onOpenSelection = {
+                enrollOpen = false
+                openExternal(STUDY_URL)
+            },
+        )
+    }
 }
 
 @Composable
@@ -1271,12 +1299,14 @@ private fun AutoUpdatePromptDialog(
 @Composable
 private fun NativePluginScreen(
     plugin: NativePluginRuntime.PluginInfo?,
+    initialScreenId: String? = null,
     onCreateView: (String) -> android.view.View?,
     onRetry: () -> Unit,
     onBack: (() -> Unit)?,
 ) {
     val screens = plugin?.screens.orEmpty()
-    var selected by rememberSaveable(plugin?.id) { mutableStateOf(0) }
+    val initialIndex = screens.indexOfFirst { it.id == initialScreenId }.let { if (it >= 0) it else 0 }
+    var selected by rememberSaveable(plugin?.id, initialScreenId) { mutableStateOf(initialIndex) }
     val index = selected.coerceIn(0, (screens.size - 1).coerceAtLeast(0))
 
     Column(modifier = Modifier.fillMaxSize()) {
