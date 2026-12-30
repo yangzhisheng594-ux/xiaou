@@ -105,32 +105,42 @@ internal fun GamesScreen(onBack: () -> Unit) {
         com.openschedule.app.hop.GameSound.prepare()
     }
     var game by rememberSaveable { mutableStateOf("") }
-    BackHandler(game.isNotEmpty()) { game = "" }
+    val playingGame = game.isNotEmpty() && game != "minigames"
+    val exitGuard = rememberDoubleBackExitState(game)
+    BackHandler(game.isNotEmpty()) {
+        if (playingGame) exitGuard.back { game = "" } else game = ""
+    }
     // 小游戏页滚动位置放到内层 CardZoomHost 外面，进出单个游戏返回时不丢滚动位置/不闪回顶部。
     val hubScroll = rememberScrollState()
-    CardZoomHost(
-        targetState = game,
-        stateKey = { it },
-        depthOf = { if (it.isEmpty()) 0 else 1 },
-        modifier = Modifier.fillMaxSize(),
-        pageBackground = MaterialTheme.colorScheme.background,
-    ) { currentGame ->
-        when (currentGame) {
-            "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
-            "2048" -> Game2048(onBack = { game = "" })
-            "slide" -> SlidingPuzzleGame(onBack = { game = "" })
-            "sokoban" -> SokobanGame(onBack = { game = "" })
-            "minesweeper" -> MinesweeperGame(onBack = { game = "" })
-            "tic" -> TicTacToeGame(onBack = { game = "" })
-            "gomoku" -> GomokuGameScreen(onBack = { game = "" })
-            "xiangqi" -> XiangqiGameScreen(onBack = { game = "" })
-            "go" -> GoGameScreen(onBack = { game = "" })
-            "memory" -> MemoryGame(onBack = { game = "" })
-            "reaction" -> ReactionGame(onBack = { game = "" })
-            "minigames" -> MinigameHall(onBack = { game = "" })
-            "drop2026" -> NewYearGameScreen(onBack = { game = "" })
-            else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
+    Box(Modifier.fillMaxSize()) {
+        CardZoomHost(
+            targetState = game,
+            stateKey = { it },
+            depthOf = { if (it.isEmpty()) 0 else 1 },
+            modifier = Modifier.fillMaxSize(),
+            pageBackground = MaterialTheme.colorScheme.background,
+        ) { currentGame ->
+            when (currentGame) {
+                "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
+                "2048" -> Game2048(onBack = { game = "" })
+                "slide" -> SlidingPuzzleGame(onBack = { game = "" })
+                "sokoban" -> SokobanGame(onBack = { game = "" })
+                "minesweeper" -> MinesweeperGame(onBack = { game = "" })
+                "tic" -> TicTacToeGame(onBack = { game = "" })
+                "gomoku" -> GomokuGameScreen(onBack = { game = "" })
+                "xiangqi" -> XiangqiGameScreen(onBack = { game = "" })
+                "go" -> GoGameScreen(onBack = { game = "" })
+                "memory" -> MemoryGame(onBack = { game = "" })
+                "reaction" -> ReactionGame(onBack = { game = "" })
+                "minigames" -> MinigameHall(onBack = { game = "" })
+                "drop2026" -> NewYearGameScreen(onBack = { game = "" })
+                else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
+            }
         }
+        DoubleBackExitHint(
+            visible = exitGuard.showHint,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 94.dp),
+        )
     }
 }
 

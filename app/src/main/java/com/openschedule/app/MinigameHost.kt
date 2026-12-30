@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,7 +91,8 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
         webView?.evaluateJavascript(minigameSoundScript(soundOn), null)
     }
 
-    BackHandler { latestBack() }
+    val exitGuard = rememberDoubleBackExitState(manifest.id)
+    BackHandler { exitGuard.back { latestBack() } }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -115,70 +117,76 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 16.dp)) {
-        CampusTitle(manifest.name, { latestBack() }, trailing = {
-            Text("最高 $best", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(2.dp))
-            GameSoundToggleButton()
-        })
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "作者：${manifest.author} · 玩家小游戏",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            runScore?.let { score ->
-                TextButton(
-                    onClick = { scoreCard = NewYearCards.gameResultCard(manifest.name, score) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                ) {
-                    Icon(Icons.Rounded.Share, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("分享战绩", fontSize = 13.sp)
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 16.dp)) {
+            CampusTitle(manifest.name, { latestBack() }, trailing = {
+                Text("最高 $best", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(2.dp))
+                GameSoundToggleButton()
+            })
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "作者：${manifest.author} · 玩家小游戏",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                runScore?.let { score ->
+                    TextButton(
+                        onClick = { scoreCard = NewYearCards.gameResultCard(manifest.name, score) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    ) {
+                        Icon(Icons.Rounded.Share, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("分享战绩", fontSize = 13.sp)
+                    }
                 }
             }
+            Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B1226))) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        createMinigameWebView(
+                            context = ctx,
+                            manifest = manifest,
+                            dir = dir,
+                            bridge = MinigameBridge(
+                                onSubmitScore = { score ->
+                                    val v = score.coerceIn(0, 10_000_000)
+                                    runScore = v
+                                    if (v > best) {
+                                        best = v
+                                        prefs.edit().putInt("minigame_best_${manifest.id}", v).apply()
+                                    }
+                                },
+                                onBestScore = { prefs.getInt("minigame_best_${manifest.id}", 0) },
+                                onPlaySound = { name, rate ->
+                                    val sfx = runCatching { Sfx.valueOf(name.uppercase()) }.getOrNull()
+                                    if (sfx != null) GameSound.play(sfx, 0.8f, rate)
+                                },
+                                onHaptic = { type ->
+                                    when (type.lowercase()) {
+                                        "success" -> latestHaptics.success()
+                                        "error" -> latestHaptics.error()
+                                        else -> latestHaptics.tick()
+                                    }
+                                },
+                                onExit = { latestBack() },
+                            ),
+                        ).also { webView = it }
+                    },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B1226))) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    createMinigameWebView(
-                        context = ctx,
-                        manifest = manifest,
-                        dir = dir,
-                        bridge = MinigameBridge(
-                            onSubmitScore = { score ->
-                                val v = score.coerceIn(0, 10_000_000)
-                                runScore = v
-                                if (v > best) {
-                                    best = v
-                                    prefs.edit().putInt("minigame_best_${manifest.id}", v).apply()
-                                }
-                            },
-                            onBestScore = { prefs.getInt("minigame_best_${manifest.id}", 0) },
-                            onPlaySound = { name, rate ->
-                                val sfx = runCatching { Sfx.valueOf(name.uppercase()) }.getOrNull()
-                                if (sfx != null) GameSound.play(sfx, 0.8f, rate)
-                            },
-                            onHaptic = { type ->
-                                when (type.lowercase()) {
-                                    "success" -> latestHaptics.success()
-                                    "error" -> latestHaptics.error()
-                                    else -> latestHaptics.tick()
-                                }
-                            },
-                            onExit = { latestBack() },
-                        ),
-                    ).also { webView = it }
-                },
-            )
-        }
-        Spacer(Modifier.height(8.dp))
+        DoubleBackExitHint(
+            visible = exitGuard.showHint,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 94.dp),
+        )
     }
 
     scoreCard?.let { bmp ->
