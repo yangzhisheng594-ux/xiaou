@@ -9,6 +9,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -184,24 +185,30 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
          * 必须再 POST /pc/web_login 用这两个凭据换 sessionid Cookie；这是网页版官方登录的第二步。
          */
         private fun exchangeWebLogin(region: YktRegion, userId: String, auth: String, name: String): Pair<String, YktUser> {
-            val payload = JSONObject()
-                .put("UserID", userId.toLongOrNull() ?: userId)
-                .put("Auth", auth)
-                .toString()
+            // 官方网页版用 jQuery.ajax 的 data 提交表单（application/x-www-form-urlencoded），不是 JSON；
+            // 发 JSON 时服务端不会下发 sessionid，表现为扫码确认后一直等不到登录。
+            val form = FormBody.Builder()
+                .add("UserID", userId)
+                .add("Auth", auth)
+                .build()
             val req = Request.Builder().url(region.base + "/pc/web_login")
-                .header("Accept", "application/json, text/plain, */*")
-                .header("Content-Type", "application/json;charset=UTF-8")
+                .header("Accept", "application/json, text/javascript, */*; q=0.01")
                 .header("User-Agent", UA)
                 .header("Origin", region.base)
                 .header("Referer", region.base + "/web")
                 .header("X-Requested-With", "XMLHttpRequest")
-                .post(payload.toRequestBody("application/json;charset=UTF-8".toMediaType()))
+                .post(form)
                 .build()
             http.newBuilder().followRedirects(false).build().newCall(req).execute().use { res ->
                 val sid = sessionIdFromCookies(res)
-                if (!sid.isNullOrEmpty()) return sid to YktUser(userId = userId, name = name)
                 val text = runCatching { res.body.string() }.getOrNull().orEmpty()
-                val msg = runCatching { JSONObject(text).optString("msg") }.getOrNull().orEmpty()
+                val json = runCatching { JSONObject(text) }.getOrNull()
+                if (!sid.isNullOrEmpty()) return sid to YktUser(userId = userId, name = name)
+                val bodySid = listOf("sessionid", "sessionId", "session_id")
+                    .map { key -> json?.optJSONObject("data")?.optString(key).orEmpty().ifBlank { json?.optString(key).orEmpty() } }
+                    .firstOrNull { it.isNotBlank() }
+                if (bodySid != null) return bodySid.removePrefix("sessionid=").substringBefore(';') to YktUser(userId = userId, name = name)
+                val msg = json?.optString("msg").orEmpty().ifBlank { json?.optString("message").orEmpty() }
                 throw YktException(msg.ifBlank { "已确认登录，但换取雨课堂会话失败，请刷新二维码重试" })
             }
         }

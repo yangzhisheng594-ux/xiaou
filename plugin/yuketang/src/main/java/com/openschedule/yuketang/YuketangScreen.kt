@@ -127,6 +127,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
     var status by remember { mutableStateOf(if (ticket != null) "检测到刚才的微信授权仍在有效期内，等待确认…" else "") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     var awaitingReturn by remember { mutableStateOf(false) }
     val qr = remember(ticket) { ticket?.qrContent?.takeIf { it.isNotBlank() }?.let { qrBitmap(it, 640) } }
@@ -159,7 +160,6 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
 
     LaunchedEffect(ticket?.token, region) {
         val t = ticket ?: return@LaunchedEffect
-        status = "等待微信确认登录…"
         YktLoginPoller.start(context, region, t.token)
     }
 
@@ -245,19 +245,33 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("保存二维码并打开微信") }
         }
-        if (status.isNotBlank()) Text(status, Modifier.padding(top = 12.dp), fontSize = 14.sp)
-        if (error.isNotBlank()) Text(error, Modifier.padding(top = 12.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
+        if (status.isNotBlank()) Text(status, Modifier.padding(top = 12.dp), fontSize = 15.sp)
+        if (error.isNotBlank()) Text(error, Modifier.padding(top = 12.dp), fontSize = 15.sp, color = MaterialTheme.colorScheme.error)
         if (ticket != null) {
-            TextButton(
+            Button(
                 onClick = {
-                    val t = ticket ?: return@TextButton
+                    val t = ticket ?: return@Button
+                    if (refreshing) return@Button
                     error = ""
                     status = "正在确认登录结果…"
                     awaitingReturn = false
+                    refreshing = true
                     YktLoginPoller.recheck(context, region, t.token)
+                    scope.launch {
+                        delay(8_000)
+                        refreshing = false
+                    }
                 },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("已扫码确认？点这里立即刷新登录状态") }
+                enabled = !refreshing,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    if (refreshing) "正在确认登录结果…" else "我已扫码确认，刷新登录状态",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
         OutlinedButton(onClick = { webLogin = true }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text("用账号密码登录（内置网页）") }
     }
