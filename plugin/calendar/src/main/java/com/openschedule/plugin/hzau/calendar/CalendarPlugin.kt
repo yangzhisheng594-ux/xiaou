@@ -53,7 +53,7 @@ class CalendarPlugin : HostPlugin {
         host.onEvent("campus.exams_updated") {
             activeRenderCallback?.invoke()
         }
-        host.log("校历插件 v1.3.0 已加载：${CalendarData.TITLE}")
+        host.log("校历插件 v1.3.1 已加载：${CalendarData.TITLE}")
     }
 
     override fun onDestroy() {
@@ -186,6 +186,9 @@ class CalendarPlugin : HostPlugin {
 
             // 3. 选中日期详情卡
             dynamicBody.addView(buildDayDetailCard(context, selectedDate, personalExams))
+
+            // 3.5 两季三节与院系特色节日
+            dynamicBody.addView(buildFestivalCard(context))
 
             // 4. 与日程表/课表联动合并卡
             dynamicBody.addView(
@@ -484,13 +487,18 @@ class CalendarPlugin : HostPlugin {
         )
 
         if (topEvent != null) {
-            val tagText = when (topEvent.type) {
-                EventType.HOLIDAY -> "休"
-                EventType.EXAM -> "考"
-                EventType.TEACHING, EventType.ACTIVITY -> "•"
+            val tagText = when {
+                topEvent.type == EventType.HOLIDAY -> "休"
+                topEvent.type == EventType.EXAM -> "考"
+                topEvent.label.contains("欢乐节") -> "欢乐节"
+                topEvent.label.contains("园艺节") -> "园艺节"
+                topEvent.label.contains("渔文化节") -> "渔文化"
+                topEvent.label.contains("迎新季") -> "迎新"
+                else -> "•"
             }
             val tagColor = readableAccent(context, typeColor(topEvent.type))
-            cell.addView(text(context, tagText, 9.5f, tagColor, bold = true))
+            val tagSize = if (tagText.length > 1) 8.2f else 9.5f
+            cell.addView(text(context, tagText, tagSize, tagColor, bold = true))
         } else {
             cell.addView(text(context, " ", 9.5f, Color.TRANSPARENT))
         }
@@ -533,6 +541,21 @@ class CalendarPlugin : HostPlugin {
                     setPadding(0, dp(context, 8), 0, 0)
                 },
             )
+            // 空档日也提前提示明天的重要校园节日，避免错过「两季三节」
+            val tomorrow = date.plusDays(1)
+            val tomorrowEvents = CalendarData.eventsOn(tomorrow, personalExams)
+            if (tomorrowEvents.isNotEmpty()) {
+                val line = tomorrowEvents.joinToString("；") { "${it.label}（${it.detail.take(24)}）" }
+                card.addView(
+                    text(
+                        context,
+                        "明天 · ${tomorrow.monthValue} 月 ${tomorrow.dayOfMonth} 日：$line",
+                        12.5f,
+                        readableAccent(context, accentPrimary),
+                        bold = true,
+                    ).apply { setPadding(0, dp(context, 8), 0, 0) },
+                )
+            }
             return card
         }
 
@@ -580,6 +603,74 @@ class CalendarPlugin : HostPlugin {
             row.addView(btns)
             card.addView(row)
         }
+        return card
+    }
+
+    // ---------------------------------------------------------------- 3.5 两季三节与院系特色节日
+
+    private fun buildFestivalCard(context: Context): View {
+        val card = card(context, tintColor = accentPrimary)
+        val head = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(
+            text(context, "两季三节 · 华农文化日历", 14.5f, textPrimary(context), bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        head.addView(badge(context, "学校文化品牌", accentPrimary))
+        card.addView(head)
+        card.addView(
+            text(
+                context,
+                "学校官方「两季三节」：毕业季、迎新季、狮山读书节、狮山艺术节、狮山欢乐节（已列入校历）。",
+                12f,
+                textSecondary(context),
+            ).apply { setPadding(0, dp(context, 4), 0, 0) },
+        )
+        CalendarData.TWO_SEASONS_THREE_FESTIVALS.forEach { (name, time, desc) ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(context, 5), 0, 0)
+            }
+            row.addView(
+                text(context, name, 12.5f, textPrimary(context), bold = true),
+                LinearLayout.LayoutParams(dp(context, 78), ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+            row.addView(
+                text(context, time, 12f, readableAccent(context, accentPrimary), bold = true),
+                LinearLayout.LayoutParams(dp(context, 70), ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+            row.addView(
+                text(context, desc, 11.5f, textSecondary(context)),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            card.addView(row)
+        }
+        card.addView(divider(context))
+        card.addView(
+            text(context, "院系特色节日", 13f, textPrimary(context), bold = true).apply {
+                setPadding(0, dp(context, 8), 0, 0)
+            },
+        )
+        CalendarData.COLLEGE_FESTIVALS.forEach { (college, festival, desc) ->
+            val col = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(context, 5), 0, 0)
+            }
+            col.addView(text(context, "$college · $festival", 12.5f, textPrimary(context), bold = true))
+            col.addView(text(context, desc, 11.5f, textSecondary(context)))
+            card.addView(col)
+        }
+        card.addView(
+            text(
+                context,
+                "注：各院节日日期以当年学院通知为准；点击日历上 10/31、11/21、12/31 可查看并加入课表。",
+                11f,
+                textMuted(context),
+            ).apply { setPadding(0, dp(context, 6), 0, 0) },
+        )
         return card
     }
 

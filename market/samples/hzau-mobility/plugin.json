@@ -1,8 +1,8 @@
 {
   "id": "hzau.mobility",
   "name": "校巴与充电桩",
-  "description": "免登录直连华农电动车充电桩实时空闲插孔（支持园区筛选与置顶关注）与纯净实时校巴路线图。",
-  "version": "2.4.0",
+  "description": "免登录直连华农电动车充电桩：实时地图选点、可等时长筛选、桩位明细、高德导航、关注提醒与纯净校巴路线图；已署名致谢原作者杨卓恺（墨衫）。",
+  "version": "2.5.0",
   "apiVersion": 2,
   "type": "native",
   "entry": "classes.dex",

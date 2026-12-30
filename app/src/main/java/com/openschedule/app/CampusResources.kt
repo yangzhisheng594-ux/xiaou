@@ -118,8 +118,16 @@ internal fun Materials(back: () -> Unit) {
     var sort by rememberSaveable { mutableIntStateOf(0) }
     var grid by rememberSaveable { mutableStateOf(true) }
     var selected by rememberSaveable { mutableStateOf("") }
+    var feedbackCategory by rememberSaveable { mutableStateOf("") }
     val close = { if (selected.isEmpty()) back() else selected = "" }
     BackHandler(onBack = close)
+    if (feedbackCategory.isNotBlank()) {
+        val upload = feedbackCategory == "资料投稿"
+        com.openschedule.feature.settings.FeedbackDialog(
+            subject = if (upload) "资料库投稿" else "资料库勘误",
+            initialCategory = feedbackCategory,
+        ) { feedbackCategory = "" }
+    }
     val results = remember(catalog, query) { catalog.filter { it.matches(query.trim()) } }
     val groups = results.groupBy { it.subject }.entries.toList()
     val ordered = when (sort) {
@@ -131,6 +139,59 @@ internal fun Materials(back: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(selected.ifEmpty { "资料库" }, close) { IconButton({ grid = !grid }) { Icon(if (grid) Icons.Rounded.List else Icons.Rounded.GridView, "切换视图") } }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("搜课件、历年卷、笔记") })
+        if (selected.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "已接入优资料网盘 · ${if (catalog.isNotEmpty()) "${catalog.size} 条" else "读取中…"}",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                    )
+                    Text(
+                        "来源：友友校园整理的 U 资料网盘索引（2026-12-28）；点开科目后可复制链接和提取码。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button({ feedbackCategory = "资料投稿" }, Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("投稿资料")
+                        }
+                        OutlinedButton({ feedbackCategory = "内容纠错" }, Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("资料勘误")
+                        }
+                    }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = tone(3).copy(alpha = 0.10f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("资料勘误提醒", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("版本会更迭，别背旧口径", fontSize = 12.sp, color = tone(3))
+                    }
+                    Text(
+                        "例：鲤鱼鳞式旧资料用罗马数字，并把硬棘写成「硬刺」；现行考试口径改用阿拉伯数字，并规范写作「棘」。做题前请以任课老师最新口径和最新版教材为准。",
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 19.sp,
+                    )
+                    TextButton({ feedbackCategory = "内容纠错" }, contentPadding = PaddingValues(0.dp)) {
+                        Text("发现旧资料写错了？点这里报勘误")
+                    }
+                }
+            }
+        }
         MaterialImport(selected.isEmpty(), catalog.isNotEmpty()) { catalog = it }
         if (selected.isEmpty()) {
             if (catalog.isEmpty()) {
@@ -145,9 +206,9 @@ internal fun Materials(back: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(Icons.Rounded.FolderOpen, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("还没有导入资料清单", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("正在读取内置优资料网盘索引", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text(
-                            "点上方「导入清单」选择 JSON 文件，导入后会在这里按科目分组显示课件、历年卷和笔记。",
+                            "若长时间为空，可点上方「导入清单」选择 JSON 文件；也可直接点「投稿资料」把新资料发给我们。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -157,7 +218,7 @@ internal fun Materials(back: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label -> FilterChip(sort == i, { sort = i }, { Text(label) }) }
                 }
-                Text("${groups.size} 个文件夹")
+                Text("${groups.size} 个科目 · ${results.size} 条资料")
             }
             ordered.chunked(if (grid) 2 else 1).forEachIndexed { i, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,7 +236,12 @@ internal fun Materials(back: () -> Unit) {
         } else {
             val files = results.filter { it.subject == selected }
             if (files.isEmpty()) Text("没有匹配的资料")
+            Text("${files.size} 条资料 · 点右侧「复制链接」后到浏览器或网盘 App 打开", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             files.forEach { MaterialRow(it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ feedbackCategory = "内容纠错" }, Modifier.weight(1f)) { Text("这个科目有错？报勘误") }
+                OutlinedButton({ feedbackCategory = "资料投稿" }, Modifier.weight(1f)) { Text("补充该科资料") }
+            }
         }
     }
 }

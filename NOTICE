@@ -42,6 +42,9 @@ Copyright (C) 2026 PanSomeone
 助手中使用了 Mika 的源码和适配后的组件，Copyright 2026 wangzan101，
 依据 Apache License 2.0 分发，详见 third_party/mika/LICENSE、NOTICE 和 ORIGIN。
 Shizuku API 与 Provider 由 RikkaApps 维护，依据 MIT License 分发，详见 third_party/shizuku/LICENSE。
+充电桩数据接口、点位坐标与部分产品设计参考自杨卓恺（墨衫）的校园公益项目
+「充电桩在哪儿（华农版）」（https://bus.hzau.edu.cn/cdz/），版权归原作者所有；
+小U 仅作校内学习生活服务原生适配并保留署名致谢，不主张对原数据与设计享有权利。
 岱宗盒子（https://github.com/xjtu-dzhz/dzhz）及岱宗盒子 Compose 控件库
 （https://github.com/xjtu-dzhz/compose-dzhz-ui），Copyright (C) 岱宗盒子项目作者与
 贡献者，依据 GNU General Public License v3.0（GPL-3.0）分发。小U 的跳一跳小游戏、

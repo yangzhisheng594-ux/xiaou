@@ -95,7 +95,7 @@ private val FbDarkCardBg = Color(0xFF242424)
 private val FbDarkMuted = Color(0x80FFFFFF)
 private const val FB_RADIUS_DP = 24
 
-private val FeedbackCategories = listOf("故障反馈", "体验建议", "新功能许愿", "内容纠错", "其他")
+private val FeedbackCategories = listOf("故障反馈", "体验建议", "新功能许愿", "内容纠错", "资料投稿", "其他")
 
 private data class FeedbackContact(val label: String, val value: String)
 
@@ -116,6 +116,7 @@ internal fun FeedbackFormScreen(
     subject: String,
     onBack: () -> Unit,
     onOpenTips: (() -> Unit)? = null,
+    initialCategory: String? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context) { FeedbackStore(context.applicationContext) }
@@ -124,7 +125,11 @@ internal fun FeedbackFormScreen(
         store.savedDraft().takeIf { it.subject == subject } ?: FeedbackDraft(subject = subject)
     }
     var category by rememberSaveable(subject) {
-        mutableStateOf(initialDraft.category.takeIf { it in FeedbackCategories } ?: FeedbackCategories.first())
+        mutableStateOf(
+            initialDraft.category.takeIf { it in FeedbackCategories }
+                ?: initialCategory?.takeIf { it in FeedbackCategories }
+                ?: FeedbackCategories.first(),
+        )
     }
     var content by rememberSaveable(subject) { mutableStateOf(initialDraft.content) }
     var contact by rememberSaveable(subject) { mutableStateOf(initialDraft.contact) }

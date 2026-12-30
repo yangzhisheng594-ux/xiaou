@@ -19,7 +19,7 @@ import com.openschedule.core.ui.LocalIsDarkTheme
 
 /** 设置/指南纠错等入口共用的全屏应用内反馈页，提交直接入库，不再弹系统分享。 */
 @Composable
-fun FeedbackDialog(subject: String, close: () -> Unit) {
+fun FeedbackDialog(subject: String, initialCategory: String? = null, close: () -> Unit) {
     val dark = LocalIsDarkTheme.current
     Dialog(
         onDismissRequest = close,
@@ -38,7 +38,7 @@ fun FeedbackDialog(subject: String, close: () -> Unit) {
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
-                FeedbackFormScreen(subject = subject, onBack = close)
+                FeedbackFormScreen(subject = subject, onBack = close, initialCategory = initialCategory)
             }
         }
     }

@@ -1,6 +1,8 @@
 package com.openschedule.plugin.hzau.mobility
 
+import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -8,8 +10,11 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -17,6 +22,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Toast
 import com.openschedule.plugin.hzau.shared.HzauParsers
 import com.openschedule.plugin.hzau.shared.HzauPublicClient
 import com.openschedule.plugin.hzau.shared.LiquidGlass
@@ -54,7 +61,7 @@ class MobilityPlugin : HostPlugin {
     private val accentAmber = Color.parseColor("#D97706")
     private val accentRed = Color.parseColor("#FF3B30")
 
-    private val chargerAreas = listOf("已关注", "全部", "博园", "荟园", "南苑", "东区", "西苑")
+    private val chargerAreas = listOf("全部", "博园", "荟园", "南苑", "宝积苑", "步行街", "其他", "已关注")
 
     override fun onCreate(host: PluginHost) {
         this.host = host
@@ -124,168 +131,909 @@ class MobilityPlugin : HostPlugin {
         host?.putString(KEY_FAV_SUMMARY, summary.toString())
     }
 
+    // ---------------------------------------------------------------- 充电桩（实时地图 + 桩位明细 + 可等筛选 + 导航 + 致谢）
+
+    private data class ChargerPoint(val lng: Double, val lat: Double)
+
+    // 点位坐标来自杨卓恺（墨衫）「充电桩在哪儿（华农版）」公开的 map-places.json，版权归原作者所有
+    private val chargerBaseCoords: Map<String, ChargerPoint> = mapOf(
+        "动物医院" to ChargerPoint(114.340197, 30.478969),
+        "南苑15栋" to ChargerPoint(114.351132, 30.476625),
+        "南苑4栋" to ChargerPoint(114.351575, 30.474088),
+        "南苑7栋" to ChargerPoint(114.351575, 30.474088),
+        "南苑8栋" to ChargerPoint(114.350664, 30.474819),
+        "博园10栋" to ChargerPoint(114.360677, 30.477230),
+        "博园12栋" to ChargerPoint(114.360850, 30.476185),
+        "博园13栋" to ChargerPoint(114.360748, 30.474375),
+        "博园14栋" to ChargerPoint(114.360737, 30.474069),
+        "博园1栋" to ChargerPoint(114.363267, 30.477068),
+        "博园5栋" to ChargerPoint(114.362751, 30.476864),
+        "博园7栋" to ChargerPoint(114.361609, 30.476771),
+        "博园8栋" to ChargerPoint(114.361469, 30.477223),
+        "天惠楼" to ChargerPoint(114.344297, 30.474197),
+        "宝积苑1栋" to ChargerPoint(114.355023, 30.473883),
+        "宝积苑街电" to ChargerPoint(114.355107, 30.474645),
+        "步行街" to ChargerPoint(114.350225, 30.474316),
+        "步行街零食很忙侧" to ChargerPoint(114.349922, 30.474734),
+        "荟园10栋" to ChargerPoint(114.363963, 30.469772),
+        "荟园11栋" to ChargerPoint(114.363705, 30.469019),
+        "荟园12栋" to ChargerPoint(114.362632, 30.469200),
+        "荟园13栋" to ChargerPoint(114.362968, 30.470336),
+        "荟园14栋" to ChargerPoint(114.361688, 30.469513),
+        "荟园15栋" to ChargerPoint(114.361718, 30.470204),
+        "荟园17栋" to ChargerPoint(114.362659, 30.471156),
+        "荟园18栋" to ChargerPoint(114.362741, 30.471629),
+        "荟园19栋" to ChargerPoint(114.362941, 30.471911),
+        "荟园1栋" to ChargerPoint(114.363565, 30.473354),
+        "荟园21栋" to ChargerPoint(114.364004, 30.474653),
+        "荟园2栋" to ChargerPoint(114.363507, 30.472939),
+        "荟园7栋" to ChargerPoint(114.364672, 30.471378),
+        "荟园9栋" to ChargerPoint(114.364640, 30.470651),
+    )
+
+    private fun chargerCoord(group: String): ChargerPoint {
+        chargerBaseCoords[group]?.let { return it }
+        return when {
+            group.startsWith("后勤家园") -> ChargerPoint(114.3645, 30.4753)
+            group.startsWith("孙家窑") -> ChargerPoint(114.3565, 30.4749)
+            group.startsWith("宝积苑") -> ChargerPoint(114.3550, 30.4739)
+            group.startsWith("步行街") -> ChargerPoint(114.3502, 30.4743)
+            group.startsWith("荟园") -> ChargerPoint(114.3635, 30.4715)
+            group.startsWith("博园") -> ChargerPoint(114.3618, 30.4762)
+            group.startsWith("南苑") -> ChargerPoint(114.3511, 30.4752)
+            group.startsWith("动物医院") -> ChargerPoint(114.3402, 30.4790)
+            group.startsWith("天惠楼") -> ChargerPoint(114.3443, 30.4742)
+            else -> ChargerPoint(114.3620, 30.4759)
+        }
+    }
+
+    private fun chargerAreaOf(group: String): String = when {
+        group.startsWith("博园") -> "博园"
+        group.startsWith("荟园") -> "荟园"
+        group.startsWith("南苑") -> "南苑"
+        group.startsWith("宝积苑") -> "宝积苑"
+        group.startsWith("步行街") -> "步行街"
+        else -> "其他"
+    }
+
+    private fun chargerPorts(d: JSONObject): List<JSONObject> {
+        val arr = d.optJSONArray("ports") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
+
+    private fun chargerFree(d: JSONObject): Int {
+        val ports = chargerPorts(d)
+        return if (ports.isNotEmpty()) ports.count { it.optString("status") == "free" } else d.optInt("free", 0)
+    }
+
+    private fun chargerTotal(d: JSONObject): Int {
+        val ports = chargerPorts(d)
+        return if (ports.isNotEmpty()) ports.size else d.optInt("count", 0)
+    }
+
+    /** 预计会在 waitMin 分钟内结束/释放的 busy 孔位数（按每个孔位的 deadline 计算）。 */
+    private fun chargerSoon(d: JSONObject, nowSec: Double, waitMin: Int): Int {
+        if (waitMin <= 0) return 0
+        val limit = nowSec + waitMin * 60.0
+        return chargerPorts(d).count { p ->
+            p.optString("status") != "free" &&
+                p.optDouble("deadline", 0.0).let { it > 0.0 && it <= limit }
+        }
+    }
+
+    private fun formatChargerEta(deadline: Double, nowSec: Double): String {
+        if (deadline <= 0.0) return "结束时间未知"
+        val diff = deadline - nowSec
+        return when {
+            diff <= 0 -> "已到点，待释放"
+            diff < 60 -> "不到 1 分钟"
+            diff < 3600 -> "约 ${kotlin.math.round(diff / 60.0).toInt()} 分钟"
+            else -> "约 ${String.format(java.util.Locale.CHINA, "%.1f", diff / 3600.0)} 小时"
+        }
+    }
+
+    private fun openExternalUrl(context: Context, url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Toast.makeText(context, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun openAmapNavi(context: Context, group: String, name: String) {
+        val point = chargerCoord(group)
+        val amapUri = Uri.parse(
+            "androidamap://navi?sourceApplication=xiaou&lat=${point.lat}&lon=${point.lng}&dev=1&style=2&poiname=${Uri.encode(name)}",
+        )
+        val webUri = Uri.parse(
+            "https://uri.amap.com/navigation?to=${point.lng},${point.lat},${Uri.encode(name)}&mode=walk&coordinate=gaode&callnative=1",
+        )
+        val opened = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, amapUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (!opened) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { Toast.makeText(context, "未安装高德地图或浏览器", Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    private fun showChargerPortsDialog(context: Context, device: JSONObject, nowSec: Double, waitMinutes: Int) {
+        val ports = chargerPorts(device).sortedBy { it.optInt("number", 0) }
+        val name = device.optString("name").ifBlank { device.optString("group") }
+        val group = device.optString("group", name)
+        val free = chargerFree(device)
+        val total = chargerTotal(device)
+        val soon = chargerSoon(device, nowSec, waitMinutes)
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(LiquidGlass.dp(context, 18), LiquidGlass.dp(context, 12), LiquidGlass.dp(context, 18), LiquidGlass.dp(context, 4))
+        }
+        box.addView(LiquidGlass.text(context, name, 17f, bold = true))
+        box.addView(
+            LiquidGlass.text(
+                context,
+                "$group · 空余 $free / $total" + if (waitMinutes > 0) " · 可等 +$soon" else "",
+                12.5f,
+                LiquidGlass.textSecondary(context),
+            ).apply { setPadding(0, LiquidGlass.dp(context, 4), 0, 0) },
+        )
+        box.addView(LiquidGlass.spacer(context, 8))
+        if (ports.isEmpty()) {
+            box.addView(
+                LiquidGlass.text(
+                    context,
+                    "桩位明细正在刷新中；稍等一秒再点「桩位详情」即可看到每个孔位的状态与预计结束时间。",
+                    13f,
+                    LiquidGlass.textSecondary(context),
+                ),
+            )
+        } else {
+            val listBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            ports.forEach { p ->
+                val status = p.optString("status")
+                val number = p.optInt("number", 0)
+                val isFree = status == "free"
+                val smart = p.optBoolean("smart", false)
+                val deadline = p.optDouble("deadline", 0.0)
+                val color = if (isFree) accentGreen else accentAmber
+                val line = when {
+                    isFree -> "孔位 $number · 空闲可用"
+                    else -> "孔位 $number · ${if (smart) "智能充电" else "充电中"} · ${formatChargerEta(deadline, nowSec)}"
+                }
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, LiquidGlass.dp(context, 6), 0, LiquidGlass.dp(context, 6))
+                }
+                row.addView(
+                    View(context).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(color)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(LiquidGlass.dp(context, 9), LiquidGlass.dp(context, 9)).apply {
+                            marginEnd = LiquidGlass.dp(context, 9)
+                        }
+                    },
+                )
+                row.addView(
+                    LiquidGlass.text(context, line, 13f, LiquidGlass.textPrimary(context), bold = isFree),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                listBox.addView(row)
+            }
+            val scroll = ScrollView(context).apply {
+                addView(listBox)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    LiquidGlass.dp(context, 310),
+                )
+            }
+            box.addView(scroll)
+        }
+        AlertDialog.Builder(context)
+            .setView(box)
+            .setPositiveButton("高德导航") { _, _ -> openAmapNavi(context, group, name) }
+            .setNegativeButton("关闭", null)
+            .create()
+            .show()
+    }
+
     private fun buildChargerScreen(context: Context): View {
         val root = LiquidGlass.pageRoot(context)
         val holder = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        var favorites = readFavorites()
-        val defaultArea = if (favorites.isNotEmpty()) "已关注" else "博园"
-        var selectedAreaIdx = chargerAreas.indexOf(host?.getString(KEY_AREA, defaultArea)).coerceAtLeast(0)
-        var lastPayload: JSONObject? = host?.getString(KEY_CACHE_CHARGER, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        var payload: JSONObject? = host?.getString(KEY_CACHE_CHARGER, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         var statusMsg = ""
+        val defaultArea = "全部"
+        var selectedAreaIdx = chargerAreas.indexOf(host?.getString(KEY_AREA, defaultArea)).coerceAtLeast(0)
+        var waitMinutes = host?.getString(KEY_WAIT, "0")?.toIntOrNull() ?: 0
+        var freeOnly = false
+        var queryText = ""
+        var selectedKey: String? = null
+        var mapScale = 1f
+        var mapPanX = 0f
+        var mapPanY = 0f
 
-        lateinit var render: () -> Unit
-
-        fun load(areaIdx: Int) {
-            val area = chargerAreas[areaIdx]
-            val kw = if (area == "已关注" || area == "全部") "" else area
-            statusMsg = "正在查询..."
-            render()
-            LiquidGlass.runAsync(
-                work = {
-                    val raw = HzauPublicClient.getChargerStatus(kw)
-                    HzauParsers.compactChargerPayload(raw)
-                },
-                onSuccess = { slim ->
-                    lastPayload = slim
-                    LiquidGlass.safePut(host, KEY_CACHE_CHARGER, slim.toString())
-                    host?.putString(KEY_AREA, area)
-                    if (kw.isEmpty()) {
-                        updateFavoriteSummary(slim.optJSONArray("devices"), favorites)
-                    } else {
-                        // Also refresh summary against full device status in background if favorites exist
-                        val devicesInArea = slim.optJSONArray("devices")
-                        updateFavoriteSummary(devicesInArea, favorites)
-                    }
-                    statusMsg = ""
-                    render()
-                },
-                onError = { err ->
-                    statusMsg = "查询失败：${err.message}"
-                    render()
-                },
-            )
+        fun currentDevices(): List<JSONObject> {
+            val arr = payload?.optJSONArray("devices") ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
         }
 
-        render = {
+        fun matchesArea(d: JSONObject, area: String, favs: Set<String>): Boolean = when (area) {
+            "全部" -> true
+            "已关注" -> stationKey(d) in favs
+            else -> chargerAreaOf(d.optString("group")) == area
+        }
+
+        fun render() {
             holder.removeAllViews()
-            val data = lastPayload
-            val devices = data?.optJSONArray("devices")
-            val allList = if (devices != null) {
-                (0 until devices.length()).mapNotNull { devices.optJSONObject(it) }
-            } else {
-                emptyList()
-            }
+            val nowSec = System.currentTimeMillis() / 1000.0
+            val devices = currentDevices()
+            val favs = readFavorites()
             val selectedArea = chargerAreas[selectedAreaIdx]
-            val shownList = if (selectedArea == "已关注") {
-                allList.filter { stationKey(it) in favorites }
-            } else {
-                allList
-            }.sortedWith(
-                compareByDescending<JSONObject> { stationKey(it) in favorites }
-                    .thenByDescending { it.optInt("free", 0) },
-            )
-
-            val totalPorts = shownList.sumOf { it.optInt("count", 0) }
-            val freePorts = shownList.sumOf { it.optInt("free", 0) }
-            val deviceCount = shownList.size
+            val areaDevices = devices.filter { matchesArea(it, selectedArea, favs) }
+            val freeSum = areaDevices.sumOf { chargerFree(it) }
+            val soonSum = areaDevices.sumOf { chargerSoon(it, nowSec, waitMinutes) }
+            val totalSum = areaDevices.sumOf { chargerTotal(it) }
             val tealFg = LiquidGlass.readableAccent(context, accentTeal)
+            val greenFg = LiquidGlass.readableAccent(context, accentGreen)
+            val amberFg = LiquidGlass.readableAccent(context, accentAmber)
 
+            // 顶部概览 + 区域快选
             val hero = LiquidGlass.card(context, tintColor = accentTeal)
-            val headRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            headRow.addView(
-                LiquidGlass.text(context, "充电桩 · $selectedArea", 15f, tealFg, bold = true),
+            val heroRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            heroRow.addView(
+                LiquidGlass.text(
+                    context,
+                    "充电桩 · $selectedArea",
+                    16f,
+                    tealFg,
+                    bold = true,
+                ),
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
             )
-            headRow.addView(LiquidGlass.badge(context, "$deviceCount 站 · 已关注 ${favorites.size}", accentTeal))
-            hero.addView(headRow)
+            heroRow.addView(LiquidGlass.badge(context, "${areaDevices.size} 站 · $totalSum 孔", accentTeal))
+            hero.addView(heroRow)
             hero.addView(LiquidGlass.spacer(context, 8))
             hero.addView(
                 LiquidGlass.metricGrid(
                     context,
                     listOf(
-                        Triple("空余", if (data != null) "$freePorts" else "--", accentGreen),
-                        Triple("总孔", if (data != null) "$totalPorts" else "--", accentBlue),
-                        Triple("站点", if (data != null) "$deviceCount" else "--", accentTeal),
+                        Triple("当前空余", "$freeSum", accentGreen),
+                        Triple(if (waitMinutes > 0) "${waitMinutes} 分钟内释放" else "可等筛选", if (waitMinutes > 0) "$soonSum" else "未开启", accentAmber),
+                        Triple("站点数 / 总孔位", "${areaDevices.size} / $totalSum", accentBlue),
                     ),
                 ),
             )
-            hero.addView(LiquidGlass.spacer(context, 10))
+            hero.addView(LiquidGlass.spacer(context, 8))
             hero.addView(
                 LiquidGlass.chipRow(context, chargerAreas, selectedAreaIdx, accentTeal) { idx ->
                     selectedAreaIdx = idx
-                    load(idx)
+                    host?.putString(KEY_AREA, chargerAreas[idx])
+                    render()
                 },
             )
-            if (statusMsg.isNotBlank()) {
-                hero.addView(LiquidGlass.text(context, statusMsg, 12.5f, LiquidGlass.textSecondary(context)))
-            }
-            hero.addView(LiquidGlass.spacer(context, 6))
-            hero.addView(LiquidGlass.pillButton(context, "刷新空位", accentTeal) { load(selectedAreaIdx) })
             holder.addView(hero)
 
-            if (selectedArea == "已关注" && favorites.isEmpty()) {
-                val empty = LiquidGlass.card(context)
-                empty.addView(
+            // 实时地图卡
+            val mapCard = LiquidGlass.card(context, tintColor = accentBlue)
+            val mapHead = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            mapHead.addView(
+                LiquidGlass.text(context, "实时地图 · 点圆点看站点", 14.5f, bold = true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            mapHead.addView(LiquidGlass.badge(context, "点位来自原站", accentBlue))
+            mapCard.addView(mapHead)
+            val mapView = ChargerMapView(
+                context = context,
+                devices = areaDevices.ifEmpty { devices },
+                selectedKey = selectedKey,
+                waitMinutes = waitMinutes,
+                nowSec = nowSec,
+                initialScale = mapScale,
+                initialPanX = mapPanX,
+                initialPanY = mapPanY,
+                onTransform = { s, x, y ->
+                    mapScale = s
+                    mapPanX = x
+                    mapPanY = y
+                },
+                onSelect = { key ->
+                    selectedKey = key
+                    render()
+                },
+            )
+            mapCard.addView(
+                mapView,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, LiquidGlass.dp(context, 230)).apply {
+                    topMargin = LiquidGlass.dp(context, 8)
+                },
+            )
+            val mapCtl = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, LiquidGlass.dp(context, 8), 0, 0)
+            }
+            mapCtl.addView(
+                LiquidGlass.pillButton(context, "全览", accentBlue, primary = false) { mapView.resetTransform() },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            mapCtl.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(LiquidGlass.dp(context, 6), 1) })
+            mapCtl.addView(
+                LiquidGlass.pillButton(context, "放大", accentBlue, primary = false) { mapView.zoomBy(1.3f) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            mapCtl.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(LiquidGlass.dp(context, 6), 1) })
+            mapCtl.addView(
+                LiquidGlass.pillButton(context, "缩小", accentBlue, primary = false) { mapView.zoomBy(0.77f) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            mapCard.addView(mapCtl)
+            val picked = devices.firstOrNull { stationKey(it) == selectedKey }
+            if (picked != null) {
+                val pickedBox = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, LiquidGlass.dp(context, 8), 0, 0)
+                }
+                pickedBox.addView(
                     LiquidGlass.text(
                         context,
-                        "暂无关注充电桩",
-                        14f,
-                        LiquidGlass.textSecondary(context),
+                        "${picked.optString("name")} · 空余 ${chargerFree(picked)}/${chargerTotal(picked)}" +
+                            if (waitMinutes > 0) " · 可等 +${chargerSoon(picked, nowSec, waitMinutes)}" else "",
+                        13f,
+                        LiquidGlass.textPrimary(context),
+                        bold = true,
                     ),
                 )
-                holder.addView(empty)
-            } else if (shownList.isNotEmpty()) {
-                shownList.take(50).forEach { d ->
-                    val key = stationKey(d)
-                    val isFav = key in favorites
-                    val count = d.optInt("count", 0).coerceAtLeast(1)
-                    val free = d.optInt("free", 0)
-                    val ratio = (free.toFloat() / count.toFloat()).coerceIn(0f, 1f)
-                    val color = when {
-                        free == 0 -> accentRed
-                        free <= 2 -> accentAmber
-                        else -> accentGreen
-                    }
-                    val card = LiquidGlass.card(
+                val pickedBtns = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, LiquidGlass.dp(context, 6), 0, 0)
+                }
+                pickedBtns.addView(
+                    LiquidGlass.pillButton(context, "桩位详情", accentBlue, primary = false) {
+                        showChargerPortsDialog(context, picked, nowSec, waitMinutes)
+                    },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                pickedBtns.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(LiquidGlass.dp(context, 8), 1) })
+                pickedBtns.addView(
+                    LiquidGlass.pillButton(context, "导航过去", accentTeal, primary = false) {
+                        openAmapNavi(context, picked.optString("group"), picked.optString("name"))
+                    },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                pickedBox.addView(pickedBtns)
+                mapCard.addView(pickedBox)
+            } else {
+                mapCard.addView(
+                    LiquidGlass.text(
                         context,
-                        padV = 11,
-                        bottomMarginDp = 8,
-                        tintColor = if (isFav) accentTeal else null,
+                        "绿色有空位 · 橙色可等释放 · 红色暂无空位；缩放/拖动地图，点圆点选站后可直接看每个孔位或导航。",
+                        11.5f,
+                        LiquidGlass.textSecondary(context),
+                    ).apply { setPadding(0, LiquidGlass.dp(context, 8), 0, 0) },
+                )
+            }
+            holder.addView(mapCard)
+
+            // 筛选卡（关键字 + 可等时长 + 只看有空位）
+            val filterCard = LiquidGlass.card(context)
+            val waitLabels = listOf("不等", "可等 10 分钟", "可等 30 分钟", "可等 60 分钟")
+            val waitValues = listOf(0, 10, 30, 60)
+            filterCard.addView(LiquidGlass.text(context, "筛选", 14f, bold = true))
+            filterCard.addView(
+                LiquidGlass.text(context, "赶时间就选「不等」；愿意等就选可等时长，自动算上即将到点的孔位。", 12f, LiquidGlass.textSecondary(context))
+                    .apply { setPadding(0, LiquidGlass.dp(context, 4), 0, 0) },
+            )
+            filterCard.addView(LiquidGlass.spacer(context, 7))
+            val listBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            val listHeader = LiquidGlass.text(context, "", 12f, LiquidGlass.textSecondary(context))
+
+            fun refreshList() {
+                listBox.removeAllViews()
+                val allFavs = readFavorites()
+                val area = chargerAreas[selectedAreaIdx]
+                val q = queryText.trim()
+                val filtered = devices.filter { d ->
+                    matchesArea(d, area, allFavs) &&
+                        (q.isEmpty() || d.optString("name").contains(q, true) || d.optString("group").contains(q, true)) &&
+                        (!freeOnly || chargerFree(d) > 0) &&
+                        (waitMinutes == 0 || chargerFree(d) + chargerSoon(d, nowSec, waitMinutes) > 0)
+                }.sortedWith(
+                    compareByDescending<JSONObject> { chargerFree(it) + chargerSoon(it, nowSec, waitMinutes) }
+                        .thenByDescending { stationKey(it) in allFavs }
+                        .thenByDescending { chargerFree(it) },
+                )
+                listHeader.text = "显示 ${filtered.size} / ${areaDevices.size} 站 · 按可充空位排序" +
+                    if (waitMinutes > 0) "（已含 ${waitMinutes} 分钟内释放）" else ""
+                if (filtered.isEmpty()) {
+                    val emptyCard = LiquidGlass.card(context, padV = 12)
+                    emptyCard.addView(
+                        LiquidGlass.text(
+                            context,
+                            if (area == "已关注") "还没关注站点：在下面列表点「关注」，以后在这里一眼看空位。"
+                            else "没有符合条件的站点，试试切到「全部」或放宽可等时长。",
+                            13f,
+                            LiquidGlass.textSecondary(context),
+                        ),
                     )
-                    val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-                    val left = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-                    left.addView(LiquidGlass.text(context, key, 14.5f, bold = true))
-                    left.addView(LiquidGlass.text(context, d.optString("group"), 12f, LiquidGlass.textSecondary(context)))
-                    row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    row.addView(LiquidGlass.badge(context, "空余 $free / $count", color))
-                    row.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(LiquidGlass.dp(context, 6), 1) })
-                    val favBtn = LiquidGlass.badge(
-                        context,
-                        if (isFav) "★ 已关注" else "☆ 关注",
-                        if (isFav) accentTeal else accentBlue,
-                    ).apply {
+                    listBox.addView(emptyCard)
+                    return
+                }
+                filtered.forEach { d ->
+                    val key = stationKey(d)
+                    val free = chargerFree(d)
+                    val total = chargerTotal(d)
+                    val soon = chargerSoon(d, nowSec, waitMinutes)
+                    val fav = key in allFavs
+                    val statusColor = when {
+                        free > 0 -> accentGreen
+                        soon > 0 -> accentAmber
+                        else -> accentRed
+                    }
+                    val fg = LiquidGlass.readableAccent(context, statusColor)
+                    val card = LiquidGlass.card(context, tintColor = if (key == selectedKey) accentBlue else null, padV = 12)
+                    val row = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                    info.addView(LiquidGlass.text(context, key, 14.5f, bold = true))
+                    info.addView(
+                        LiquidGlass.text(
+                            context,
+                            d.optString("group") + if (d.optBoolean("online", true)) "" else " · 离线",
+                            12f,
+                            LiquidGlass.textSecondary(context),
+                        ),
+                    )
+                    row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    val statCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+                    statCol.addView(
+                        LiquidGlass.text(
+                            context,
+                            if (free > 0) "空余 $free / $total" else if (soon > 0) "可等 +$soon" else "暂无空位",
+                            13.5f,
+                            fg,
+                            bold = true,
+                        ),
+                    )
+                    if (waitMinutes > 0 && free > 0) {
+                        statCol.addView(
+                            LiquidGlass.text(context, "可等再 +$soon", 11.5f, amberFg, bold = true),
+                        )
+                    } else if (waitMinutes > 0 && soon > 0) {
+                        statCol.addView(
+                            LiquidGlass.text(context, "$waitMinutes 分钟内释放", 11.5f, amberFg),
+                        )
+                    }
+                    row.addView(statCol)
+                    card.addView(row)
+
+                    val actions = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, LiquidGlass.dp(context, 8), 0, 0)
+                    }
+                    actions.addView(LiquidGlass.pillButton(context, "桩位详情", accentBlue, primary = false) {
+                        showChargerPortsDialog(context, d, nowSec, waitMinutes)
+                    })
+                    actions.addView(View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                    })
+                    actions.addView(LiquidGlass.badge(context, if (fav) "★ 已关注" else "☆ 关注", accentAmber).apply {
                         setOnClickListener {
-                            favorites = favorites.toMutableSet().apply {
-                                if (isFav) remove(key) else add(key)
-                            }
-                            saveFavorites(favorites)
-                            updateFavoriteSummary(devices, favorites)
+                            val cur = readFavorites()
+                            if (fav) cur.remove(key) else cur.add(key)
+                            saveFavorites(cur)
+                            updateFavoriteSummary(payload?.optJSONArray("devices"), cur)
                             render()
                         }
+                    })
+                    actions.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(LiquidGlass.dp(context, 8), 1) })
+                    actions.addView(LiquidGlass.badge(context, "导航", accentTeal).apply {
+                        setOnClickListener { openAmapNavi(context, d.optString("group"), key) }
+                    })
+                    card.addView(actions)
+                    card.setOnClickListener {
+                        selectedKey = key
+                        showChargerPortsDialog(context, d, nowSec, waitMinutes)
                     }
-                    row.addView(favBtn)
-                    card.addView(row)
-                    card.addView(LiquidGlass.spacer(context, 6))
-                    card.addView(LiquidGlass.progressBar(context, ratio, color))
-                    holder.addView(card)
+                    listBox.addView(card)
                 }
             }
+
+            filterCard.addView(
+                LiquidGlass.chipRow(
+                    context,
+                    waitLabels,
+                    waitValues.indexOf(waitMinutes).coerceAtLeast(0),
+                    accentAmber,
+                ) { idx ->
+                    waitMinutes = waitValues.getOrElse(idx) { 0 }
+                    host?.putString(KEY_WAIT, waitMinutes.toString())
+                    render()
+                },
+            )
+            filterCard.addView(
+                LiquidGlass.chipRow(
+                    context,
+                    listOf(if (freeOnly) "✓ 只看当前有空位" else "只看当前有空位"),
+                    if (freeOnly) 0 else -1,
+                    accentGreen,
+                ) {
+                    freeOnly = !freeOnly
+                    render()
+                }.apply { setPadding(0, LiquidGlass.dp(context, 4), 0, 0) },
+            )
+            val searchInput = LiquidGlass.input(context, "搜楼栋 / 站点，如 荟园21栋、步行街").apply {
+                setText(queryText)
+            }
+            searchInput.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    queryText = s?.toString().orEmpty()
+                    refreshList()
+                }
+            })
+            filterCard.addView(
+                searchInput,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = LiquidGlass.dp(context, 8)
+                },
+            )
+            filterCard.addView(
+                listHeader.apply { setPadding(0, LiquidGlass.dp(context, 8), 0, 0) },
+            )
+            refreshList()
+            filterCard.addView(listBox)
+            holder.addView(filterCard)
+
+            if (statusMsg.isNotBlank()) {
+                val st = LiquidGlass.card(context, padV = 10)
+                st.addView(LiquidGlass.text(context, statusMsg, 13f, LiquidGlass.textSecondary(context)))
+                holder.addView(st)
+            }
+
+            // 开源声明与致谢
+            val thanks = LiquidGlass.card(context, tintColor = accentTeal)
+            thanks.addView(LiquidGlass.text(context, "数据来源与开源致谢", 14.5f, tealFg, bold = true))
+            thanks.addView(
+                LiquidGlass.text(
+                    context,
+                    "充电桩实时数据接口、点位坐标与「实时地图 / 可等筛选 / 桩位明细 / 导航 / 关注」等产品设计来自杨卓恺（墨衫）的校园公益项目「充电桩在哪儿（华农版）」。",
+                    12.5f,
+                    LiquidGlass.textSecondary(context),
+                ).apply { setPadding(0, LiquidGlass.dp(context, 5), 0, 0) },
+            )
+            thanks.addView(
+                LiquidGlass.text(
+                    context,
+                    "原项目版权归原作者所有；小U仅作校内学习生活服务原生适配与署名展示，并已在仓库 NOTICE 与 README 中致谢。",
+                    12f,
+                    LiquidGlass.textSecondary(context),
+                ).apply { setPadding(0, LiquidGlass.dp(context, 4), 0, 0) },
+            )
+            thanks.addView(LiquidGlass.spacer(context, 8))
+            thanks.addView(
+                LiquidGlass.pillButton(context, "打开原站「充电桩在哪儿」", accentTeal, primary = false) {
+                    openExternalUrl(context, "https://bus.hzau.edu.cn/cdz/")
+                },
+            )
+            holder.addView(thanks)
+        }
+
+        fun load() {
+            statusMsg = "正在刷新实时空位与桩位明细…"
+            render()
+            LiquidGlass.runAsync(
+                work = {
+                    val raw = HzauPublicClient.getChargerStatus("")
+                    val slim = HzauParsers.compactChargerPayload(raw)
+                    raw to slim
+                },
+                onSuccess = { (raw, slim) ->
+                    payload = raw
+                    LiquidGlass.safePut(host, KEY_CACHE_CHARGER, slim.toString())
+                    updateFavoriteSummary(slim.optJSONArray("devices"), readFavorites())
+                    statusMsg = ""
+                    render()
+                },
+                onError = { err ->
+                    statusMsg = "刷新失败：${err.message}（显示上次缓存）"
+                    render()
+                },
+            )
         }
 
         render()
-        load(selectedAreaIdx)
+        load()
         root.addView(holder)
         return root
+    }
+
+    private data class ChargerMapPin(
+        val key: String,
+        val group: String,
+        val area: String,
+        val point: ChargerPoint,
+        val free: Int,
+        val soon: Int,
+    )
+
+    private inner class ChargerMapView(
+        context: Context,
+        private val devices: List<JSONObject>,
+        private val selectedKey: String?,
+        waitMinutes: Int,
+        nowSec: Double,
+        initialScale: Float,
+        initialPanX: Float,
+        initialPanY: Float,
+        private val onTransform: (Float, Float, Float) -> Unit,
+        private val onSelect: (String) -> Unit,
+    ) : View(context) {
+
+        private val density = resources.displayMetrics.density
+        private val pins: List<ChargerMapPin> = devices.map { d ->
+            val group = d.optString("group")
+            ChargerMapPin(
+                key = stationKey(d),
+                group = group,
+                area = chargerAreaOf(group),
+                point = chargerCoord(group),
+                free = chargerFree(d),
+                soon = chargerSoon(d, nowSec, waitMinutes),
+            )
+        }
+        private val centerLat = pins.map { it.point.lat }.average().let { if (it.isNaN()) 30.4742 else it }
+        private val cosLat = kotlin.math.cos(Math.toRadians(centerLat))
+        private val minX = pins.minOfOrNull { it.point.lng * cosLat } ?: (114.3510 * cosLat)
+        private val maxX = pins.maxOfOrNull { it.point.lng * cosLat } ?: (114.3645 * cosLat)
+        private val minY = pins.minOfOrNull { it.point.lat } ?: 30.4690
+        private val maxY = pins.maxOfOrNull { it.point.lat } ?: 30.4790
+        private val cX = (minX + maxX) / 2.0
+        private val cY = (minY + maxY) / 2.0
+
+        private var viewW = 1f
+        private var viewH = 1f
+        private var baseScale = 1f
+        private var userScale = initialScale.coerceIn(0.8f, 4f)
+        private var panX = initialPanX
+        private var panY = initialPanY
+
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+        }
+        private val scaleDetector = ScaleGestureDetector(
+            context,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    userScale = (userScale * detector.scaleFactor).coerceIn(0.8f, 4f)
+                    clampPan()
+                    invalidate()
+                    onTransform(userScale, panX, panY)
+                    return true
+                }
+            },
+        )
+        private var downX = 0f
+        private var downY = 0f
+        private var lastX = 0f
+        private var lastY = 0f
+        private var moved = false
+        private var dragging = false
+
+        private fun dark(): Boolean = LiquidGlass.isDark(context)
+
+        private fun clampPan() {
+            val limX = viewW * 1.2f
+            val limY = viewH * 1.2f
+            panX = panX.coerceIn(-limX, limX)
+            panY = panY.coerceIn(-limY, limY)
+        }
+
+        fun resetTransform() {
+            userScale = 1f
+            panX = 0f
+            panY = 0f
+            invalidate()
+            onTransform(userScale, panX, panY)
+        }
+
+        fun zoomBy(factor: Float) {
+            userScale = (userScale * factor).coerceIn(0.8f, 4f)
+            clampPan()
+            invalidate()
+            onTransform(userScale, panX, panY)
+        }
+
+        private fun screenX(point: ChargerPoint): Float {
+            val x = point.lng * cosLat
+            return viewW / 2f + ((x - cX) * baseScale * userScale).toFloat() + panX
+        }
+
+        private fun screenY(point: ChargerPoint): Float {
+            return viewH / 2f - ((point.lat - cY) * baseScale * userScale).toFloat() + panY
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            if (w > 0 && h > 0) {
+                viewW = w.toFloat()
+                viewH = h.toFloat()
+                val padX = 22f * density
+                val padY = 28f * density
+                val spanX = (maxX - minX).coerceAtLeast(1e-6)
+                val spanY = (maxY - minY).coerceAtLeast(1e-6)
+                baseScale = minOf((viewW - padX * 2f) / spanX, (viewH - padY * 2f) / spanY).toFloat()
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val dark = dark()
+            val bg = if (dark) Color.parseColor("#111923") else Color.parseColor("#F1F7F4")
+            val radius = 16f * density
+            fillPaint.style = Paint.Style.FILL
+            fillPaint.color = bg
+            canvas.drawRoundRect(RectF(0f, 0f, w, h), radius, radius, fillPaint)
+
+            // 轻网格底图，给出校园地图的空间参照
+            strokePaint.color = if (dark) Color.parseColor("#1FFFFFFF") else Color.parseColor("#120F3D2E")
+            strokePaint.strokeWidth = 1f * density
+            val cols = 8
+            val rows = 5
+            for (i in 1 until cols) {
+                val x = w * i / cols
+                canvas.drawLine(x, 0f, x, h, strokePaint)
+            }
+            for (i in 1 until rows) {
+                val y = h * i / rows
+                canvas.drawLine(0f, y, w, y, strokePaint)
+            }
+
+            // 区域文字
+            labelPaint.textSize = 10f * density
+            labelPaint.color = if (dark) Color.parseColor("#8AFFFFFF") else Color.parseColor("#8A365247")
+            pins.groupBy { it.area }.forEach { (area, list) ->
+                if (area == "其他") return@forEach
+                val px = list.map { screenX(it.point) }.average().toFloat()
+                val py = list.map { screenY(it.point) }.average().toFloat() - 24f * density
+                if (px in 20f * density..(w - 20f * density) && py in 12f * density..(h - 8f * density)) {
+                    canvas.drawText(area, px, py, labelPaint)
+                }
+            }
+
+            // 站点圆点（无空位排后面，选中最后画）
+            val ordered = pins.sortedWith(compareBy<ChargerMapPin> { it.key == selectedKey }.thenBy { it.free > 0 }.thenBy { it.soon > 0 })
+            ordered.forEach { pin ->
+                val x = screenX(pin.point)
+                val y = screenY(pin.point)
+                if (x < -24f * density || x > w + 24f * density || y < -24f * density || y > h + 24f * density) return@forEach
+                val color = when {
+                    pin.free > 0 -> accentGreen
+                    pin.soon > 0 -> accentAmber
+                    else -> accentRed
+                }
+                val selected = pin.key == selectedKey
+                if (selected) {
+                    fillPaint.color = Color.argb(50, Color.red(accentBlue), Color.green(accentBlue), Color.blue(accentBlue))
+                    canvas.drawCircle(x, y, 17f * density, fillPaint)
+                    strokePaint.color = accentBlue
+                    strokePaint.strokeWidth = 2f * density
+                    canvas.drawCircle(x, y, 13f * density, strokePaint)
+                }
+                fillPaint.color = Color.argb(60, 0, 0, 0)
+                canvas.drawCircle(x, y + 1.5f * density, 8.5f * density, fillPaint)
+                fillPaint.color = color
+                canvas.drawCircle(x, y, 7.5f * density, fillPaint)
+                strokePaint.color = Color.WHITE
+                strokePaint.strokeWidth = 1.8f * density
+                canvas.drawCircle(x, y, 7.5f * density, strokePaint)
+                if (pin.free > 0) {
+                    textPaint.textSize = 8.5f * density
+                    textPaint.color = Color.WHITE
+                    val txt = if (pin.free > 9) "9+" else pin.free.toString()
+                    canvas.drawText(txt, x, y + 3f * density, textPaint)
+                }
+                if (selected) {
+                    val label = pin.key + " · 空 ${pin.free}" + if (pin.soon > 0) " · 等+${pin.soon}" else ""
+                    textPaint.textSize = 11f * density
+                    textPaint.color = if (dark) Color.WHITE else Color.parseColor("#111827")
+                    val tw = textPaint.measureText(label)
+                    val pillW = tw + 16f * density
+                    val pillH = 23f * density
+                    var left = x - pillW / 2f
+                    left = left.coerceIn(4f * density, (w - pillW - 4f * density).coerceAtLeast(4f * density))
+                    var top = y - 34f * density
+                    if (top < 4f * density) top = y + 14f * density
+                    fillPaint.color = if (dark) Color.parseColor("#EE1B2430") else Color.parseColor("#F7FFFFFF")
+                    canvas.drawRoundRect(RectF(left, top, left + pillW, top + pillH), 10f * density, 10f * density, fillPaint)
+                    strokePaint.color = accentBlue
+                    strokePaint.strokeWidth = 1f * density
+                    canvas.drawRoundRect(RectF(left, top, left + pillW, top + pillH), 10f * density, 10f * density, strokePaint)
+                    canvas.drawText(label, left + pillW / 2f, top + 15.5f * density, textPaint)
+                }
+            }
+
+            // 指北针 + 提示
+            textPaint.textSize = 10f * density
+            textPaint.color = if (dark) Color.parseColor("#99FFFFFF") else Color.parseColor("#990F3D2E")
+            canvas.drawText("N ↑", 16f * density, 16f * density, textPaint)
+            labelPaint.textAlign = Paint.Align.LEFT
+            labelPaint.textSize = 9.5f * density
+            labelPaint.color = if (dark) Color.parseColor("#70FFFFFF") else Color.parseColor("#70365247")
+            canvas.drawText("示意地图 · 点位为楼栋级坐标", 10f * density, h - 8f * density, labelPaint)
+            labelPaint.textAlign = Paint.Align.CENTER
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            scaleDetector.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    lastX = event.x
+                    lastY = event.y
+                    moved = false
+                    dragging = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    moved = true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!scaleDetector.isInProgress && event.pointerCount == 1) {
+                        val dx = event.x - lastX
+                        val dy = event.y - lastY
+                        if (kotlin.math.abs(event.x - downX) > 8f * density || kotlin.math.abs(event.y - downY) > 8f * density) {
+                            moved = true
+                        }
+                        panX += dx
+                        panY += dy
+                        clampPan()
+                        lastX = event.x
+                        lastY = event.y
+                        invalidate()
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    dragging = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    if (!moved) {
+                        var best: ChargerMapPin? = null
+                        var bestDist = 30f * density
+                        pins.forEach { pin ->
+                            val dx = screenX(pin.point) - event.x
+                            val dy = screenY(pin.point) - event.y
+                            val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                            if (dist < bestDist) {
+                                bestDist = dist
+                                best = pin
+                            }
+                        }
+                        best?.let { onSelect(it.key) }
+                    }
+                    onTransform(userScale, panX, panY)
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    onTransform(userScale, panX, panY)
+                }
+            }
+            return true
+        }
     }
 
     private data class BusStation(
@@ -1299,6 +2047,7 @@ class MobilityPlugin : HostPlugin {
 
     companion object {
         private const val KEY_AREA = "charger_area"
+        private const val KEY_WAIT = "charger_wait_minutes"
         private const val KEY_CACHE_CHARGER = "cache_charger"
         private const val KEY_CACHE_ROUTES = "cache_bus_routes"
         private const val KEY_FAV_STATIONS = "fav_stations"
