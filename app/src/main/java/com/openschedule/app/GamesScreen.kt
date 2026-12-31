@@ -521,7 +521,7 @@ private fun GameColorFaceBox(
 
 @Composable
 internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String = "", trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(title, onBack, trailing = {
             trailing()

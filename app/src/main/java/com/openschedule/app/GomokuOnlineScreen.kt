@@ -4,20 +4,33 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -35,15 +48,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -60,6 +83,7 @@ import com.openschedule.app.gomoku.GomokuOutcome
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
+import com.openschedule.core.ui.LocalIsDarkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +94,19 @@ import kotlin.math.roundToInt
 
 // 退房/认输请求不跟随时页面销毁而取消，否则退出瞬间队友/对手会被晾在房间里等超时。
 private val onlineCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+private val OnlineBlue = Color(0xFF2F6FEF)
+private val OnlineViolet = Color(0xFF7C3AED)
+private val OnlineOrange = Color(0xFFEA580C)
+
+private val SeatGradients = listOf(
+    listOf(Color(0xFF60A5FA), Color(0xFF2563EB)),
+    listOf(Color(0xFFC084FC), Color(0xFF7C3AED)),
+    listOf(Color(0xFFFB923C), Color(0xFFEA580C)),
+    listOf(Color(0xFF2DD4BF), Color(0xFF0D9488)),
+    listOf(Color(0xFFF472B6), Color(0xFFDB2777)),
+    listOf(Color(0xFF4ADE80), Color(0xFF16A34A)),
+)
 
 /**
  * 五子棋联机：CF 式房间大厅（6 位房间号 + 房间列表）。
@@ -265,84 +302,51 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
         GameShell(
             "五子棋 · 联机大厅",
             onBack,
-            "创建 1V1 或 3V3 房间，或点大厅里的房间直接加入；满员自动开局",
+            "1V1 / 3V3 · 满员自动开局",
         ) {
             if (!GameCloud.enabled) {
                 Text(
-                    "联机服务暂未开通：小游戏云服务地址配置好之后会自动出现在这里，本地人机 / 双人同屏照常能玩。",
+                    "联机服务暂未开通",
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 return@GameShell
             }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("我的昵称", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(nick, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    TextButton({ editNick = true }) { Text("改昵称") }
-                }
+            OnlineIdentityCard(nick = nick, onEditNick = { editNick = true })
+            JoinRoomCodeCard(
+                code = codeInput,
+                onCodeChange = { codeInput = it },
+                joining = joiningCode.isNotBlank(),
+                enabled = joiningCode.isBlank() && !busy,
+                onJoin = { joinRoom(codeInput) },
+            )
+            if (error.isNotBlank()) {
+                Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
             }
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("创建房间", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                        FilterChip(creatingMode == 2, { creatingMode = 2 }, { Text("1V1") })
-                        Spacer(Modifier.padding(horizontal = 2.dp))
-                        FilterChip(creatingMode == 6, { creatingMode = 6 }, { Text("3V3") })
+            CreateRoomCard(
+                nick = nick,
+                mode = creatingMode,
+                onModeChange = { creatingMode = it },
+                roomTitle = roomTitle,
+                onRoomTitleChange = { roomTitle = it.take(16) },
+                busy = busy,
+                onCreate = { createRoom() },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("房间大厅", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                if (rooms.isNotEmpty()) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(rooms.size.toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
-                    Text(
-                        if (creatingMode == 2) "1V1 · 2 人 · 黑方先手" else "3V3 · 6 人 · 黑队/白队轮流落子",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = roomTitle,
-                        onValueChange = { roomTitle = it.take(16) },
-                        label = { Text("房间名（可不填）") },
-                        placeholder = { Text("${nick}的房间") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(
-                        onClick = { createRoom() },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                    ) { Text(if (busy) "请稍候…" else "创建房间", fontSize = 16.sp) }
                 }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("房间大厅", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
                 TextButton({ refreshTick++ }, enabled = !busy) { Text("刷新") }
             }
             if (rooms.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        if (!roomsLoaded) "正在加载房间…" else "还没有未满的房间，创建一个等人来吧",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 14.dp),
-                    )
-                }
+                EmptyLobbyCard(loading = !roomsLoaded)
             } else {
                 rooms.forEach { item ->
                     LobbyRoomCard(
@@ -355,26 +359,6 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
             }
             if (lobbyError.isNotBlank()) {
                 Text(lobbyError, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
-            }
-
-            Text("有房间号？直接加入", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = codeInput,
-                    onValueChange = { raw -> codeInput = raw.filter { it.isDigit() }.take(6) },
-                    placeholder = { Text("6 位房间号") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = { joinRoom(codeInput) },
-                    enabled = !busy && codeInput.length == 6,
-                    modifier = Modifier.height(52.dp),
-                ) { Text("加入") }
-            }
-            if (error.isNotBlank()) {
-                Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
             }
         }
         if (editNick) {
@@ -412,7 +396,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     GameShell(
         "五子棋 · 房间 ${roomCode.orEmpty()}",
         { leaveRoom() },
-        if (cur?.status == "waiting") "满员自动开局；房间 30 分钟无活动会自动失效" else "落子由服务端校验，当前座位每秒同步；中途退出视为认输",
+        if (cur?.status == "waiting") "满员自动开局 · 30 分钟无活动失效" else "退出视为认输",
         trailing = {
             val r = cur
             if (r != null && r.status == "playing") {
@@ -425,33 +409,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     ) {
         val r = cur
         if (r == null || r.status == "waiting") {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(vertical = 18.dp, horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(r?.title ?: "房间", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        roomCode.orEmpty(),
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 6.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    val maxPlayers = r?.maxPlayers ?: 2
-                    val playerCount = r?.playerCount ?: 1
-                    Text(
-                        "五子棋 · ${modeLabel(maxPlayers)} · $playerCount/$maxPlayers 人 · 还缺 ${(maxPlayers - playerCount).coerceAtLeast(0)} 人",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
+            RoomHeroCard(room = r, roomCode = roomCode.orEmpty())
             if (r != null) WaitingRoster(r)
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -463,13 +421,26 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                 )
                 StatChip("手数", r.moves.size.toString(), Modifier.weight(1f))
             }
-            Text(
-                statusText,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                color = if (r.status == "finished") Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
+            val finished = r.status == "finished"
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (finished) Color(0xFF2E9B6E).copy(alpha = 0.14f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
                 modifier = Modifier.fillMaxWidth(),
-            )
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    if (!finished) StoneDot(if (r.yourSide == 1) 1 else 2, 18.dp)
+                    Text(
+                        statusText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = if (finished) Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
             Canvas(
                 Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
                     .background(Color(0xFFE2C88F))
@@ -555,73 +526,440 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
 private fun modeLabel(maxPlayers: Int): String = if (maxPlayers >= 6) "3V3" else "1V1"
 
 @Composable
+private fun OnlineAvatar(
+    name: String?,
+    size: Dp,
+    colors: List<Color> = SeatGradients[0],
+) {
+    val filled = !name.isNullOrBlank()
+    val label = if (filled) name.orEmpty().trim().take(1).ifBlank { "玩" } else "+"
+    Box(
+        Modifier.size(size).clip(CircleShape).background(
+            if (filled) Brush.linearGradient(colors)
+            else Brush.linearGradient(listOf(Color(0x228A8A93), Color(0x338A8A93))),
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (filled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            fontSize = (size.value * 0.42f).sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun StoneDot(side: Int, size: Dp = 18.dp) {
+    Canvas(Modifier.size(size)) {
+        val radius = this.size.minDimension / 2f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        if (side == 1) {
+            drawCircle(Color(0xFF17181B), radius, center)
+            drawCircle(Color.White.copy(alpha = 0.28f), radius, center, style = Stroke(1.dp.toPx()))
+        } else {
+            drawCircle(Color(0xFFF7F7FA), radius, center)
+            drawCircle(Color(0x33000000), radius, center, style = Stroke(1.dp.toPx()))
+        }
+    }
+}
+
+@Composable
+private fun SmallTag(text: String, color: Color) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
+    }
+}
+
+@Composable
+private fun OnlineIdentityCard(nick: String, onEditNick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OnlineAvatar(nick, 44.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("我的昵称", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(nick, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                    .clickable(onClick = onEditNick)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Text("改昵称", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SixDigitCodeField(
+    code: String,
+    enabled: Boolean,
+    onCodeChange: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val interaction = remember { MutableInteractionSource() }
+    var focused by remember { mutableStateOf(false) }
+    val activeIndex = if (focused) code.length.coerceIn(0, 5) else -1
+    BasicTextField(
+        value = code,
+        onValueChange = { raw -> onCodeChange(raw.filter { it.isDigit() }.take(6)) },
+        enabled = enabled,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        cursorBrush = SolidColor(Color.Transparent),
+        textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
+        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).onFocusChanged { focused = it.isFocused },
+        decorationBox = { innerTextField ->
+            Box(
+                Modifier.fillMaxWidth().clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                ) { focusRequester.requestFocus() },
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    for (i in 0 until 6) {
+                        val digit = code.getOrNull(i)?.toString().orEmpty()
+                        val active = i == activeIndex
+                        Box(
+                            Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(13.dp))
+                                .background(if (active) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.14f))
+                                .then(
+                                    if (active) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(13.dp))
+                                    else Modifier,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (digit.isNotEmpty()) {
+                                Text(digit, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                            } else if (active) {
+                                Box(
+                                    Modifier.width(2.dp).height(22.dp).clip(RoundedCornerShape(1.dp))
+                                        .background(Color.White.copy(alpha = 0.9f)),
+                                )
+                            }
+                        }
+                    }
+                }
+                Box(Modifier.size(1.dp)) { innerTextField() }
+            }
+        },
+    )
+}
+
+@Composable
+private fun JoinRoomCodeCard(
+    code: String,
+    onCodeChange: (String) -> Unit,
+    joining: Boolean,
+    enabled: Boolean,
+    onJoin: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(OnlineBlue, Color(0xFF5B6CF6))))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GameAppIcon(GameArt.GOMOKU, size = 38.dp, shadow = false)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("输入房间号加入", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("6 位数字", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp)
+            }
+        }
+        SixDigitCodeField(
+            code = code,
+            enabled = enabled,
+            onCodeChange = onCodeChange,
+            onDone = { if (code.length == 6) onJoin() },
+        )
+        Button(
+            onClick = onJoin,
+            enabled = enabled && code.length == 6,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.White,
+                contentColor = OnlineBlue,
+                disabledContainerColor = Color.White.copy(alpha = 0.22f),
+                disabledContentColor = Color.White.copy(alpha = 0.62f),
+            ),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+        ) {
+            Text(if (joining) "加入中…" else "加入房间", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun ModeChoiceCard(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    colors: List<Color>,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val dark = LocalIsDarkTheme.current
+    val idleBg = if (dark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f) else Color(0xFFF3F5F9)
+    Box(
+        modifier.clip(shape)
+            .background(if (selected) Brush.linearGradient(colors) else Brush.linearGradient(listOf(idleBg, idleBg)))
+            .border(
+                1.dp,
+                if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
+                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.weight(1f))
+                if (selected) {
+                    Box(
+                        Modifier.size(18.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                color = if (selected) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateRoomCard(
+    nick: String,
+    mode: Int,
+    onModeChange: (Int) -> Unit,
+    roomTitle: String,
+    onRoomTitleChange: (String) -> Unit,
+    busy: Boolean,
+    onCreate: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(OnlineBlue),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Text("创建房间", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ModeChoiceCard(
+                    title = "1V1",
+                    subtitle = "2 人 · 黑方先手",
+                    selected = mode == 2,
+                    colors = listOf(OnlineBlue, Color(0xFF1E5FD6)),
+                    modifier = Modifier.weight(1f),
+                ) { onModeChange(2) }
+                ModeChoiceCard(
+                    title = "3V3",
+                    subtitle = "6 人 · 两队轮流",
+                    selected = mode == 6,
+                    colors = listOf(Color(0xFF8B5CF6), Color(0xFF5B21B6)),
+                    modifier = Modifier.weight(1f),
+                ) { onModeChange(6) }
+            }
+            OutlinedTextField(
+                value = roomTitle,
+                onValueChange = onRoomTitleChange,
+                label = { Text("房间名（选填）") },
+                placeholder = { Text("${nick}的房间") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = onCreate,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = OnlineBlue, contentColor = Color.White),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+            ) {
+                Text(if (busy) "创建中…" else "创建房间", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyLobbyCard(loading: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GameAppIcon(GameArt.GOMOKU, size = 56.dp, shadow = false)
+            Text(
+                if (loading) "正在加载房间…" else "还没有空房间",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!loading) {
+                Text("创建一个，等朋友来", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
 private fun LobbyRoomCard(
     room: GamesApi.RoomSummary,
     joining: Boolean,
     enabled: Boolean,
     onJoin: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onJoin),
+    val dark = LocalIsDarkTheme.current
+    val shape = RoundedCornerShape(22.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberGameCardPress(interaction)
+    val pressFade = rememberCardPressFade(interaction)
+    val isTeam = room.maxPlayers >= 6
+    val accentStart = if (isTeam) Color(0xFF8B5CF6) else OnlineBlue
+    val accentEnd = if (isTeam) Color(0xFF6D28D9) else Color(0xFF1E5FD6)
+    val cardBg = if (dark) Color(0xFF1B1F26) else Color.White
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val missingBg = if (dark) Color(0x33FB923C) else Color(0xFFFFF0E2)
+    val missingColor = if (dark) Color(0xFFFDBA74) else OnlineOrange
+    Box(
+        Modifier.fillMaxWidth()
+            .graphicsLayer { scaleX = press.value; scaleY = press.value; alpha = pressFade }
+            .shadow(
+                4.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.22f else 0.06f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.26f else 0.10f),
+            )
+            .clip(shape)
+            .background(cardBg)
+            .border(1.dp, borderColor, shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onJoin,
+            ),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    room.title.ifBlank { "${room.hostName}的房间" },
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(accentStart, accentEnd))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(modeLabel(room.maxPlayers), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        room.title.ifBlank { "${room.hostName}的房间" },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "房主 ${room.hostName} · 房间 ${room.code}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(missingBg)
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
                 ) {
                     Text(
                         "缺 ${room.missing} 人",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 12.sp,
+                        color = missingColor,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val seats = room.maxPlayers.coerceIn(2, 6)
+                val avatarSize = if (seats <= 2) 34.dp else 28.dp
+                for (seat in 0 until seats) {
+                    val player = room.players.firstOrNull { it.seat == seat }
+                    OnlineAvatar(player?.name, avatarSize, SeatGradients[seat % SeatGradients.size])
+                }
+                Spacer(Modifier.weight(1f))
                 Text(
-                    "五子棋 · ${modeLabel(room.maxPlayers)} · ${room.playerCount}/${room.maxPlayers} 人 · 房主 ${room.hostName}",
+                    "${room.playerCount}/${room.maxPlayers} 人",
                     fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "房间 ${room.code}",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (room.players.isNotEmpty()) {
-                Text(
-                    room.players.joinToString(" · ") { p -> p.name + if (p.host) "（房主）" else "" },
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "已有 ${room.playerCount} 人，满员自动开局",
+                    if (room.missing > 0) "还缺 ${room.missing} 人，满员自动开局" else "已满员，自动开局",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = onJoin, enabled = enabled, modifier = Modifier.height(38.dp)) {
+                Button(
+                    onClick = onJoin,
+                    enabled = enabled,
+                    modifier = Modifier.height(38.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = accentStart, contentColor = Color.White),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                ) {
                     Text(
                         when {
                             joining -> "加入中…"
@@ -629,6 +967,7 @@ private fun LobbyRoomCard(
                             else -> "加入"
                         },
                         fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -637,59 +976,150 @@ private fun LobbyRoomCard(
 }
 
 @Composable
-private fun WaitingRoster(room: GamesApi.RoomState) {
-    val teams = if (room.teamSize > 1) 2 else 1
-    if (teams == 1) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                RosterSlot("黑方（先手）", room.players.firstOrNull { it.seat == 0 }?.name, room.players.firstOrNull { it.seat == 0 }?.you == true)
-                RosterSlot("白方（后手）", room.players.firstOrNull { it.seat == 1 }?.name, room.players.firstOrNull { it.seat == 1 }?.you == true)
+private fun RoomHeroCard(room: GamesApi.RoomState?, roomCode: String) {
+    val maxPlayers = room?.maxPlayers ?: 2
+    val playerCount = room?.playerCount ?: 1
+    val missing = (maxPlayers - playerCount).coerceAtLeast(0)
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(OnlineBlue, Color(0xFF6D5EF7)))),
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            val step = 30.dp.toPx()
+            var x = step
+            while (x < size.width) {
+                drawLine(Color.White.copy(alpha = 0.07f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                x += step
+            }
+            var y = step
+            while (y < size.height) {
+                drawLine(Color.White.copy(alpha = 0.07f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                y += step
             }
         }
-        return
-    }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("黑队（先手）", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            listOf(0, 2, 4).forEach { seat ->
-                val p = room.players.firstOrNull { it.seat == seat }
-                RosterSlot("黑队 ${seat / 2 + 1} 号位", p?.name, p?.you == true, p?.host == true)
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 20.dp, horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    modeLabel(maxPlayers),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.20f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                Text(
+                    room?.title ?: "房间",
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Spacer(Modifier.height(2.dp))
-            Text("白队（后手）", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            listOf(1, 3, 5).forEach { seat ->
-                val p = room.players.firstOrNull { it.seat == seat }
-                RosterSlot("白队 ${(seat + 1) / 2} 号位", p?.name, p?.you == true, p?.host == true)
-            }
-            Text("同队按 1→2→3 号位轮流出子", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("房间号", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp)
+            Text(
+                roomCode,
+                color = Color.White,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 7.sp,
+                maxLines = 1,
+            )
+            Text(
+                if (missing > 0) "$playerCount/$maxPlayers 人 · 还缺 $missing 人" else "$playerCount/$maxPlayers 人 · 即将开局",
+                color = Color.White.copy(alpha = 0.90f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
 
 @Composable
-private fun RosterSlot(label: String, name: String?, you: Boolean, host: Boolean = false) {
-    val suffix = buildString {
-        if (host) append(" · 房主")
-        if (you) append(" · 我")
+private fun TeamRosterHeader(title: String, subtitle: String, black: Boolean) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StoneDot(if (black) 1 else 2, 18.dp)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(
-            if (name.isNullOrBlank()) "等待加入" else name + suffix,
-            fontSize = 13.sp,
-            fontWeight = if (name.isNullOrBlank()) FontWeight.Normal else FontWeight.SemiBold,
-            color = if (name.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        )
+}
+
+@Composable
+private fun WaitingRoster(room: GamesApi.RoomState) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (room.teamSize <= 1) {
+                val black = room.players.firstOrNull { it.seat == 0 }
+                val white = room.players.firstOrNull { it.seat == 1 }
+                RosterSlot("黑方 · 先手", black?.name, black?.you == true, black?.host == true, SeatGradients[0], stoneSide = 1)
+                RosterSlot("白方 · 后手", white?.name, white?.you == true, white?.host == true, SeatGradients[1], stoneSide = 2)
+            } else {
+                TeamRosterHeader("黑队", "先手", black = true)
+                listOf(0, 2, 4).forEach { seat ->
+                    val p = room.players.firstOrNull { it.seat == seat }
+                    RosterSlot("黑队 ${seat / 2 + 1} 号位", p?.name, p?.you == true, p?.host == true, SeatGradients[seat % SeatGradients.size])
+                }
+                Spacer(Modifier.height(2.dp))
+                TeamRosterHeader("白队", "后手", black = false)
+                listOf(1, 3, 5).forEach { seat ->
+                    val p = room.players.firstOrNull { it.seat == seat }
+                    RosterSlot("白队 ${(seat + 1) / 2} 号位", p?.name, p?.you == true, p?.host == true, SeatGradients[seat % SeatGradients.size])
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RosterSlot(
+    label: String,
+    name: String?,
+    you: Boolean,
+    host: Boolean,
+    colors: List<Color>,
+    stoneSide: Int? = null,
+) {
+    val dark = LocalIsDarkTheme.current
+    val filled = !name.isNullOrBlank()
+    val shape = RoundedCornerShape(16.dp)
+    val bg = if (filled) {
+        if (dark) colors.last().copy(alpha = 0.24f) else colors.first().copy(alpha = 0.10f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(bg).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (stoneSide != null) StoneDot(stoneSide, 26.dp) else OnlineAvatar(name, 34.dp, colors)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (filled) name.orEmpty() else "等待加入…",
+                fontSize = 14.sp,
+                fontWeight = if (filled) FontWeight.Bold else FontWeight.Normal,
+                color = if (filled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (host) SmallTag("房主", OnlineViolet)
+        if (you) SmallTag("我", OnlineBlue)
     }
 }
 
