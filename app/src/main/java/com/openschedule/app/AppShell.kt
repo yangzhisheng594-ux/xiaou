@@ -227,6 +227,22 @@ fun AppShell(
     val unreadAnnouncements = announcements.count { it.id !in announcementReadIds }
     var announcementToShow by remember { mutableStateOf<Announcement?>(null) }
     val context = LocalContext.current
+    // 主动气泡只报未读公告；置顶公告会自动弹详情，弹着时不重复冒泡。
+    val proactiveNotice = remember(announcements, announcementReadIds, announcementToShow) {
+        if (announcementToShow != null) null
+        else announcements
+            .asSequence()
+            .filter { it.id !in announcementReadIds }
+            .sortedWith(compareByDescending<Announcement> { it.pinned }.thenByDescending { it.date })
+            .firstOrNull()
+            ?.let { item ->
+                ProactiveNotice(
+                    id = item.id,
+                    title = item.title,
+                    url = item.linkUrl.ifBlank { item.sourceUrl },
+                )
+            }
+    }
 
     val updateViewModel = rememberedViewModel(UpdateViewModel::class.java, "update") {
         UpdateViewModel(context.applicationContext)
@@ -559,6 +575,16 @@ fun AppShell(
             browserUrl = url
         } else if (!openSchoolUrl(context, url)) {
             browserUrl = url
+        }
+    }
+    val openProactiveNotice: (ProactiveNotice) -> Unit = { notice ->
+        graph.announcementStore.markRead(notice.id)
+        val item = graph.announcementStore.announcements.value.firstOrNull { it.id == notice.id }
+        val url = notice.url.ifBlank { item?.linkUrl.orEmpty().ifBlank { item?.sourceUrl.orEmpty() } }
+        if (url.isNotBlank()) {
+            openExternal(url)
+        } else if (item != null) {
+            announcementToShow = item
         }
     }
     val launchTool: (String) -> Unit = { key ->
@@ -1152,6 +1178,9 @@ fun AppShell(
                     assistant, graph, launchTool,
                     dockBounds = { navDockRect },
                     onDockCoverChange = { assistantCoversDock = it },
+                    proactiveNotice = proactiveNotice,
+                    onOpenProactiveNotice = openProactiveNotice,
+                    proactiveSuppressed = autoUpdateDialogOpen || announcementToShow != null || enrollOpen,
                 )
                 SkillControls(assistant, { key -> openDestination("home"); launchTool(key) }, Modifier.align(Alignment.TopCenter))
             }

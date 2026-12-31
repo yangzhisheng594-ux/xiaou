@@ -130,6 +130,9 @@ internal fun AssistantOverlay(
     launch: (String) -> Unit,
     dockBounds: () -> Rect? = { null },
     onDockCoverChange: (Boolean) -> Unit = {},
+    proactiveNotice: ProactiveNotice? = null,
+    onOpenProactiveNotice: (ProactiveNotice) -> Unit = {},
+    proactiveSuppressed: Boolean = false,
 ) {
     val context = LocalContext.current
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -153,6 +156,13 @@ internal fun AssistantOverlay(
     var callOpen by remember { mutableStateOf(false) }
     var fromChat by remember { mutableStateOf(false) }
     val view = LocalView.current
+    val proactive = remember { ProactiveBubbleState(context) }
+    ProactiveBubbleEffects(proactive, proactiveNotice)
+    ProactiveBubbleSuppression(
+        state = proactive,
+        suppressed = s.panel.isNotEmpty() || sheetMounted || proactiveSuppressed,
+        notice = proactiveNotice,
+    )
     val securePanel = s.panel in setOf("model", "memory", "skills")
     DisposableEffect(securePanel) {
         val window = runCatching {
@@ -173,6 +183,8 @@ internal fun AssistantOverlay(
             val d = with(LocalDensity.current) { s.size.dp.roundToPx() }
             val area = DockBounds(w, 0, 0, w, h, 0, w)
             val range = (w - d).coerceAtLeast(1)
+            val ballLeft = (range * s.x).roundToInt()
+            val ballTop = DockMath.y(s.y, area, d)
             var ballDragging by remember { mutableStateOf(false) }
             val ballScale by animateFloatAsState(
                 targetValue = if (ballDragging) 1.06f else 1f,
@@ -181,7 +193,7 @@ internal fun AssistantOverlay(
             )
             // 悬浮球：新 Logo 完整构图直接做成圆形，不加白描边；拖动时轻微放大回弹，叠一层很淡的顶部镜面高光
             Box(
-                modifier = Modifier.offset { IntOffset((range * s.x).roundToInt(), DockMath.y(s.y, area, d)) }
+                modifier = Modifier.offset { IntOffset(ballLeft, ballTop) }
                     .size(s.size.dp)
                     .graphicsLayer {
                         scaleX = ballScale
@@ -226,6 +238,14 @@ internal fun AssistantOverlay(
                         }
                 )
             }
+            ProactiveBubbleOverlay(
+                state = proactive,
+                notice = proactiveNotice,
+                onOpenNotice = onOpenProactiveNotice,
+                ballLeft = ballLeft,
+                ballTop = ballTop,
+                ballSize = d,
+            )
         }
     }
     AssistantPanelHost(
