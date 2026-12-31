@@ -3,34 +3,37 @@ package com.openschedule.app
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,15 +46,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.app.games.GameCloud
 import com.openschedule.app.games.GamesApi
 import com.openschedule.app.games.MinigameManifest
@@ -59,6 +61,7 @@ import com.openschedule.app.games.MinigameRules
 import com.openschedule.app.games.MinigameStore
 import com.openschedule.app.games.packSingleHtmlGame
 import com.openschedule.app.games.sha256Hex
+import com.openschedule.core.ui.LocalIsDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,18 +75,33 @@ private sealed interface PickedGame {
     data class Html(val name: String, val bytes: ByteArray) : PickedGame
 }
 
+private val GameIconTints = listOf(
+    Color(0xFF1E8FD8),
+    Color(0xFF34C759),
+    Color(0xFFFF9500),
+    Color(0xFF5856D6),
+    Color(0xFFAF52DE),
+    Color(0xFFFF2D55),
+)
+
 /**
- * 小游戏大厅（玩家作品）：只列玩家已安装作品 / 线上投稿目录，不再摆官方模板。
- * 投稿只有一条路：上传 zip / 单个 HTML → 预检 → 试玩 / 提交审核；规则收进「投稿须知」。
+ * 小游戏商城：官方模板 + 已安装作品 + 线上审核上架作品。
+ * 作者作品从「作者作品入驻」进入：上传 zip / 单个 HTML → 预检 → 试玩 / 提交审核。
  */
 @Composable
-internal fun MinigameHall(onBack: () -> Unit) {
+internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { MinigameStore(context) }
     val scope = rememberCoroutineScope()
     val prefs = remember { gamePrefs(context) }
     val dark = LocalIsDarkTheme.current
-    val blueText = if (dark) Color(0xFF38BDF8) else SubmissionBlueDeep
+    val pageBg = if (dark) Color.Black else Color(0xFFF7F7F7)
+    val cardBg = if (dark) Color(0xFF1B1F26) else Color.White
+    val primary = if (dark) Color.White else Color(0xFF17181B)
+    val onPrimary = if (dark) Color(0xFF17181B) else Color.White
+    val secondary = if (dark) Color(0xFF9A9AA0) else Color(0xFF6B7280)
+    val divider = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+    val link = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
 
     var running by remember { mutableStateOf<InstalledGame?>(null) }
     var installed by remember { mutableStateOf<List<InstalledGame>>(emptyList()) }
@@ -96,6 +114,7 @@ internal fun MinigameHall(onBack: () -> Unit) {
     var htmlBusy by remember { mutableStateOf(false) }
     var noticeOpen by remember { mutableStateOf(false) }
     var htmlPick by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    var authorMode by remember { mutableStateOf(false) }
 
     suspend fun reload() {
         val list = withContext(Dispatchers.IO) {
@@ -175,98 +194,159 @@ internal fun MinigameHall(onBack: () -> Unit) {
         }
     }
 
-    val current = running
-    if (current != null) {
-        MinigameHostScreen(current.manifest, current.dir, onBack = { running = null })
-        return
-    }
+    Box(Modifier.fillMaxSize().background(pageBg)) {
+        val current = running
+        when {
+            current != null -> MinigameHostScreen(current.manifest, current.dir, onBack = { running = null })
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CampusTitle("玩家小游戏", onBack)
+            authorMode -> {
+                BackHandler { authorMode = false }
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CampusTitle("作者作品入驻", back = { authorMode = false }, trailing = {
+                        TextButton(
+                            onClick = { noticeOpen = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        ) { Text("入驻须知", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = link) }
+                    })
 
-        val catalogOnly = catalog.filter { c ->
-            installed.find { it.manifest.id == c.id }?.manifest?.version != c.version
-        }
-        if (installed.isNotEmpty() || catalogOnly.isNotEmpty()) {
-            HallSection("可玩的小游戏")
-            installed.forEach { game ->
-                HallRow(
-                    title = game.manifest.name,
-                    subtitle = "作者：${game.manifest.author} · v${game.manifest.version}",
-                    action = "开始",
-                    onClick = { running = game },
-                )
-            }
-            catalogOnly.forEach { c ->
-                val installedVersion = installed.find { it.manifest.id == c.id }?.manifest?.version
-                HallRow(
-                    title = c.name,
-                    subtitle = buildString {
-                        append("作者：${c.author} · ${formatKb(c.sizeBytes)}")
-                        if (installedVersion != null) append(" · 已装 v$installedVersion → v${c.version}")
-                        if (c.description.isNotBlank()) append(" · ${c.description}")
-                    },
-                    action = when {
-                        downloading == c.id -> "下载中…"
-                        installedVersion != null -> "更新并玩"
-                        else -> "下载并玩"
-                    },
-                    enabled = downloading.isEmpty(),
-                    onClick = { runRemote(c) },
-                )
-            }
-            if (catalogFailed && catalog.isEmpty() && GameCloud.enabled) {
-                HintText("在线小游戏大厅暂时连不上，稍后再试")
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth().padding(start = 2.dp, top = 16.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "我要投稿",
-                modifier = Modifier.weight(1f),
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            TextButton(
-                onClick = { noticeOpen = true },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = blueText),
-            ) { Text("投稿须知", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-        }
-
-        val p = pending
-        if (p == null) {
-            UploadGameCard(onUpload = { zipPicker.launch(arrayOf("*/*")) })
-        } else {
-            PendingGameCard(
-                manifest = p.first,
-                onTry = { running = InstalledGame(p.first, store.dirOf(p.first.id, p.first.version)) },
-                onChange = { pending = null; message = "" },
-                onSubmit = {
-                    if (GameCloud.enabled) {
-                        submitOpen = true
+                    val p = pending
+                    if (p == null) {
+                        MallCard(cardBg) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text("上传作品", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                                Text("zip 或单个 HTML · 不超过 5MB", fontSize = 14.sp, color = secondary)
+                                Spacer(Modifier.height(4.dp))
+                                PrimaryPillButton("选择文件", primary, onPrimary) {
+                                    zipPicker.launch(arrayOf("*/*"))
+                                }
+                            }
+                        }
                     } else {
-                        message = "在线投稿暂未开通，先把文件发给小U管理员"
+                        PendingGameCard(
+                            manifest = p.first,
+                            cardBg = cardBg,
+                            secondary = secondary,
+                            primary = primary,
+                            onPrimary = onPrimary,
+                            onTry = { running = InstalledGame(p.first, store.dirOf(p.first.id, p.first.version)) },
+                            onChange = { pending = null; message = "" },
+                            onSubmit = {
+                                if (GameCloud.enabled) {
+                                    submitOpen = true
+                                } else {
+                                    message = "在线入驻暂未开通，作品已保存在本机并可试玩"
+                                }
+                            },
+                        )
                     }
-                },
-            )
-        }
-        if (message.isNotBlank()) {
-            val failed = message.startsWith("上传失败") || message.startsWith("提交失败") || message.startsWith("在线投稿暂未开通")
-            Text(
-                message,
-                fontSize = 15.sp,
-                color = if (failed) MaterialTheme.colorScheme.error else blueText,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
+                    if (message.isNotBlank()) {
+                        val failed = message.startsWith("上传失败") || message.startsWith("提交失败") || message.startsWith("在线入驻暂未开通")
+                        Text(
+                            message,
+                            fontSize = 14.sp,
+                            color = if (failed) MaterialTheme.colorScheme.error else secondary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            else -> {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CampusTitle("小游戏商城", back = onBack)
+
+                    val catalogOnly = catalog.filter { c ->
+                        installed.find { it.manifest.id == c.id }?.manifest?.version != c.version
+                    }
+
+                    MallSectionLabel("小游戏")
+                    MallCard(cardBg) {
+                        MallGameRow(
+                            icon = Icons.Rounded.EmojiEvents,
+                            tint = Color(0xFF1E8FD8),
+                            dark = dark,
+                            title = "跳一跳",
+                            subtitle = "小U官方 · 华农地标",
+                            badge = "模板",
+                            action = "打开",
+                            primary = primary,
+                            onPrimary = onPrimary,
+                            secondary = secondary,
+                            onClick = { onOpenOfficial("hop") },
+                        )
+                        installed.forEachIndexed { index, game ->
+                            HorizontalDivider(Modifier.padding(start = 78.dp), thickness = 0.5.dp, color = divider)
+                            MallGameRow(
+                                icon = Icons.Rounded.SportsEsports,
+                                tint = GameIconTints[index % GameIconTints.size],
+                                dark = dark,
+                                title = game.manifest.name,
+                                subtitle = "作者：${game.manifest.author}",
+                                action = "开始",
+                                primary = primary,
+                                onPrimary = onPrimary,
+                                secondary = secondary,
+                                onClick = { running = game },
+                            )
+                        }
+                        catalogOnly.forEach { c ->
+                            val installedVersion = installed.find { it.manifest.id == c.id }?.manifest?.version
+                            HorizontalDivider(Modifier.padding(start = 78.dp), thickness = 0.5.dp, color = divider)
+                            MallGameRow(
+                                icon = Icons.Rounded.SportsEsports,
+                                tint = Color(0xFF5856D6),
+                                dark = dark,
+                                title = c.name,
+                                subtitle = buildString {
+                                    append("作者：${c.author}")
+                                    if (installedVersion != null) append(" · 已装 v$installedVersion")
+                                },
+                                action = when {
+                                    downloading == c.id -> "下载中…"
+                                    installedVersion != null -> "更新"
+                                    else -> "下载"
+                                },
+                                enabled = downloading.isEmpty(),
+                                primary = primary,
+                                onPrimary = onPrimary,
+                                secondary = secondary,
+                                onClick = { runRemote(c) },
+                            )
+                        }
+                    }
+                    if (catalogFailed && catalog.isEmpty() && GameCloud.enabled) {
+                        HintText("在线商城暂时连不上", secondary)
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    MallSectionLabel("创作者")
+                    MallCard(cardBg) {
+                        MallGameRow(
+                            icon = Icons.Rounded.Add,
+                            tint = Color(0xFF007AFF),
+                            dark = dark,
+                            title = "作者作品入驻",
+                            subtitle = "上传作品 · 审核上架",
+                            action = "入驻",
+                            primary = primary,
+                            onPrimary = onPrimary,
+                            secondary = secondary,
+                            onClick = { authorMode = true },
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -284,7 +364,7 @@ internal fun MinigameHall(onBack: () -> Unit) {
                     submitOpen = false
                     if (res.isSuccess) {
                         pending = null
-                        message = "已提交审核，通过后就上架"
+                        message = "已提交审核，通过后上架"
                     } else {
                         message = "提交失败：${res.exceptionOrNull()?.message ?: "网络问题"}"
                     }
@@ -333,6 +413,104 @@ internal fun MinigameHall(onBack: () -> Unit) {
     }
 }
 
+@Composable
+private fun MallCard(cardBg: Color, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(cardBg),
+        content = content,
+    )
+}
+
+@Composable
+private fun MallSectionLabel(text: String) {
+    val dark = LocalIsDarkTheme.current
+    Text(
+        text,
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = if (dark) Color(0xFF9A9AA0) else Color(0xFF6B7280),
+    )
+}
+
+@Composable
+private fun MallGameRow(
+    icon: ImageVector,
+    tint: Color,
+    dark: Boolean,
+    title: String,
+    subtitle: String,
+    action: String,
+    primary: Color,
+    onPrimary: Color,
+    secondary: Color,
+    badge: String? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "$action$title", onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(50.dp).clip(RoundedCornerShape(14.dp))
+                .background(tint.copy(alpha = if (dark) 0.22f else 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (!badge.isNullOrBlank()) {
+                    Text(
+                        badge,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                            .background(if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = secondary,
+                    )
+                }
+            }
+            Text(subtitle, fontSize = 13.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.size(10.dp))
+        Box(
+            modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                .background(if (enabled) primary else primary.copy(alpha = 0.28f))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(action, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = onPrimary, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun PrimaryPillButton(text: String, primary: Color, onPrimary: Color, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(50.dp),
+        shape = RoundedCornerShape(25.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+}
+
 private fun readUriBytes(context: Context, uri: Uri, maxBytes: Int): ByteArray {
     val input = context.contentResolver.openInputStream(uri) ?: error("empty")
     input.use { stream ->
@@ -365,100 +543,57 @@ private val SubmissionBlue = Color(0xFF0EA5E9)
 private val SubmissionBlueDeep = Color(0xFF0284C7)
 
 @Composable
-private fun UploadGameCard(onUpload: () -> Unit) {
-    val dark = LocalIsDarkTheme.current
-    val shape = RoundedCornerShape(22.dp)
-    Box(
-        Modifier.fillMaxWidth()
-            .shadow(
-                4.dp, shape, clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.10f),
-            )
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(gameCardTop(SubmissionBlue, dark), SubmissionBlue, gameCardBottom(SubmissionBlue, dark)))),
-    ) {
-        Icon(
-            Icons.Rounded.Extension,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.14f),
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 16.dp, y = 14.dp).size(98.dp),
-        )
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("做好的小游戏，传上来", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("审核通过后署名上架", fontSize = 16.sp, color = Color.White.copy(alpha = 0.9f))
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = onUpload,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0369A1)),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-            ) { Text("上传小游戏", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
-        }
-    }
-}
-
-@Composable
 private fun PendingGameCard(
     manifest: MinigameManifest,
+    cardBg: Color,
+    secondary: Color,
+    primary: Color,
+    onPrimary: Color,
     onTry: () -> Unit,
     onSubmit: () -> Unit,
     onChange: () -> Unit,
 ) {
     val dark = LocalIsDarkTheme.current
-    val shape = RoundedCornerShape(22.dp)
-    Box(
-        Modifier.fillMaxWidth()
-            .shadow(
-                4.dp, shape, clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.10f),
-            )
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(gameCardTop(SubmissionBlue, dark), SubmissionBlue, gameCardBottom(SubmissionBlue, dark)))),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    MallCard(cardBg) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         manifest.name,
-                        fontSize = 20.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        "${manifest.author} · v${manifest.version}",
-                        fontSize = 15.sp,
-                        color = Color.White.copy(alpha = 0.9f),
-                    )
+                    Text("${manifest.author} · v${manifest.version}", fontSize = 13.sp, color = secondary)
                 }
                 TextButton(
                     onClick = onChange,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                ) { Text("换一个", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                    colors = ButtonDefaults.textButtonColors(contentColor = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)),
+                ) { Text("换一个", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = onTry,
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White.copy(alpha = 0.22f),
-                        contentColor = Color.White,
+                        containerColor = if (dark) Color.White.copy(alpha = 0.12f) else Color(0xFFF2F2F7),
+                        contentColor = MaterialTheme.colorScheme.onBackground,
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                ) { Text("试玩", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) { Text("试玩", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 Button(
                     onClick = onSubmit,
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0369A1)),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = primary, contentColor = onPrimary),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                ) { Text("提交审核", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) { Text("提交审核", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -511,7 +646,7 @@ private fun HtmlInfoDialog(defaultName: String, busy: Boolean, onDismiss: () -> 
 private fun SubmissionNoticeDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("投稿须知", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("入驻须知", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -535,42 +670,8 @@ private fun SubmissionNoticeDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun HallSection(text: String) {
-    Text(
-        text,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(start = 2.dp, top = 4.dp),
-    )
-}
-
-@Composable
-private fun HintText(text: String) {
-    Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun HallRow(title: String, subtitle: String, action: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-            }
-            val blueText = if (LocalIsDarkTheme.current) Color(0xFF38BDF8) else SubmissionBlueDeep
-            TextButton(
-                onClick = onClick,
-                enabled = enabled,
-                colors = ButtonDefaults.textButtonColors(contentColor = blueText),
-            ) { Text(action, fontSize = 16.sp) }
-        }
-    }
+private fun HintText(text: String, color: Color) {
+    Text(text, fontSize = 13.sp, color = color, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 @Composable
@@ -613,5 +714,3 @@ private fun SubmitDialog(
         },
     )
 }
-
-private fun formatKb(bytes: Int): String = if (bytes < 1024) "${bytes}B" else "%.1fKB".format(bytes / 1024.0)
