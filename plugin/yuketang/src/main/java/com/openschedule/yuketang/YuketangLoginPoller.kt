@@ -42,15 +42,16 @@ object YktLoginPoller {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    /** 解析 token（JWT）里的 exp，精确到二维码真正失效的时间。 */
+    /** 解析 state（JWT）里的 exp；微信扫码登录的 state 寿命很短也不代表二维码真实失效，过短时统一按 295 秒兜底。 */
     private fun tokenExpireAt(token: String, now: Long): Long {
         val expMs = runCatching {
-            val payload = token.split('.').getOrNull(1) ?: return@runCatching 0L
+            val state = token.substringAfter('|', "")
+            val payload = state.split('.').getOrNull(1) ?: return@runCatching 0L
             val bytes = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
             val exp = JSONObject(String(bytes)).optLong("exp", 0L)
             if (exp > 0L) exp * 1000L else 0L
         }.getOrDefault(0L)
-        return if (expMs in (now + 3_000L)..(now + 300_000L)) expMs else now + 295_000L
+        return if (expMs in (now + 120_000L)..(now + 300_000L)) expMs else now + 295_000L
     }
 
     fun start(context: Context, region: YktRegion, token: String) {
@@ -78,8 +79,8 @@ object YktLoginPoller {
                 if (_state.value.success) return
                 val remaining = deadline - System.currentTimeMillis()
                 if (remaining <= 0L) break
-                // 和官方网页版 login.ts 一致：一条长连接挂 180 秒，不主动 35 秒一轮断开重连。
-                val timeout = remaining.coerceAtMost(180_000L)
+                // 微信 qrconnect 轮询单条连接约挂 30 秒，超时/未扫码后再续下一条。
+                val timeout = remaining.coerceAtMost(30_000L)
                 val result = YktClient.pollLogin(region, token, timeout)
                 if (result != null) {
                     completeSuccess(app, region, token, result, self)

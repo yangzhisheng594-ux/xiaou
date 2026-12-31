@@ -378,15 +378,72 @@ class CampusAccountStore(context: Context) {
      * 打开内嵌网页前确保手上有 CAS TGC：有就直接复用；没有则用已保存的学号密码走一次
      * 原生 HTTP 统一认证，拿到 TGC 后缓存共享，避免教务/门户 WebView 再弹一次登录页。
      */
-    suspend fun ensureCasTgc(): String = casTgcLock.withLock {
+    suspend fun ensureCasTgc(): String = casTgcLock.withLock { ensureCasTgcLocked() }
+
+    private suspend fun ensureCasTgcLocked(): String = withContext(Dispatchers.IO) {
+        val acc = current
+        if (acc.casTgc.isNotBlank()) return@withContext acc.casTgc
+        if (acc.username.isBlank() || acc.password.isBlank()) return@withContext ""
+        runCatching { loginCasByPassword(acc.username.trim(), acc.password) }
+            .onSuccess { putSharedKey(KEY_CAS_TGC, it) }
+            .onFailure { Log.w("CampusAccountStore", "CAS TGC 获取失败", it) }
+            .getOrDefault("")
+    }
+
+    /**
+     * 给系统浏览器生成 CAS 免密登录地址（评教等 CAS 站点）：
+     * 用本机 TGC 访问统一认证入口，拿带 ST 票据的 302 目标地址交给浏览器，打开即登录态，不再手填学号密码。
+     * TGC 失效时用已保存学号密码重登一次；未绑定账号或失败返回 null，调用方回退为直接打开原地址。
+     */
+    suspend fun casSsoUrl(targetUrl: String): String? = casTgcLock.withLock {
         withContext(Dispatchers.IO) {
-            val acc = current
-            if (acc.casTgc.isNotBlank()) return@withContext acc.casTgc
-            if (acc.username.isBlank() || acc.password.isBlank()) return@withContext ""
-            runCatching { loginCasByPassword(acc.username.trim(), acc.password) }
-                .onSuccess { putSharedKey(KEY_CAS_TGC, it) }
-                .onFailure { Log.w("CampusAccountStore", "CAS TGC 获取失败", it) }
-                .getOrDefault("")
+            var tgc = ensureCasTgcLocked()
+            if (tgc.isBlank()) return@withContext null
+            repeat(2) { round ->
+                casTicketUrl(targetUrl, tgc)?.let { return@withContext it }
+                if (round > 0) return@withContext null
+                putSharedKey(KEY_CAS_TGC, "")
+                val acc = current
+                if (acc.username.isBlank() || acc.password.isBlank()) return@withContext null
+                tgc = runCatching { loginCasByPassword(acc.username.trim(), acc.password) }
+                    .onSuccess { putSharedKey(KEY_CAS_TGC, it) }
+                    .onFailure { Log.w("CampusAccountStore", "CAS TGC 重登失败", it) }
+                    .getOrDefault("")
+                if (tgc.isBlank()) return@withContext null
+            }
+            null
+        }
+    }
+
+    private fun casTicketUrl(targetUrl: String, tgc: String): String? {
+        // 目标站未登录时会 302 到统一认证并带上它自己要的 service，必须原样复用否则票据校验不通过；拿不到就退回目标地址本身
+        val service = runCatching {
+            val (st, loc) = singleHop("GET", targetUrl, null)
+            if (st !in 300..399 || loc.isNullOrBlank()) "" else {
+                val raw = Regex("[?&]service=([^&#]+)").find(loc)?.groupValues?.getOrNull(1).orEmpty()
+                if (raw.isBlank()) "" else URLDecoder.decode(raw, "UTF-8")
+            }
+        }.getOrDefault("")
+        val svc = service.ifBlank { targetUrl }
+        val loginUrl = "https://cas-paas.hzau.edu.cn/cas/login?service=" + URLEncoder.encode(svc, "UTF-8")
+        val (st, loc) = singleHop("GET", loginUrl, "TGC=$tgc")
+        if (st !in 300..399 || loc.isNullOrBlank() || !loc.contains("ticket=")) return null
+        return URL(URL(loginUrl), loc).toString()
+    }
+
+    private fun singleHop(method: String, url: String, cookie: String?): Pair<Int, String?> {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+            if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
+        }
+        return try {
+            conn.responseCode to conn.getHeaderField("Location")
+        } finally {
+            conn.disconnect()
         }
     }
 

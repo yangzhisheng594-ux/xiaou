@@ -32,7 +32,13 @@ enum class YktRegion(val host: String, val label: String) {
 class YktException(message: String, val needLogin: Boolean = false) : Exception(message)
 
 data class YktUser(val userId: String, val name: String)
-data class YktQrTicket(val qrContent: String, val token: String)
+
+/**
+ * 微信开放平台扫码登录票据。
+ * token = "uid|state"：uid 是微信 qrconnect 二维码标识（轮询用），state 是回调校验串；
+ * image 是微信返回的二维码图片字节（JPEG），直接展示/保存，不再本地重画。
+ */
+class YktQrTicket(val token: String, val image: ByteArray)
 
 data class YktCourse(
     val classroomId: String,
@@ -76,7 +82,8 @@ data class YktTopic(val title: String, val content: String, val author: String, 
 
 /** 本机保存的雨课堂会话（只存 sessionid 与账号显示信息，存 App 私有目录）。 */
 class YktSessionStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("yuketang_session", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("yuketang_session", Context.MODE_PRIVATE)
 
     var region: YktRegion
         get() = YktRegion.entries.firstOrNull { it.name == prefs.getString("region", null) } ?: YktRegion.CHANGJIANG
@@ -95,21 +102,29 @@ class YktSessionStore(context: Context) {
     }
 
     fun clear() = prefs.edit().remove("sessionid").remove("name").remove("uid")
-        .remove("pending_token").remove("pending_region").remove("pending_qr").remove("pending_at")
-        .remove("login_unseen").commit()
+        .remove("pending_token").remove("pending_region").remove("pending_at")
+        .remove("login_unseen").commit().also { clearPendingImage() }
 
     /** 后台轮询完成登录后留给前台的一次性提示：回到 App 时自动打开雨课堂展示结果。 */
     fun hasUnseenLogin(): Boolean = prefs.getBoolean("login_unseen", false)
 
     fun clearUnseenLogin() = prefs.edit().remove("login_unseen").apply()
 
-    /** 扫码登录 pending 的 token 和二维码内容：切去微信授权时 App 被回收，回来还能接着轮询并继续显示原二维码。 */
-    fun savePending(region: YktRegion, token: String, qrContent: String) =
-        prefs.edit().putString("pending_region", region.name).putString("pending_token", token)
-            .putString("pending_qr", qrContent)
-            .putLong("pending_at", System.currentTimeMillis()).commit()
+    private val pendingImageFile: java.io.File
+        get() = java.io.File(appContext.filesDir, "ykt_pending_qr.jpg")
 
-    fun pendingQr(): String = prefs.getString("pending_qr", "").orEmpty()
+    /** 扫码登录 pending 的 uid|state 与微信二维码图片：切去微信授权时 App 被回收，回来还能接着轮询并继续显示原二维码。 */
+    fun savePending(region: YktRegion, token: String, image: ByteArray) {
+        runCatching { pendingImageFile.outputStream().use { it.write(image) } }
+        prefs.edit().putString("pending_region", region.name).putString("pending_token", token)
+            .putLong("pending_at", System.currentTimeMillis()).commit()
+    }
+
+    fun pendingQrImage(): ByteArray? = runCatching {
+        pendingImageFile.takeIf { it.exists() && it.length() > 0 }?.readBytes()
+    }.getOrNull()
+
+    private fun clearPendingImage() = runCatching { pendingImageFile.delete() }
 
     fun pendingLogin(): Pair<YktRegion, String>? {
         val token = prefs.getString("pending_token", "").orEmpty()
@@ -120,7 +135,7 @@ class YktSessionStore(context: Context) {
         return r to token
     }
 
-    fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_qr").remove("pending_at").commit()
+    fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_qr").remove("pending_at").commit().also { clearPendingImage() }
 }
 
 class YktClient(val region: YktRegion, private val sessionId: String) {
@@ -256,92 +271,171 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
             return sid to user
         }
 
-        /** 申请扫码登录二维码：GET /api/v3/user/login/app-web-pre-info。 */
+        private fun cookieFromSetCookie(res: Response, name: String): String? {
+            for (c in res.headers.values("Set-Cookie")) {
+                val first = c.substringBefore(';')
+                val idx = first.indexOf('=')
+                if (idx <= 0) continue
+                if (first.substring(0, idx).trim().equals(name, ignoreCase = true)) {
+                    val v = first.substring(idx + 1).trim().removePrefix("\"").removeSuffix("\"")
+                    if (v.isNotEmpty()) return v
+                }
+            }
+            return null
+        }
+
+        /**
+         * 申请扫码登录二维码：走官方微信开放平台 qrconnect 流程（旧 app-web-pre-info 的 qrContent 已 404 失效）。
+         * ① GET /v/course_meta/user_info 取 csrftoken；
+         * ② POST /api/v3/user/login/wechat-auth-param 取 appId/state/redirectUri；
+         * ③ GET open.weixin.qq.com/connect/qrconnect 取页面里的二维码 uid；
+         * ④ GET open.weixin.qq.com/connect/qrcode/{uid} 拿到二维码图片。
+         */
         suspend fun requestQr(region: YktRegion): YktQrTicket = withContext(Dispatchers.IO) {
-            val req = Request.Builder().url(region.base + "/api/v3/user/login/app-web-pre-info")
-                .header("Accept", "application/json,text/plain,*/*")
-                .header("User-Agent", UA)
-                .header("Referer", region.base + "/web")
-                .build()
-            http.newCall(req).execute().use { res ->
+            val csrf = http.newCall(
+                Request.Builder().url(region.base + "/v/course_meta/user_info")
+                    .header("Accept", "application/json, text/plain, */*")
+                    .header("User-Agent", UA)
+                    .header("xtbz", "ykt")
+                    .header("Referer", region.base + "/web")
+                    .build(),
+            ).execute().use { res ->
+                if (!res.isSuccessful) throw YktException("获取登录配置失败：HTTP ${res.code}")
+                cookieFromSetCookie(res, "csrftoken") ?: throw YktException("获取登录配置失败：缺少 csrftoken")
+            }
+            val paramText = http.newCall(
+                Request.Builder().url(region.base + "/api/v3/user/login/wechat-auth-param")
+                    .header("Accept", "application/json, text/plain, */*")
+                    .header("User-Agent", UA)
+                    .header("xtbz", "ykt")
+                    .header("X-CSRFToken", csrf)
+                    .header("Referer", region.base + "/web")
+                    .post(ByteArray(0).toRequestBody(null))
+                    .build(),
+            ).execute().use { res ->
                 val text = res.body.string()
-                if (!res.isSuccessful) throw YktException("获取二维码失败：HTTP ${res.code}")
-                val body = runCatching { JSONObject(text) }.getOrElse { throw YktException("二维码响应格式异常") }
-                if (!statusOk(body)) throw YktException(message(body).ifBlank { "获取二维码被拒绝" })
-                val data = body.optJSONObject("data") ?: throw YktException("二维码响应缺少 data")
-                val qr = data.optString("qrContent")
-                val token = data.optString("token")
-                if (qr.isBlank() || token.isBlank()) throw YktException("二维码字段缺失")
-                YktQrTicket(qr, token)
+                if (!res.isSuccessful) throw YktException("获取微信登录配置失败：HTTP ${res.code}")
+                text
+            }
+            val paramBody = runCatching { JSONObject(paramText) }.getOrElse { throw YktException("微信登录配置响应格式异常") }
+            if (!statusOk(paramBody)) throw YktException(message(paramBody).ifBlank { "获取微信登录配置被拒绝" })
+            val data = paramBody.optJSONObject("data") ?: throw YktException("微信登录配置缺少 data")
+            val appId = data.optString("appId")
+            val state = data.optString("state")
+            val redirectUri = data.optString("redirectUri")
+            if (appId.isBlank() || state.isBlank() || redirectUri.isBlank()) throw YktException("微信登录配置字段缺失")
+            val qrconnect = ("https://open.weixin.qq.com/connect/qrconnect").toHttpUrlOrNull()!!.newBuilder()
+                .addQueryParameter("appid", appId)
+                .addQueryParameter("scope", "snsapi_login")
+                .addQueryParameter("redirect_uri", redirectUri)
+                .addQueryParameter("state", state)
+                .addQueryParameter("login_type", "jssdk")
+                .addQueryParameter("self_redirect", "true")
+                .addQueryParameter("styletype", "")
+                .addQueryParameter("sizetype", "")
+                .addQueryParameter("bgcolor", "")
+                .addQueryParameter("rst", "")
+                .addQueryParameter("ts", "")
+                .addQueryParameter("stylelite", "1")
+                .build()
+            val html = http.newCall(
+                Request.Builder().url(qrconnect)
+                    .header("User-Agent", UA)
+                    .header("Accept", "text/html,application/xhtml+xml,*/*")
+                    .build(),
+            ).execute().use { res ->
+                if (!res.isSuccessful) throw YktException("获取微信扫码页失败：HTTP ${res.code}")
+                res.body.string()
+            }
+            val uid = Regex("/connect/qrcode/([A-Za-z0-9]+)").find(html)?.groupValues?.getOrNull(1)
+                ?: throw YktException("微信扫码页未返回二维码")
+            val image = http.newCall(
+                Request.Builder().url("https://open.weixin.qq.com/connect/qrcode/$uid")
+                    .header("User-Agent", UA)
+                    .build(),
+            ).execute().use { res ->
+                val type = res.header("Content-Type").orEmpty()
+                if (!res.isSuccessful || !type.startsWith("image")) throw YktException("下载微信二维码失败：HTTP ${res.code}")
+                res.body.bytes()
+            }
+            if (image.isEmpty()) throw YktException("微信二维码图片为空")
+            Log.w("YuketangApi", "wx qrconnect 二维码已生成 uidLen=${uid.length} bytes=${image.size}")
+            YktQrTicket(token = "$uid|$state", image = image)
+        }
+
+        /**
+         * 微信扫码回调换雨课堂 sessionid。
+         * GET /api/v3/user/login/wechat-web-callback?path=...&code=<wxcode>&state=<state>，期望 302 且 Set-Cookie 带 sessionid。
+         */
+        private fun exchangeWechatCallback(region: YktRegion, state: String, wxCode: String): Pair<String, YktUser> {
+            val url = (region.base + "/api/v3/user/login/wechat-web-callback").toHttpUrlOrNull()!!.newBuilder()
+                .addQueryParameter("path", "/authorize/wx-qrlogin?success=1")
+                .addQueryParameter("code", wxCode)
+                .addQueryParameter("state", state)
+                .build()
+            val client = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+            val req = Request.Builder().url(url)
+                .header("User-Agent", UA)
+                .header("Accept", "text/html,application/xhtml+xml,*/*")
+                .header("Referer", region.base + "/authorize/wx-qrlogin")
+                .build()
+            client.newCall(req).execute().use { res ->
+                val sid = sessionIdFromCookies(res)
+                val text = runCatching { res.body.string() }.getOrNull().orEmpty()
+                Log.w(
+                    "YuketangApi",
+                    "wechat-web-callback http=${res.code} location=${res.header("Location")} setCookie=${res.headers.values("Set-Cookie").joinToString()} body=${text.take(200)}",
+                )
+                if (!sid.isNullOrEmpty()) return sid to YktUser(userId = "", name = "")
+                if (res.code == 302 || res.code == 303) {
+                    throw YktException("已确认微信授权，但雨课堂未下发会话，请刷新二维码重试")
+                }
+                if (res.code == 200) throw YktException("微信授权已失效，请点击刷新二维码重试")
+                throw YktException("换取雨课堂会话失败（HTTP ${res.code}）")
             }
         }
 
         /**
-         * 长轮询等待扫码：POST /api/v3/user/login/app-web-login {token}。
-         * 对齐官方网页版：一条连接最长挂 180 秒（timeout=180000），扫码确认后返回 {code:0,data:{UserID,Auth}}，
-         * 再用表单 POST /pc/web_login 换 sessionid，并立刻用 /api/v3/user/basic-info 校验会话可用。
-         * 纯网络超时/断连返回 null（外层用同一 token 重连）；已拿到确认但换会话失败会抛 YktException，不能吞。
+         * 长轮询微信扫码状态：GET https://lp.open.weixin.qq.com/connect/l/qrconnect?uuid={uid}，单条连接约挂 30 秒。
+         * 返回 wx_errcode=405 + wx_code 表示已确认 → 回调换 sessionid；
+         * 404 已扫码待确认、408 超时/未扫码返回 null 继续轮询；402 二维码过期、403 已取消直接报错。
          */
-        suspend fun pollLogin(region: YktRegion, token: String, timeoutMs: Long = 180_000L): Pair<String, YktUser>? =
+        suspend fun pollLogin(region: YktRegion, token: String, timeoutMs: Long = 30_000L): Pair<String, YktUser>? =
             withContext(Dispatchers.IO) {
-                val waitMs = timeoutMs.coerceIn(5_000L, 180_000L)
+                val parts = token.split('|', limit = 2)
+                val uid = parts[0]
+                val state = parts.getOrElse(1) { "" }
+                if (uid.isBlank() || state.isBlank()) throw YktException("二维码凭据无效，请刷新二维码")
+                val waitMs = timeoutMs.coerceIn(5_000L, 35_000L)
                 val client = http.newBuilder()
-                    .readTimeout(waitMs + 10_000, TimeUnit.MILLISECONDS)
-                    .callTimeout(waitMs + 15_000, TimeUnit.MILLISECONDS)
+                    .readTimeout(waitMs + 5_000, TimeUnit.MILLISECONDS)
+                    .callTimeout(waitMs + 10_000, TimeUnit.MILLISECONDS)
                     .build()
-                val req = Request.Builder().url(region.base + "/api/v3/user/login/app-web-login")
-                    .header("Accept", "application/json,text/plain,*/*")
-                    .header("Content-Type", "application/json")
+                val req = Request.Builder().url("https://lp.open.weixin.qq.com/connect/l/qrconnect?uuid=$uid")
                     .header("User-Agent", UA)
-                    .header("Referer", region.base + "/web")
-                    .post(JSONObject().put("token", token).toString().toRequestBody("application/json".toMediaType()))
+                    .header("Accept", "*/*")
                     .build()
                 val call = client.newCall(req)
                 // 取消协程（换码/手动刷新）时立刻掐掉底层 socket，避免旧连接继续挂着并把一次性确认结果抢走。
                 val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { if (it != null) call.cancel() }
                 try {
                     call.execute().use { res ->
-                        val sidFromCookie = sessionIdFromCookies(res)
                         val text = res.body.string()
-                        val body = if (text.isBlank()) null else runCatching { JSONObject(text) }.getOrNull()
-                        val data = body?.optJSONObject("data")
-                        val userId = jsonString(data, "UserID", "user_id", "userId")
-                        val auth = jsonString(data, "Auth", "auth")
-                        val name = jsonString(data, "Name", "name", "nickname")
-                        val user = YktUser(userId = userId, name = name)
-                        val codeVal = body?.opt("code")
-                        val codeZero = codeVal == 0 || codeVal == "0"
-                        val noCode = body == null || !body.has("code") || body.isNull("code")
-                        // 少数区域/旧接口会直接带 sessionid Cookie
-                        if (!sidFromCookie.isNullOrEmpty() && (noCode || codeZero)) {
-                            return@withContext verifyNewSession(region, sidFromCookie, user)
-                        }
-                        if (body != null && (codeZero || statusOk(body))) {
-                            // 官方网页版流程：先拿 UserID + Auth，再表单 POST /pc/web_login 换 sessionid
-                            if (userId.isNotEmpty() && auth.isNotEmpty()) {
-                                val exchanged = exchangeWebLogin(region, userId, auth, name)
-                                return@withContext verifyNewSession(region, exchanged.first, exchanged.second)
-                            }
-                            val fromBody = listOf("sessionid", "sessionId", "session_id", "cookie")
-                                .map { data?.optString(it).orEmpty().trim() }
-                                .firstOrNull { it.isNotBlank() }
-                            if (fromBody != null) {
-                                val sid = fromBody.removePrefix("sessionid=").substringBefore(';').trim()
+                        val errcode = Regex("wx_errcode=(\\d+)").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                        val wxCode = Regex("wx_code='([^']*)'").find(text)?.groupValues?.getOrNull(1).orEmpty()
+                        Log.w("YuketangApi", "wx qrconnect 轮询 http=${res.code} errcode=$errcode hasCode=${wxCode.isNotEmpty()}")
+                        if (res.code != 200) return@withContext null
+                        when (errcode) {
+                            405 -> {
+                                if (wxCode.isBlank()) throw YktException("微信授权码为空，请刷新二维码重试")
+                                val (sid, user) = exchangeWechatCallback(region, state, wxCode)
                                 return@withContext verifyNewSession(region, sid, user)
                             }
-                            throw YktException("已确认登录，但服务端未返回登录凭据，请刷新二维码重试")
+                            402 -> throw YktException("二维码已过期，请重新获取")
+                            403 -> throw YktException("已在微信取消授权，请重新扫码")
+                            404 -> null // 已扫码，等待手机端确认
+                            else -> null // 408 长轮询超时 / 未扫码
                         }
-                        // 服务端明确返回业务错误（如 50400 二维码已过期 / 50000 需额外验证）
-                        if (body != null && !noCode) {
-                            val hint = when {
-                                codeVal == 50400 || codeVal == "50400" -> "二维码已过期，请刷新后重试"
-                                codeVal == 50000 || codeVal == "50000" || codeVal == 50080 || codeVal == "50080" -> "雨课堂要求额外验证，请改用账号密码登录"
-                                codeVal == 50201 || codeVal == "50201" || codeVal == 50202 || codeVal == "50202" -> "雨课堂要求额外验证或绑定，请改用账号密码登录"
-                                else -> message(body).ifBlank { "二维码已过期，请刷新后重试" }
-                            }
-                            throw YktException(hint)
-                        }
-                        null
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -352,8 +446,7 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                 } catch (e: java.io.InterruptedIOException) {
                     null
                 } catch (e: Exception) {
-                    // 长轮询超时/网络抖动当作本轮超时，由外层继续下一轮；非超时类异常先落日志便于真机对号。
-                    Log.w("YuketangApi", "app-web-login 轮询异常，按超时重试：${e.javaClass.simpleName}: ${e.message}")
+                    Log.w("YuketangApi", "wx qrconnect 轮询异常，按超时重试：${e.javaClass.simpleName}: ${e.message}")
                     null
                 } finally {
                     cancelHandle?.dispose()

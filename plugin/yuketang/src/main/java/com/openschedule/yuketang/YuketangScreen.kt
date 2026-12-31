@@ -132,7 +132,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
     val scope = rememberCoroutineScope()
     val initialPending = remember { store.pendingLogin() }
     var ticket by remember {
-        mutableStateOf(initialPending?.second?.let { YktQrTicket(store.pendingQr(), it) })
+        mutableStateOf(initialPending?.let { p -> store.pendingQrImage()?.let { YktQrTicket(p.second, it) } })
     }
     var status by remember { mutableStateOf(if (ticket != null) "检测到刚才的微信授权仍在有效期内，等待确认…" else "") }
     var error by remember { mutableStateOf("") }
@@ -140,7 +140,9 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
     var refreshing by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     var awaitingReturn by remember { mutableStateOf(false) }
-    val qr = remember(ticket) { ticket?.qrContent?.takeIf { it.isNotBlank() }?.let { qrBitmap(it, 640) } }
+    val qr = remember(ticket) {
+        ticket?.image?.let { bytes -> runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() }
+    }
     val pollState by YktLoginPoller.state.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -157,7 +159,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                 val pending = store.pendingLogin()
                 if (pending != null) {
                     val (pendingRegion, pendingToken) = pending
-                    if (ticket?.token != pendingToken) ticket = YktQrTicket(store.pendingQr(), pendingToken)
+                    if (ticket?.token != pendingToken) store.pendingQrImage()?.let { ticket = YktQrTicket(pendingToken, it) }
                     val cameFromWeChat = awaitingReturn
                     status = if (cameFromWeChat) "已回到小U，正在确认微信授权…" else "正在确认登录结果…"
                     awaitingReturn = false
@@ -224,7 +226,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                 scope.launch {
                     try {
                         val got = YktClient.requestQr(region)
-                        store.savePending(region, got.token, got.qrContent)
+                        store.savePending(region, got.token, got.image)
                         status = "等待微信确认登录…"
                         ticket = got
                         busy = false

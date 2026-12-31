@@ -597,6 +597,53 @@ fun AppShell(
             announcementToShow = item
         }
     }
+    // 需校内网的入口（校园卡）：先探测目标站连通性，不通就弹提示+aTrust 校外教程；连通直接交浏览器打开。
+    var campusNetGateUrl by remember { mutableStateOf<String?>(null) }
+    var campusNetChecking by remember { mutableStateOf(false) }
+    fun openCampusIntranet(url: String) {
+        campusNetGateUrl = url
+        campusNetChecking = true
+        uiScope.launch {
+            val ok = withContext(Dispatchers.IO) { campusUrlReachable(url) }
+            if (campusNetGateUrl != url) return@launch
+            campusNetChecking = false
+            if (ok) {
+                campusNetGateUrl = null
+                openExternal(url)
+            }
+        }
+    }
+    campusNetGateUrl?.let { gateUrl ->
+        AlertDialog(
+            onDismissRequest = { if (!campusNetChecking) campusNetGateUrl = null },
+            title = { Text("需要校园网环境") },
+            text = {
+                Column {
+                    Text("校园卡（一卡通）网站只对校内网开放，当前网络连不上它。")
+                    Spacer(Modifier.height(10.dp))
+                    Text("校外操作教程：", fontWeight = FontWeight.SemiBold)
+                    Text("1. 打开手机上的 aTrust（Sangfor aTrust，没装去应用商店搜 aTrust 安装）。")
+                    Text("2. 用学校统一身份认证（学号 + 密码）登录，等它显示已连接。")
+                    Text("3. 回到小U点「重试」，通了会自动跳浏览器打开。")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (campusNetChecking) "正在检测网络…" else "仍未连通：请先连校园 Wi-Fi 或登录 aTrust 后再重试。",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { if (!campusNetChecking) openCampusIntranet(gateUrl) }, enabled = !campusNetChecking) { Text("重试") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { campusNetGateUrl = null; openExternal(gateUrl) }, enabled = !campusNetChecking) { Text("仍用浏览器打开") }
+                    TextButton(onClick = { campusNetGateUrl = null }, enabled = !campusNetChecking) { Text("取消") }
+                }
+            },
+        )
+    }
     val launchTool: (String) -> Unit = { key ->
         when {
             key.startsWith("hzau.") -> {
@@ -608,10 +655,18 @@ fun AppShell(
                 nativeInitialScreen = "rub"
                 openNativeId = "hzau.exams"
             }
-            key == "evaluate" -> openExternal(graph.hotUpdates.link("evaluate", STUDY_URL))
+            key == "evaluate" -> {
+                val target = graph.hotUpdates.link("evaluate", STUDY_URL)
+                // 评教走 CAS 统一认证：先用本机账号换 ST 票据地址，浏览器打开即登录态；换不到再退回原地址
+                uiScope.launch {
+                    val sso = runCatching { graph.campusAccountStore.casSsoUrl(target) }.getOrNull()
+                    Log.w("CampusBrowser", "evaluate cas sso=${if (sso != null) "hit" else "miss"}")
+                    openExternal(sso ?: target)
+                }
+            }
             key == "portal" -> openExternal(graph.hotUpdates.link("portal", PORTAL_URL))
             key == "rain" -> yktOpen = true
-            key == "card" -> openExternal(graph.hotUpdates.link("card", CARD_URL))
+            key == "card" -> openCampusIntranet(graph.hotUpdates.link("card", CARD_URL))
             key == "phone" -> openExternal(graph.hotUpdates.link("phone", PHONE_URL))
             key in settings.disabledPlugins -> {
                 Toast.makeText(context, "已停用，可在插件管理中恢复", Toast.LENGTH_LONG).show()
@@ -1998,3 +2053,18 @@ private fun Context.findActivity(): Activity? {
     }
     return null
 }
+
+/** 需校内网入口的连通性探测：能收到任意 HTTP 响应就算可达；超时/连不上算不可达（校外直连）。 */
+private fun campusUrlReachable(url: String): Boolean = runCatching {
+    val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+        requestMethod = "HEAD"
+        connectTimeout = 4_000
+        readTimeout = 4_000
+        instanceFollowRedirects = false
+    }
+    try {
+        conn.responseCode in 100..599
+    } finally {
+        conn.disconnect()
+    }
+}.getOrDefault(false)
