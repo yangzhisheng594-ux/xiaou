@@ -68,6 +68,8 @@ import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouInk
 import com.openschedule.core.ui.ZoomFace
+import com.openschedule.core.ui.liquidGlassFill
+import com.openschedule.core.ui.luminousGlassHalo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import com.openschedule.app.games.G2048Dir
@@ -106,12 +108,10 @@ internal fun GamesScreen(onBack: () -> Unit) {
         com.openschedule.app.hop.GameSound.prepare()
     }
     var game by rememberSaveable { mutableStateOf("") }
-    var routeReveal by rememberSaveable { mutableStateOf(0) }
-    LaunchedEffect(game) { routeReveal += 1 }
     val playingGame = game.isNotEmpty() && game != "minigames"
     val exitGuard = rememberDoubleBackExitState(game)
     BackHandler(game.isNotEmpty()) {
-        if (playingGame) exitGuard.back { game = if (game == "mall/hop") "minigames" else "" } else game = ""
+        if (playingGame) exitGuard.back { game = if (game.startsWith("mall/")) "minigames" else "" } else game = ""
     }
     // 小游戏页滚动位置放到内层 CardZoomHost 外面，进出单个游戏返回时不丢滚动位置/不闪回顶部。
     val hubScroll = rememberScrollState()
@@ -136,9 +136,16 @@ internal fun GamesScreen(onBack: () -> Unit) {
                 "go" -> GoGameScreen(onBack = { game = "" })
                 "memory" -> MemoryGame(onBack = { game = "" })
                 "reaction" -> ReactionGame(onBack = { game = "" })
-                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id -> game = if (id == "hop") "mall/hop" else id }, revealKey = routeReveal)
+                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id ->
+                    game = when (id) {
+                        "hop" -> "mall/hop"
+                        "drop2026" -> "mall/drop2026"
+                        else -> id
+                    }
+                })
                 "drop2026" -> NewYearGameScreen(onBack = { game = "" })
-                else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll, revealKey = routeReveal)
+                "mall/drop2026" -> NewYearGameScreen(onBack = { game = "minigames" })
+                else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
             }
         }
         DoubleBackExitHint(
@@ -148,7 +155,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
     }
 }
 
-private data class GameItem(
+internal data class GameItem(
     val id: String,
     val title: String,
     val subtitle: String,
@@ -157,8 +164,17 @@ private data class GameItem(
     val record: String,
 )
 
+internal fun hopGameItem(prefs: android.content.SharedPreferences): GameItem = GameItem(
+    "hop", "跳一跳", "华农地标 · 蓄力起跳", GameArt.HOP, Color(0xFF1E8FD8),
+    prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过",
+)
+
+internal fun drop2026Record(prefs: android.content.SharedPreferences): String =
+    prefs.getInt("minigame_best_${com.openschedule.app.games.MinigameStore.DROP2026_ID}", 0)
+        .takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局"
+
 @Composable
-private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState, revealKey: Int) {
+private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val arcade = listOf(
@@ -166,10 +182,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
             "minigames", "小游戏商城", "官方模板 · 作者作品", GameArt.MALL, Color(0xFF2F6FEF),
             "跳一跳模板",
         ),
-        GameItem(
-            "hop", "跳一跳", "华农地标 · 蓄力起跳", GameArt.HOP, Color(0xFF1E8FD8),
-            prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过",
-        ),
+        hopGameItem(prefs),
         GameItem(
             "slide", "数字华容道", "3×3 / 4×4 滑块拼图", GameArt.SLIDE, Color(0xFF7C3AED),
             prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过",
@@ -215,21 +228,20 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CampusTitle("小游戏", onBack, trailing = { GameSoundHubToggle() })
-        // 元旦限定：点掉 2026（内置 H5 小游戏，15 秒一局）
-        val drop2026Best = prefs.getInt("minigame_best_${com.openschedule.app.games.MinigameStore.DROP2026_ID}", 0)
-        GameFadeIn(0, Modifier.fillMaxWidth(), revealKey) {
+        // 元旦限定：点掉挂科（内置 H5 像素空战小游戏，约 2 分钟打到 2027）
+        GameFadeIn(0, Modifier.fillMaxWidth()) {
             GameFeatureCard(
-                title = "点掉 2026",
-                subtitle = "元旦限定 · 15 秒一局",
+                title = "点掉挂科",
+                subtitle = "像素空战 · 2 分钟打到 2027",
                 art = GameArt.DROP2026,
                 color = Color(0xFFE11D48),
-                record = drop2026Best.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
+                record = drop2026Record(prefs),
                 onClick = { open("drop2026") },
             )
         }
         // 2048 主推大卡：整卡彩色渐变 + 右下角游戏专属图标
         val best2048 = prefs.getInt("best_2048", 0)
-        GameFadeIn(1, Modifier.fillMaxWidth(), revealKey) {
+        GameFadeIn(1, Modifier.fillMaxWidth()) {
             GameFeatureCard(
                 title = "合成华农",
                 subtitle = "2048 · 华农风物",
@@ -242,7 +254,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         arcade.chunked(2).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEachIndexed { colIndex, item ->
-                    GameFadeIn(2 + rowIndex * 2 + colIndex, Modifier.weight(1f), revealKey) {
+                    GameFadeIn(2 + rowIndex * 2 + colIndex, Modifier.weight(1f)) {
                         GameColorCard(item, Modifier.fillMaxWidth()) { open(item.id) }
                     }
                 }
@@ -262,7 +274,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         boards.chunked(2).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEachIndexed { colIndex, item ->
-                    GameFadeIn(2 + arcade.size + rowIndex * 2 + colIndex, Modifier.weight(1f), revealKey) {
+                    GameFadeIn(2 + arcade.size + rowIndex * 2 + colIndex, Modifier.weight(1f)) {
                         GameColorCard(item, Modifier.fillMaxWidth()) { open(item.id) }
                     }
                 }
@@ -286,7 +298,7 @@ internal fun rememberGameCardPress(interaction: MutableInteractionSource) = anim
 )
 
 @Composable
-private fun GameFeatureCard(
+internal fun GameFeatureCard(
     title: String,
     subtitle: String,
     art: GameArt,
@@ -400,7 +412,7 @@ private fun GameFeatureFaceBox(
 }
 
 @Composable
-private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val dark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(22.dp)
     val interaction = remember { MutableInteractionSource() }
@@ -521,7 +533,7 @@ private fun GameColorFaceBox(
 
 @Composable
 internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String = "", trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(title, onBack, trailing = {
             trailing()
@@ -544,24 +556,18 @@ internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String = "",
 internal fun GameSoundToggleButton(modifier: Modifier = Modifier, size: Dp = 36.dp) {
     val haptics = rememberGameHaptics()
     val on = GameSound.enabled
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                GameSound.toggle()
-                haptics.tick()
-                if (GameSound.enabled) GameSound.play(Sfx.POP, 0.6f)
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            if (on) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-            contentDescription = if (on) "关闭小游戏声音" else "打开小游戏声音",
-            tint = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(size * 0.62f),
-        )
-    }
+    com.openschedule.core.ui.DzhzGlassIconButton(
+        icon = if (on) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+        contentDescription = if (on) "关闭小游戏声音" else "打开小游戏声音",
+        onClick = {
+            GameSound.toggle()
+            haptics.tick()
+            if (GameSound.enabled) GameSound.play(Sfx.POP, 0.6f)
+        },
+        modifier = modifier,
+        iconSize = (size * 0.58f).coerceIn(18.dp, 24.dp),
+        iconTint = if (on) Color(0xFF2F7CF6) else Color(0xFF9CA3AF),
+    )
 }
 
 /** 游戏大厅顶部的全局音效开关，带文字，一眼看出现在是不是静音。 */
@@ -645,10 +651,6 @@ private fun Game2048(onBack: () -> Unit) {
     val context = LocalContext.current
     var showBoard by remember { mutableStateOf(false) }
     val uid = remember { GameCloud.uid(context) }
-    if (showBoard) {
-        LeaderboardPage(GameCloud.GAME_2048, "合成华农", uid, onBack = { showBoard = false })
-        return
-    }
     val landmarks = rememberHopLandmarks(context)
     val haptics = rememberGameHaptics()
     val crops = remember {
@@ -673,6 +675,10 @@ private fun Game2048(onBack: () -> Unit) {
     var history by remember { mutableStateOf(listOf<G2048Snapshot>()) }
     var undoLeft by remember { mutableIntStateOf(G2048_UNDO_LIMIT) }
     var best by remember { mutableIntStateOf(prefs.getInt("best_2048", 0)) }
+    if (showBoard) {
+        LeaderboardPage(GameCloud.GAME_2048, "合成华农", uid, localBest = best, onBack = { showBoard = false })
+        return
+    }
     var lastGain by remember { mutableIntStateOf(0) }
     var gainStamp by remember { mutableIntStateOf(0) }
     var winDismissed by remember { mutableStateOf(false) }

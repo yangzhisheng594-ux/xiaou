@@ -4,9 +4,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.openschedule.core.data.securePreferences
 import com.openschedule.core.ui.MorphingLoading
 import kotlinx.coroutines.Dispatchers
@@ -102,9 +106,19 @@ internal fun MaterialImport(
     if (!visible) return
     if (busy) { MorphingLoading("正在读取…"); return }
     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-    androidx.compose.foundation.layout.Row {
-        OutlinedButton({ pick.launch(arrayOf("application/json", "text/plain")) }) { Text("导入清单") }
-        if (hasFiles) TextButton({ preview = emptyList() }) { Text("清除导入") }
+    Row(
+        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        TextButton(
+            { pick.launch(arrayOf("application/json", "text/plain")) },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        ) { Text("导入清单", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (hasFiles) TextButton(
+            { preview = emptyList() },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        ) { Text("清除导入", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     preview?.let { rows ->
         val clear = rows.isEmpty()

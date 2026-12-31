@@ -2,14 +2,16 @@ package com.openschedule.app
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -31,8 +33,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,9 +67,11 @@ import com.openschedule.app.games.MinigameRules
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
+import com.openschedule.app.newyear.MomentShareDialog
+import com.openschedule.app.newyear.MomentShareRequest
 import com.openschedule.app.newyear.NewYearCards
 import com.openschedule.app.newyear.NewYearShare
-import com.openschedule.app.newyear.ShareCardDialog
+import com.openschedule.core.ui.LocalFloatingNavSpace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,7 +83,7 @@ import java.io.FileInputStream
  * 玩家小游戏的 H5 沙箱宿主：
  * - 只放行 https://game.xiaou.local/<id>/<version>/ 下的本地文件，其它请求一律 403；
  * - 关掉 file/content 访问、外跳、多窗口、混合内容；manifest 禁止 network:true；
- * - 只暴露 XiaouGameBridge 白名单方法：ready / submitScore / finishRun / bestScore / playSound / haptic / exit。
+ * - 只暴露 XiaouGameBridge 白名单方法：ready / submitScore / finishRun / finishRunCleared / shareMoment / bestScore / playSound / haptic / exit。
  */
 @Composable
 internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: () -> Unit) {
@@ -86,9 +92,20 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
     val scope = rememberCoroutineScope()
     val prefs = remember { gamePrefs(context) }
     var best by remember { mutableIntStateOf(prefs.getInt("minigame_best_${manifest.id}", 0)) }
-    var runScore by remember { mutableStateOf<Int?>(null) } // 上一局结束（finishRun）后的分数，出现「分享战绩」
-    var scoreCard by remember { mutableStateOf<Bitmap?>(null) }
-    var makingCard by remember { mutableStateOf(false) }
+    var runScore by remember { mutableStateOf<Int?>(null) } // 上一局结束（finishRun）后的分数，出现「发朋友圈」
+    var runCleared by remember { mutableStateOf(false) }
+    var shareRequest by remember { mutableStateOf<MomentShareRequest?>(null) }
+    val openMomentShare: (Int, Boolean) -> Unit = { score, cleared ->
+        val v = score.coerceIn(0, 10_000_000)
+        runScore = v
+        runCleared = cleared
+        shareRequest = MomentShareRequest(
+            fileName = "小U-${NewYearShare.safeFileName(manifest.name)}-朋友圈.png",
+            hint = "海报带你的署名和下载二维码，文案带官网链接；点按钮直接拉起微信发朋友圈",
+            makeCard = { nick -> NewYearCards.gameResultCard(manifest.name, v, nickname = nick, cleared = cleared) },
+            makeCaption = { nick -> NewYearShare.captionForGame(nick, manifest.name, v, cleared) },
+        )
+    }
     val latestBack by rememberUpdatedState(onBack)
     val latestHaptics by rememberUpdatedState(haptics)
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -126,48 +143,39 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 16.dp)) {
-            CampusTitle(manifest.name, { latestBack() }, trailing = {
-                Text("最高 $best", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(2.dp))
-                GameSoundToggleButton()
-            })
+        Column(
+            Modifier.fillMaxSize()
+                .padding(horizontal = 12.dp)
+                .padding(top = 2.dp, bottom = LocalFloatingNavSpace.current + 2.dp),
+        ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().height(40.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = { latestBack() }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.ChevronLeft, "返回", Modifier.size(24.dp))
+                }
                 Text(
-                    "作者：${manifest.author} · 玩家小游戏",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
+                    manifest.name,
+                    Modifier.weight(1f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    maxLines = 1,
                 )
                 runScore?.let { score ->
                     TextButton(
-                        onClick = {
-                            if (!makingCard) {
-                                makingCard = true
-                                scope.launch {
-                                    try {
-                                        val bmp = withContext(Dispatchers.Default) { NewYearCards.gameResultCard(manifest.name, score) }
-                                        scoreCard = bmp
-                                    } finally {
-                                        makingCard = false
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !makingCard,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        onClick = { openMomentShare(score, runCleared) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     ) {
-                        Icon(Icons.Rounded.Share, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (makingCard) "生成中…" else "分享战绩", fontSize = 13.sp)
+                        Icon(Icons.Rounded.Share, "发朋友圈", Modifier.size(19.dp))
                     }
                 }
+                GameSoundToggleButton(size = 34.dp)
             }
-            Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B1226))) {
+            Box(
+                Modifier.fillMaxWidth().weight(1f).padding(top = 1.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xFF061214)),
+            ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
@@ -184,6 +192,16 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
                                         prefs.edit().putInt("minigame_best_${manifest.id}", v).apply()
                                     }
                                 },
+                                onFinishRun = { score, cleared ->
+                                    val v = score.coerceIn(0, 10_000_000)
+                                    runScore = v
+                                    runCleared = cleared
+                                    if (v > best) {
+                                        best = v
+                                        prefs.edit().putInt("minigame_best_${manifest.id}", v).apply()
+                                    }
+                                },
+                                onShareMoment = { score, cleared -> openMomentShare(score, cleared) },
                                 onBestScore = { prefs.getInt("minigame_best_${manifest.id}", 0) },
                                 onPlaySound = { name, rate ->
                                     val sfx = runCatching { Sfx.valueOf(name.uppercase()) }.getOrNull()
@@ -214,18 +232,19 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
         )
     }
 
-    scoreCard?.let { bmp ->
-        ShareCardDialog(
-            bitmap = bmp,
-            fileName = "小U-${NewYearShare.safeFileName(manifest.name)}-战绩.png",
-            hint = "扫码打开小U → 小游戏 → ${manifest.name}",
-            onDismiss = { scoreCard = null },
+    shareRequest?.let { request ->
+        MomentShareDialog(
+            request = request,
+            defaultNickname = NewYearShare.displayName(context),
+            onDismiss = { shareRequest = null },
         )
     }
 }
 
 private class MinigameBridge(
     private val onSubmitScore: (Int) -> Unit,
+    private val onFinishRun: (Int, Boolean) -> Unit,
+    private val onShareMoment: (Int, Boolean) -> Unit,
     private val onBestScore: () -> Int,
     private val onPlaySound: (String, Float) -> Unit,
     private val onHaptic: (String) -> Unit,
@@ -243,7 +262,17 @@ private class MinigameBridge(
 
     @JavascriptInterface
     fun finishRun(score: Int) {
-        main.post { onSubmitScore(score) }
+        main.post { onFinishRun(score, false) }
+    }
+
+    @JavascriptInterface
+    fun finishRunCleared(score: Int) {
+        main.post { onFinishRun(score, true) }
+    }
+
+    @JavascriptInterface
+    fun shareMoment(score: Int, cleared: Boolean) {
+        main.post { onShareMoment(score, cleared) }
     }
 
     @JavascriptInterface
@@ -284,6 +313,7 @@ private fun createMinigameWebView(
     fun missing() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
     val web = WebView(context)
+    web.setBackgroundColor(0xFF061214.toInt())
     with(web.settings) {
         javaScriptEnabled = true
         domStorageEnabled = true
@@ -297,6 +327,8 @@ private fun createMinigameWebView(
         setSupportMultipleWindows(false)
         javaScriptCanOpenWindowsAutomatically = false
         mediaPlaybackRequiresUserGesture = true
+        useWideViewPort = true
+        loadWithOverviewMode = true
         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         cacheMode = WebSettings.LOAD_NO_CACHE
         builtInZoomControls = false
@@ -326,7 +358,12 @@ private fun createMinigameWebView(
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
 
         override fun onPageFinished(view: WebView, url: String?) {
+            Log.w("MinigameHost", "onPageFinished url=$url")
             view.evaluateJavascript(minigameSoundScript(GameSound.enabled), null)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) Log.w("MinigameHost", "load error ${error.errorCode} ${error.description} url=${request.url}")
         }
 
         override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
@@ -340,6 +377,13 @@ private fun createMinigameWebView(
     }
     web.webChromeClient = object : WebChromeClient() {
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean = false
+
+        override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+            if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                Log.w("MinigameHost", "JS ${consoleMessage.sourceId()}:${consoleMessage.lineNumber()} ${consoleMessage.message()}")
+            }
+            return true
+        }
     }
     web.addJavascriptInterface(bridge, "XiaouGameBridge")
     web.loadUrl("$host$basePath$entry")

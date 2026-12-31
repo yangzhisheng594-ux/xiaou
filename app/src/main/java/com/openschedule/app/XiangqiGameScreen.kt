@@ -34,6 +34,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.games.GameCloud
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
@@ -67,6 +68,11 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     val prefs = remember { gamePrefs(context) }
     val game = remember { XiangqiGame() }
     val haptics = rememberGameHaptics()
+    var online by rememberSaveable { mutableStateOf(false) }
+    if (online) {
+        BoardOnlineScreen(BoardOnlineGame.XIANGQI, onBack = { online = false })
+        return
+    }
     val textMeasurer = rememberTextMeasurer()
     var version by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Position?>(null) }
@@ -187,6 +193,9 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = aiMode, onClick = { if (!aiMode) { aiMode = true; reset() } }, label = { Text("人机对战") })
             FilterChip(selected = !aiMode, onClick = { if (aiMode) { aiMode = false; reset() } }, label = { Text("双人同屏") })
+            if (GameCloud.enabled) {
+                FilterChip(selected = online, onClick = { online = true }, label = { Text("联机对战") })
+            }
         }
         Row(Modifier.fillMaxWidth()) {
             Text(

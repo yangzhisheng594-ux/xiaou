@@ -39,19 +39,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.app.games.GameCloud
 import com.openschedule.app.games.GamesApi
+import com.openschedule.core.ui.LocalFloatingNavSpace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 小游戏全服排行榜（前 100 名 + 我的名次 + 改昵称）。失败不弹窗，只在页内提示重试。 */
 @Composable
-internal fun LeaderboardPage(game: String, title: String, uid: String, onBack: () -> Unit) {
+internal fun LeaderboardPage(
+    game: String,
+    title: String,
+    uid: String,
+    localBest: Int = 0,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     BackHandler { onBack() }
     var board by remember { mutableStateOf<GamesApi.Board?>(null) }
     var failed by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var refresh by remember { mutableIntStateOf(0) }
+    var autoSubmitted by remember { mutableStateOf(false) }
     var nick by remember { mutableStateOf(GameCloud.nick(context)) }
     var editing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -59,11 +67,32 @@ internal fun LeaderboardPage(game: String, title: String, uid: String, onBack: (
     LaunchedEffect(refresh) {
         loading = true
         failed = false
-        val res = withContext(Dispatchers.IO) { GamesApi.board(game, uid) }
-        res.onSuccess { board = it; loading = false }.onFailure { failed = true; loading = false }
+        val first = withContext(Dispatchers.IO) { GamesApi.board(game, uid) }.getOrNull()
+        if (first == null) {
+            failed = true
+            loading = false
+            return@LaunchedEffect
+        }
+        var b = first
+        // 还没结束过整局 / 上次没提交成功：进榜页自动把本地最高分补交一次，自己的成绩不能消失
+        if (b.me == null && localBest > 0 && !autoSubmitted && GameCloud.enabled) {
+            autoSubmitted = true
+            val submitName = GameCloud.nick(context).ifBlank { "匿名玩家" }
+            val after = withContext(Dispatchers.IO) {
+                GamesApi.submitScore(game, uid, submitName, localBest)
+                GamesApi.board(game, uid)
+            }
+            after.onSuccess { b = it }
+        }
+        board = b
+        loading = false
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).padding(top = 16.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .padding(horizontal = 18.dp)
+            .padding(top = 16.dp, bottom = LocalFloatingNavSpace.current + 12.dp),
+    ) {
         CampusTitle("$title · 排行榜", onBack, trailing = {
             if (nick.isNotBlank()) TextButton({ editing = true }) { Text("改昵称") }
         })
@@ -86,7 +115,11 @@ internal fun LeaderboardPage(game: String, title: String, uid: String, onBack: (
                 if (b != null) {
                     if (b.list.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text("还没有人上榜，去抢第一吧", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (localBest > 0) "本地最高 $localBest 分，正在提交上榜" else "还没有人上榜，打完一局自动上榜",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 14.sp,
+                            )
                         }
                     } else {
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -105,13 +138,32 @@ internal fun LeaderboardPage(game: String, title: String, uid: String, onBack: (
                             Column(Modifier.weight(1f)) {
                                 Text(if (me != null) "我的名次：全服第 ${me.rank} 名" else "还没上榜", fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    if (me != null) "${me.name} · ${me.score} 分" else "打完一局自动提交（需联网）",
+                                    when {
+                                        me != null -> "${me.name} · ${me.score} 分"
+                                        localBest > 0 -> "本地最高 $localBest 分 · 点右侧提交"
+                                        else -> "打完一局自动提交（需联网）"
+                                    },
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             if (me == null) {
-                                TextButton({ editing = true }) { Text(if (nick.isBlank()) "设昵称" else "改昵称") }
+                                if (localBest > 0) {
+                                    TextButton({
+                                        scope.launch {
+                                            val submitName = nick.ifBlank { "匿名玩家" }
+                                            val res = withContext(Dispatchers.IO) {
+                                                GamesApi.submitScore(game, uid, submitName, localBest)
+                                            }
+                                            if (res.isSuccess) {
+                                                autoSubmitted = true
+                                                refresh++
+                                            }
+                                        }
+                                    }) { Text("上榜") }
+                                } else {
+                                    TextButton({ editing = true }) { Text(if (nick.isBlank()) "设昵称" else "改昵称") }
+                                }
                             }
                         }
                     }
@@ -129,10 +181,10 @@ internal fun LeaderboardPage(game: String, title: String, uid: String, onBack: (
                 nick = newName
                 GameCloud.setNick(context, newName)
                 // 已上榜的人改名：用现有最高分补交一次，服务端分数不变也会更新昵称
-                val me = board?.me
-                if (me != null) {
+                val score = board?.me?.score ?: localBest
+                if (score > 0) {
                     scope.launch {
-                        withContext(Dispatchers.IO) { GamesApi.submitScore(game, uid, newName, me.score) }
+                        withContext(Dispatchers.IO) { GamesApi.submitScore(game, uid, newName, score) }
                         refresh++
                     }
                 }

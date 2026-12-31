@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.games.GameCloud
 import com.openschedule.app.hop.GameSound
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.app.hop.Sfx
@@ -94,6 +95,11 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
     val dark = LocalIsDarkTheme.current
     val prefs = remember { gamePrefs(context) }
     val haptics = rememberGameHaptics()
+    var online by rememberSaveable { mutableStateOf(false) }
+    if (online) {
+        BoardOnlineScreen(BoardOnlineGame.TIC, onBack = { online = false })
+        return
+    }
     var aiMode by rememberSaveable { mutableStateOf(true) }
     var board by remember { mutableStateOf(List(9) { 0 }) }
     var turn by remember { mutableIntStateOf(1) }
@@ -150,6 +156,9 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(aiMode, { if (!aiMode) { aiMode = true; reset() } }, { Text("人机对战") })
             FilterChip(!aiMode, { if (aiMode) { aiMode = false; reset() } }, { Text("双人同屏") })
+            if (GameCloud.enabled) {
+                FilterChip(online, { online = true }, { Text("联机对战") })
+            }
             Spacer(Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

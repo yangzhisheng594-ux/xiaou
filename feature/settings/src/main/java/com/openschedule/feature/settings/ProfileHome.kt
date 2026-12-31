@@ -44,7 +44,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -464,7 +464,7 @@ private fun ProfileTopBar(
             Icon(
                 imageVector = DzhScanIcon,
                 contentDescription = "扫一扫",
-                tint = ink,
+                tint = if (dark) Color(0xFF4ADE80) else Color(0xFF16B364),
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -481,16 +481,16 @@ private fun ProfileTopBar(
             dark = dark,
         ) {
             Icon(
-                imageVector = Icons.Outlined.Settings,
+                imageVector = Icons.Rounded.Settings,
                 contentDescription = "设置",
-                tint = ink,
+                tint = if (dark) Color(0xFFA78BFA) else Color(0xFF7C5CFF),
                 modifier = Modifier.size(24.dp),
             )
         }
     }
 }
 
-/** COUI TopAppBarButton 的 40dp 视觉圆 + 48dp 交互区，白玻璃底与轻投影。 */
+/** 岱宗盒子 compose-dzhz-ui / COUI-Kit 顶栏玻璃圆钮源码入口（40dp 视觉圆 + 48dp 交互区）。 */
 @Composable
 private fun DzhGlassIconButton(
     onClick: () -> Unit,
@@ -499,76 +499,13 @@ private fun DzhGlassIconButton(
     onVisualBounds: ((Rect) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
-        label = "profileTopButtonScale",
+    com.openschedule.core.ui.DzhzGlassButton(
+        onClick = onClick,
+        description = description,
+        contentColor = if (dark) Color(0xE6FFFFFF) else Color(0xE6000000),
+        onVisualBounds = onVisualBounds,
+        content = { content() },
     )
-    val shape = CircleShape
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(shape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = description,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .onGloballyPositioned { onVisualBounds?.invoke(it.boundsInRoot()) }
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .shadow(
-                    elevation = 6.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = if (dark) 0.30f else 0.05f),
-                    spotColor = Color.Black.copy(alpha = if (dark) 0.40f else 0.09f),
-                )
-                .clip(shape)
-                .drawBehind {
-                    if (dark) {
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(Color(0xFF3A3A3C), Color(0xFF262628)),
-                            ),
-                        )
-                    } else {
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(Color(0xFFFFFFFF), Color(0xFFF2F4F7)),
-                            ),
-                        )
-                        drawCircle(
-                            Brush.radialGradient(
-                                colors = listOf(Color.White.copy(alpha = 0.75f), Color.Transparent),
-                                center = Offset(size.width * 0.30f, 0f),
-                                radius = size.width * 0.72f,
-                            ),
-                        )
-                    }
-                    if (pressed) drawRect(inkOverlay(dark))
-                }
-                .border(
-                    width = 0.9.dp,
-                    color = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f),
-                    shape = shape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
-        }
-    }
 }
 
 private fun inkOverlay(dark: Boolean): Color =

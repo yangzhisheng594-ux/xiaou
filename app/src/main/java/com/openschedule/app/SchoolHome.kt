@@ -124,7 +124,7 @@ private fun watermarkSizeDp(widthDp: Float, heightDp: Float): Float {
 }
 
 @Composable
-private fun GlassRoundButton(icon: ImageVector, label: String, badge: Boolean = false, onClick: () -> Unit) {
+private fun GlassRoundButton(icon: ImageVector, label: String, tint: Color, badge: Boolean = false, onClick: () -> Unit) {
     var bounds by remember { mutableStateOf<Rect?>(null) }
     Box(Modifier.onGloballyPositioned { bounds = it.boundsInRoot() }) {
         LiquidGlassIconButton(
@@ -136,8 +136,10 @@ private fun GlassRoundButton(icon: ImageVector, label: String, badge: Boolean = 
                 onClick()
             },
             size = 48.dp,
-            iconSize = 21.dp,
+            iconSize = 22.dp,
+            iconTint = tint,
             badge = badge,
+            glow = true,
         )
     }
 }
@@ -816,8 +818,8 @@ internal fun SchoolHome(
                 Modifier.align(Alignment.TopEnd).padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                GlassRoundButton(Icons.Rounded.Search, "搜索学堂", onClick = onSearch)
-                GlassRoundButton(Icons.Rounded.Notifications, "通知中心", badge = unread, onClick = onMessages)
+                GlassRoundButton(Icons.Rounded.Search, "搜索学堂", tint = Color(0xFF2F7CF6), onClick = onSearch)
+                GlassRoundButton(Icons.Rounded.Notifications, "通知中心", tint = Color(0xFFF59E0B), badge = unread, onClick = onMessages)
             }
         }
         Spacer(Modifier.height(16.dp))

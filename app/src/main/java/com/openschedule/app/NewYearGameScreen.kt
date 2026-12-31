@@ -32,7 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** 元旦限定 H5 小游戏「点掉 2026」：把内置资源铺到私有目录，再进小游戏沙箱宿主。 */
+/** 元旦限定 H5 像素空战小游戏「点掉挂科」：把内置资源铺到私有目录，再进小游戏沙箱宿主。 */
 @Composable
 internal fun NewYearGameScreen(onBack: () -> Unit) {
     val context = LocalContext.current

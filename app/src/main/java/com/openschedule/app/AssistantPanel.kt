@@ -81,6 +81,7 @@ import androidx.compose.ui.util.lerp
 import com.openschedule.R
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouBlue
+import com.openschedule.core.ui.luminousGlassHalo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -529,9 +530,26 @@ internal fun AssistantPanelHost(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .shadow(4.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.16f))
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.10f),
+                        spotColor = Color.Black.copy(alpha = 0.16f),
+                    )
                     .clip(CircleShape)
-                    .background(XiaouBlue),
+                    .background(XiaouBlue)
+                    .border(
+                        width = 1.4.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.96f),
+                                Color.White.copy(alpha = 0.58f),
+                                Color(0xFFD9EAFF).copy(alpha = 0.76f),
+                            )
+                        ),
+                        shape = CircleShape,
+                    ),
             )
         }
         // 胶囊态上方的蓝色聊天气泡：点悬浮球时像岱宗盒子一样先弹一句，点气泡展开对话弹窗。

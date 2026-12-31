@@ -724,21 +724,21 @@ private fun ProactiveBubbleContent(
                             alpha = dropAlpha.value
                         }
                         .shadow(
-                            elevation = 14.dp,
+                            elevation = 22.dp,
                             shape = RoundedCornerShape(20.dp),
                             clip = false,
-                            ambientColor = Color(0xFF1D4ED8).copy(alpha = 0.22f),
-                            spotColor = Color(0xFF1D4ED8).copy(alpha = 0.30f),
+                            ambientColor = Color(0xFF3D7BF7).copy(alpha = 0.55f),
+                            spotColor = Color(0xFF3D7BF7).copy(alpha = 0.62f),
                         )
                         .clip(RoundedCornerShape(20.dp))
                         .background(
                             if (message.kind == ProactiveMessage.Kind.NOTICE) {
-                                Brush.verticalGradient(listOf(Color(0xFF4C8DFF), Color(0xFF2A69E6)))
+                                Brush.verticalGradient(listOf(Color(0xFF6AA6FF), Color(0xFF3B82F6), Color(0xFF2563EB)))
                             } else {
-                                Brush.verticalGradient(listOf(Color(0xFF3B82F6), Color(0xFF2563EB)))
+                                Brush.verticalGradient(listOf(Color(0xFF5C9BFF), Color(0xFF3B82F6), Color(0xFF2563EB)))
                             },
                         )
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(20.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(20.dp))
                         .clickable(
                             interactionSource = interaction,
                             indication = null,

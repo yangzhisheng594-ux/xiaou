@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "id": "youyou.newyear.drop2026",
-  "name": "点掉 2026",
-  "version": "1.0.0",
+  "name": "点掉挂科",
+  "version": "5.1.2",
   "author": "小U官方",
   "entry": "index.html",
   "icon": "",
-  "description": "15 秒一局：点掉 2026 的破事，最后 5 秒接住 2027",
+  "description": "雷霆战舰 5.1.2：滚动星球带（土星环/气巨/冰星/黑洞/旋涡星系逐个掠过，低对比）",
   "orientation": "portrait",
   "permissions": ["sound", "haptic", "score"],
   "network": false

@@ -934,6 +934,9 @@ object LiquidGlass {
                     if (isCasLogin && username.isNotBlank() && password.isNotBlank()) {
                         view?.evaluateJavascript(casAutofillScript(username, password), null)
                     }
+                    if (uri.host.orEmpty().equals("sdgl.hzau.edu.cn", ignoreCase = true)) {
+                        view?.evaluateJavascript(SDGL_ROOM_MEMORY_JS, null)
+                    }
                 }
             }
             loadUrl(url)
@@ -972,6 +975,105 @@ object LiquidGlass {
         }.start()
     }
 }
+
+/**
+ * 宿舍电控官方移动页每次打开都把房间重置成 roomList[0]（“账户房产”列表第一间），
+ * 用户手选荟9栋并缴费后，下次进来又变回默认房间。
+ * 这里在 WebView 里记住用户最后一次确认的房间：拦截 myRoom 组件的 selectconfirm 写入 localStorage，
+ * 下次页面加载后找到同一个 Vue 组件，直接把 NowRoom 恢复成已记住的房间并重新拉取该房间余额。
+ */
+private const val SDGL_ROOM_MEMORY_JS = """
+(function() {
+  if (window.__xiaouRoomMemoryTimer) return;
+  var KEY = 'xiaou_sdgl_selected_room_v1';
+  function readSaved() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      return obj && obj.value ? obj : null;
+    } catch (e) { return null; }
+  }
+  function findRoomVm() {
+    var seeds = [];
+    var app = document.querySelector('#app');
+    if (app && app.__vue__) seeds.push(app.__vue__);
+    if (!seeds.length) {
+      var nodes = document.querySelectorAll('uni-app, uni-page, uni-page-body, .myRoom, .zhanghu');
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].__vue__) { seeds.push(nodes[i].__vue__); break; }
+      }
+    }
+    if (!seeds.length && document.body) {
+      var all = document.body.getElementsByTagName('*');
+      for (var j = 0; j < all.length; j++) {
+        if (all[j].__vue__) { seeds.push(all[j].__vue__); break; }
+      }
+    }
+    var seen = [];
+    function walk(vm, depth) {
+      if (!vm || depth > 32) return null;
+      for (var s = 0; s < seen.length; s++) if (seen[s] === vm) return null;
+      seen.push(vm);
+      if (vm.roomList && vm.NowRoom && typeof vm.selectconfirm === 'function') return vm;
+      var kids = vm['${'$'}children'] || [];
+      for (var k = 0; k < kids.length; k++) {
+        var hit = walk(kids[k], depth + 1);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    for (var r = 0; r < seeds.length; r++) {
+      var found = walk(seeds[r], 0);
+      if (found) return found;
+    }
+    return null;
+  }
+  function hook(vm) {
+    if (vm.__xiaouRoomHooked) return;
+    var orig = vm.selectconfirm;
+    if (typeof orig !== 'function') return;
+    vm.__xiaouRoomHooked = true;
+    vm.selectconfirm = function(list) {
+      try {
+        var picked = list && list[0];
+        if (picked && picked.value !== undefined && picked.value !== null && String(picked.value) !== '') {
+          localStorage.setItem(KEY, JSON.stringify({label: picked.label || '', value: String(picked.value)}));
+        }
+      } catch (e) {}
+      return orig.apply(this, arguments);
+    };
+  }
+  function restore(vm) {
+    var list = vm.roomList;
+    if (!list || !list.length) return;
+    var saved = readSaved();
+    if (!saved) return;
+    var hit = null;
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].roomId) === String(saved.value)) { hit = list[i]; break; }
+    }
+    if (!hit && saved.label) {
+      for (var j = 0; j < list.length; j++) {
+        if (String(list[j].accountAddress || '') === String(saved.label)) { hit = list[j]; break; }
+      }
+    }
+    if (!hit) return;
+    if (vm.NowRoom && String(vm.NowRoom.value) === String(hit.roomId)) return;
+    try {
+      vm.selectconfirm([{label: hit.accountAddress || saved.label || '', value: hit.roomId}]);
+    } catch (e) {}
+  }
+  function tick() {
+    var vm = findRoomVm();
+    if (!vm) return;
+    hook(vm);
+    restore(vm);
+  }
+  window.__xiaouRoomMemoryTimer = window.setInterval(tick, 300);
+  tick();
+})();
+"""
 
 private const val CAS_COOKIE_URL = "https://cas-paas.hzau.edu.cn/cas/"
 private const val CAS_COOKIE_FALLBACK_URL = "https://cas-paas.hzau.edu.cn/"

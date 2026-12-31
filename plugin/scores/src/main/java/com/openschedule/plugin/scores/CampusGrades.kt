@@ -243,6 +243,27 @@ internal fun CampusGrades(store: CampusAccountStore, login: () -> Unit) {
             }
         }
 
+        GradeComments.forGpa(gpaResult?.gpa)?.let { comment ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(GradeCardBg)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Column {
+                    Text(
+                        comment.title,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (comment.level >= 6) GradePrimary else GradeInk,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(comment.sub, fontSize = 13.sp, color = GradeSummary)
+                }
+            }
+        }
+
         if (snapshot.failed && !loading) {
             val reason = snapshot.lastError.ifBlank { "请连接校园网或 aTrust，检查登录状态后重试。" }
             Box(
@@ -351,6 +372,14 @@ internal fun CampusGrades(store: CampusAccountStore, login: () -> Unit) {
                             )
                         }
                     }
+                }
+                GradeComments.forGpa(termGpa[term])?.let { c ->
+                    Text(
+                        c.title,
+                        fontSize = 12.5.sp,
+                        color = if (c.level >= 6) GradePrimary else GradeSummary,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                    )
                 }
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(GradeCardBg),

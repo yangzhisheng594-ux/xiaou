@@ -85,6 +85,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.core.ui.luminousGlassHalo
 import com.openschedule.core.data.Announcement
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -428,45 +429,11 @@ private fun NoticeTopBar(
 
 @Composable
 private fun NoticeCircleButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 650f),
-        label = "noticeCirclePress",
+    com.openschedule.core.ui.DzhzGlassButton(
+        onClick = onClick,
+        contentColor = NoticeInk,
+        content = { content() },
     )
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .shadow(
-                    elevation = 5.dp,
-                    shape = CircleShape,
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.10f),
-                    spotColor = Color.Black.copy(alpha = 0.14f),
-                )
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF6F7F8))))
-                .border(0.8.dp, Color.White, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { content() }
-    }
 }
 
 /** 对应 Miuix SearchBar/InputField：45dp 胶囊、#F0F0F0 底、17sp Medium、占位 #A2A2A2、20dp 图标。 */

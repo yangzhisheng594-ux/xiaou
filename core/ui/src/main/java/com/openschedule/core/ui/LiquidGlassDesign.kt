@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -50,6 +51,83 @@ object LiquidGlassTokens {
     val PressScaleSmall: Float = 0.95f
     val SpringDamping: Float = 0.64f
     val SpringStiffness: Float = 520f
+}
+
+/**
+ * 岱宗盒子同款「边缘光晕」：圆形玻璃按钮/悬浮球外沿一圈贴近边界的纯白柔光 + 冷蓝空气光 + 细白亮环。
+ * 不是灰黑投影；浅色下像被背光托起，深色下换成品牌色柔光。
+ */
+@Composable
+fun Modifier.luminousGlassHalo(
+    dark: Boolean = LocalIsDarkTheme.current,
+    accent: Color = LocalBrandAccent.current,
+    spread: Dp = 12.dp,
+    strength: Float = 1f,
+): Modifier {
+    val s = strength.coerceIn(0f, 1.5f)
+    if (s <= 0f) return this
+    return this.drawBehind {
+        val r = size.minDimension / 2f
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val reach = spread.toPx() * s
+        val outer = r + reach
+        if (dark) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to accent.copy(alpha = 0.55f * s),
+                    0.62f to accent.copy(alpha = 0.42f * s),
+                    0.82f to accent.copy(alpha = 0.16f * s),
+                    1f to Color.Transparent,
+                    center = c,
+                    radius = outer,
+                ),
+                radius = outer,
+                center = c,
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.22f * s),
+                radius = r - 0.6.dp.toPx(),
+                center = c,
+                style = Stroke(width = 1.2.dp.toPx()),
+            )
+        } else {
+            // 外圈淡冷蓝空气光，避免纯白在浅灰底上过平
+            val bloom = outer + 4.dp.toPx() * s
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to Color.Transparent,
+                    0.58f to accent.copy(alpha = 0.08f * s),
+                    0.78f to accent.copy(alpha = 0.15f * s),
+                    1f to Color.Transparent,
+                    center = c,
+                    radius = bloom,
+                ),
+                radius = bloom,
+                center = c,
+            )
+            // 主光晕：贴边最亮，向外柔和散开
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to Color.White.copy(alpha = 0.98f * s),
+                    0.58f to Color.White.copy(alpha = 0.95f * s),
+                    0.72f to Color.White.copy(alpha = 0.72f * s),
+                    0.86f to Color.White.copy(alpha = 0.34f * s),
+                    1f to Color.Transparent,
+                    center = c,
+                    radius = outer,
+                ),
+                radius = outer,
+                center = c,
+            )
+            // 贴着圆边的细白亮环
+            drawCircle(
+                color = Color.White.copy(alpha = 0.95f * s),
+                radius = r - 0.7.dp.toPx(),
+                center = c,
+                style = Stroke(width = 1.8.dp.toPx()),
+            )
+        }
+    }
 }
 
 /**
@@ -127,6 +205,49 @@ fun Modifier.liquidGlassFill(
                         endY = h
                     )
                 )
+            } else if (glow) {
+                // 光晕圆钮：奶白半透玻璃，边缘像被背光打亮
+                drawRect(
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 0.96f * a),
+                        0.48f to Color(0xFFFCFDFF).copy(alpha = 0.86f * a),
+                        1f to Color(0xFFEAF2FF).copy(alpha = 0.82f * a),
+                        start = Offset(0f, 0f),
+                        end = Offset(0f, h)
+                    )
+                )
+                // 顶部内沿倒角
+                drawRect(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (0.75f + 0.15f * boost) * a),
+                            Color.White.copy(alpha = 0.24f * a),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = h * 0.34f
+                    )
+                )
+                // 左上镜面高光
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (0.58f + 0.12f * boost) * a),
+                            Color.White.copy(alpha = 0.12f * a),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.24f, 0f),
+                        radius = w * 0.78f
+                    )
+                )
+                // 底部冷色折射带
+                drawRect(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color(0xFFB8D4FF).copy(alpha = 0.22f * a)),
+                        startY = h * 0.70f,
+                        endY = h
+                    )
+                )
             } else {
                 // 清水玻璃体：中心近乎全透，能透出白底/壁纸，不再铺厚白罩
                 drawRect(
@@ -194,8 +315,13 @@ fun Modifier.liquidGlassFill(
         }
     if (border) {
         m = m.border(
-            width = 0.85.dp,
-            brush = Brush.linearGradient(
+            width = if (glow && !isDark) 1.15.dp else 0.85.dp,
+            brush = if (glow && !isDark) Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.98f),
+                0.30f to Color.White.copy(alpha = (0.86f + 0.08f * boost).coerceAtMost(1f)),
+                0.68f to Color(0xFFE3EEFF).copy(alpha = 0.78f),
+                1f to Color.White.copy(alpha = 0.92f)
+            ) else Brush.linearGradient(
                 0f to Color.White.copy(alpha = if (isDark) (0.30f + 0.06f * boost) else (0.50f + 0.10f * boost).coerceAtMost(1f)),
                 0.16f to if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFDDE4EC).copy(alpha = 0.42f + 0.08f * boost),
                 0.50f to Color(0xFFC4CDD9).copy(alpha = if (isDark) 0.10f else 0.34f),
@@ -276,6 +402,19 @@ fun LiquidGlassIconButton(
     glow: Boolean = false
 ) {
     val isDark = LocalIsDarkTheme.current
+    if (glow) {
+        DzhzGlassIconButton(
+            icon = icon,
+            contentDescription = contentDescription,
+            onClick = onClick,
+            modifier = modifier,
+            iconSize = iconSize.coerceAtLeast(20.dp),
+            iconTint = iconTint,
+            badge = badge,
+        )
+        return
+    }
+    val accent = LocalBrandAccent.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
@@ -294,12 +433,23 @@ fun LiquidGlassIconButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(
-                elevation = if (isDark) 1.dp else 1.5.dp,
-                shape = CircleShape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.02f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.04f)
+            .then(
+                if (glow) {
+                    Modifier.luminousGlassHalo(
+                        dark = isDark,
+                        accent = accent,
+                        spread = 12.dp,
+                        strength = 1f,
+                    )
+                } else {
+                    Modifier.shadow(
+                        elevation = if (isDark) 1.dp else 1.5.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.02f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.04f)
+                    )
+                }
             )
             .liquidGlassFill(CircleShape, alpha = 0.94f, glow = glow, pressed = pressed)
             .clickable(

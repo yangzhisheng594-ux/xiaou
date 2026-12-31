@@ -79,6 +79,7 @@ import kotlinx.coroutines.delay
 import com.openschedule.R
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouBlue
+import com.openschedule.core.ui.luminousGlassHalo
 import com.openschedule.agent.AgentConfirmChoice
 import com.openschedule.agent.AgentHost
 import com.openschedule.agent.AgentPrompt
@@ -202,9 +203,26 @@ internal fun AssistantOverlay(
                         scaleX = ballScale
                         scaleY = ballScale
                     }
-                    .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.10f),
+                        spotColor = Color.Black.copy(alpha = 0.16f),
+                    )
                     .clip(CircleShape)
                     .background(XiaouBlue)
+                    .border(
+                        width = 1.5.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.96f),
+                                Color.White.copy(alpha = 0.62f),
+                                Color(0xFFD9EAFF).copy(alpha = 0.78f),
+                            )
+                        ),
+                        shape = CircleShape,
+                    )
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
                         onLongClick = { if (!s.busy) speak() },
                         onClick = {
@@ -321,29 +339,14 @@ internal fun AssistantOverlay(
 
 @Composable
 private fun GlassCircleButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(
-                enabled = enabled,
-                role = androidx.compose.ui.semantics.Role.Button,
-                onClickLabel = label,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            modifier = Modifier.size(40.dp).shadow(4.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.08f)),
-            shape = CircleShape,
-            color = agentCard(),
-            border = BorderStroke(1.dp, agentLine()),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(19.dp), tint = if (enabled) agentInk() else agentMuted().copy(alpha = 0.45f))
-            }
-        }
-    }
+    com.openschedule.core.ui.DzhzGlassIconButton(
+        icon = icon,
+        contentDescription = label,
+        onClick = onClick,
+        enabled = enabled,
+        iconSize = 20.dp,
+        iconTint = if (enabled) XiaouBlue else agentMuted().copy(alpha = 0.45f),
+    )
 }
 
 private data class Ability(val label: String, val query: String, val icon: ImageVector)
