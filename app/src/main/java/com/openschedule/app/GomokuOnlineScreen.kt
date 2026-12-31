@@ -1557,6 +1557,10 @@ private fun RosterSlot(
 }
 
 private fun roomError(code: String?): String = when (code) {
+    "bad_uid" -> "身份信息失效，重启小U再试"
+    "unknown_game" -> "暂不支持这个棋种的联机"
+    "bad_room_size" -> "房间人数不支持"
+    "code_exhausted" -> "房间号已用完，稍后再试"
     "room_not_found" -> "房间号不存在，核对一下"
     "room_full" -> "房间已满或对局已开始"
     "room_expired" -> "房间已过期"

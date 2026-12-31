@@ -23,17 +23,18 @@ object GameCloud {
     const val PREF = "xiaou_games"
     private const val KEY_UID = "anon_uid"
     private const val KEY_NICK = "leaderboard_name"
+    private val UID_RE = Regex("^[A-Za-z0-9_-]{8,64}$")
 
     val baseUrl: String get() = BuildConfig.GAME_API_BASE.trim().trimEnd('/')
     private val localHttp = Regex("^http://(localhost|127\\.0\\.0\\.1|10\\.\\d+\\.\\d+\\.\\d+|192\\.168\\.\\d+\\.\\d+|172\\.(1[6-9]|2\\d|3[01])\\.\\d+\\.\\d+)(:\\d+)?$")
     val enabled: Boolean get() = baseUrl.startsWith("https://") || localHttp.matches(baseUrl)
 
-    /** 设备级匿名 UUID，不含学号/姓名/手机号。 */
+    /** 设备级匿名 UUID，不含学号/姓名/手机号。旧版本存下的非法值自动重置，避免服务端拒收。 */
     @Synchronized
     fun uid(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_UID, null)
-        if (!saved.isNullOrBlank()) return saved
+        if (!saved.isNullOrBlank() && UID_RE.matches(saved)) return saved
         val fresh = UUID.randomUUID().toString()
         prefs.edit().putString(KEY_UID, fresh).apply()
         return fresh
