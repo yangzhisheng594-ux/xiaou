@@ -569,15 +569,29 @@ fun AppShell(
             onDestinationConsumed()
         }
     }
-    // 网页入口一律交系统浏览器（优先夸克，其次系统选择器）：App 内不再内置 WebView 浏览器。
+    val activity = remember(context) { context.findActivity() }
+    // 校内域名（统一认证、门户、教务、校园卡等）走 App 内置校园浏览器：注入 CAS TGC 免密，TGC 失效时自动填学号密码；
+    // 校外第三方网页仍交系统浏览器（优先夸克）。
+    val openInSystemBrowser: (String) -> Unit = { url ->
+        if (!openSchoolUrl(context, url)) {
+            Toast.makeText(context, "没有可用浏览器，请先安装夸克或系统浏览器", Toast.LENGTH_SHORT).show()
+        }
+    }
     val openExternal: (String) -> Unit = { url ->
         Log.w("CampusBrowser", "openExternal url=$url")
         val uri = Uri.parse(url)
         val scheme = uri.scheme.orEmpty().lowercase()
         if (scheme == "http" || scheme == "https") {
             CardZoomOrigins.discardPending()
-            if (!openSchoolUrl(context, url)) {
-                Toast.makeText(context, "没有可用浏览器，请先安装夸克或系统浏览器", Toast.LENGTH_SHORT).show()
+            val host = uri.host.orEmpty().lowercase()
+            val isHzau = host == "hzau.edu.cn" || host.endsWith(".hzau.edu.cn")
+            if (isHzau) {
+                val intent = Intent(context, CampusBrowserActivity::class.java)
+                    .putExtra(CampusBrowserActivity.EXTRA_URL, url)
+                if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (runCatching { context.startActivity(intent) }.isFailure) openInSystemBrowser(url)
+            } else {
+                openInSystemBrowser(url)
             }
         } else {
             runCatching {
@@ -623,8 +637,8 @@ fun AppShell(
                     Spacer(Modifier.height(10.dp))
                     Text("校外操作教程：", fontWeight = FontWeight.SemiBold)
                     Text("1. 打开手机上的 aTrust（Sangfor aTrust，没装去应用商店搜 aTrust 安装）。")
-                    Text("2. 用学校统一身份认证（学号 + 密码）登录，等它显示已连接。")
-                    Text("3. 回到小U点「重试」，通了会自动跳浏览器打开。")
+                    Text("2. 服务器地址填 https://vpn.hzau.edu.cn，用统一身份认证（学号 + 密码）登录，等它显示已连接。")
+                    Text("3. 回到小U点「重试」，通了会自动打开。完整教程在「办事指南 → 校园网」。")
                     Spacer(Modifier.height(8.dp))
                     Text(
                         if (campusNetChecking) "正在检测网络…" else "仍未连通：请先连校园 Wi-Fi 或登录 aTrust 后再重试。",
@@ -634,11 +648,14 @@ fun AppShell(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { if (!campusNetChecking) openCampusIntranet(gateUrl) }, enabled = !campusNetChecking) { Text("重试") }
+                Row {
+                    TextButton(onClick = { campusNetGateUrl = null; openDestination("guide") }, enabled = !campusNetChecking) { Text("看教程") }
+                    TextButton(onClick = { if (!campusNetChecking) openCampusIntranet(gateUrl) }, enabled = !campusNetChecking) { Text("重试") }
+                }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { campusNetGateUrl = null; openExternal(gateUrl) }, enabled = !campusNetChecking) { Text("仍用浏览器打开") }
+                    TextButton(onClick = { campusNetGateUrl = null; openInSystemBrowser(gateUrl) }, enabled = !campusNetChecking) { Text("系统浏览器") }
                     TextButton(onClick = { campusNetGateUrl = null }, enabled = !campusNetChecking) { Text("取消") }
                 }
             },
@@ -655,15 +672,7 @@ fun AppShell(
                 nativeInitialScreen = "rub"
                 openNativeId = "hzau.exams"
             }
-            key == "evaluate" -> {
-                val target = graph.hotUpdates.link("evaluate", STUDY_URL)
-                // 评教走 CAS 统一认证：先用本机账号换 ST 票据地址，浏览器打开即登录态；换不到再退回原地址
-                uiScope.launch {
-                    val sso = runCatching { graph.campusAccountStore.casSsoUrl(target) }.getOrNull()
-                    Log.w("CampusBrowser", "evaluate cas sso=${if (sso != null) "hit" else "miss"}")
-                    openExternal(sso ?: target)
-                }
-            }
+            key == "evaluate" -> openExternal(graph.hotUpdates.link("evaluate", STUDY_URL))
             key == "portal" -> openExternal(graph.hotUpdates.link("portal", PORTAL_URL))
             key == "rain" -> yktOpen = true
             key == "card" -> openCampusIntranet(graph.hotUpdates.link("card", CARD_URL))
@@ -929,7 +938,6 @@ fun AppShell(
     var exitArmedAt by remember { mutableLongStateOf(0L) }
     var showExitHint by remember { mutableStateOf(false) }
     var exitHintSwipe by remember { mutableStateOf(true) }
-    val activity = remember(context) { context.findActivity() }
     val atRootPage = pluginSettingsId == null &&
         !wallpaperOpen &&
         openModuleId == null &&

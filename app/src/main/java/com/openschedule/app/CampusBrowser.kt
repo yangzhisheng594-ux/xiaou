@@ -71,6 +71,17 @@ internal fun CampusBrowser(
     val startScheme = initialUri.scheme.orEmpty().lowercase()
     val safeStart = (startScheme == "http" || startScheme == "https") && !initialUri.host.isNullOrBlank()
     var web by remember { mutableStateOf<WebView?>(null) }
+    // 账号状态异步就绪时也立刻补填一次：不等 onPageFinished，避免首帧加载时账号还没读出来错过自动填单。
+    LaunchedEffect(autofillUsername, autofillPassword) {
+        val v = web ?: return@LaunchedEffect
+        val uri = Uri.parse(v.url.orEmpty())
+        val isCasLogin = uri.host.orEmpty().endsWith("hzau.edu.cn") && uri.path.orEmpty().contains("/cas/login")
+        val user = autofillUsername.orEmpty()
+        val pass = autofillPassword.orEmpty()
+        if (isCasLogin && user.isNotBlank() && pass.isNotBlank()) {
+            v.evaluateJavascript(campusAutofillScript(user, pass), null)
+        }
+    }
     // 已注入 WebView 的 TGC：同值不再重复“先删后写 + flush”，也不因 onPageFinished 回写 cookieSeed 触发 reload 回环。
     var lastInjected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(cookieSeed) {
@@ -463,20 +474,30 @@ private fun campusAutofillScript(username: String, password: String): String {
     if (!user) user = fallback;
     return { user: user, pass: pass };
   }
-  function submit() {
-    // 同步隐藏表单 #fm1，提交函数会直接读它的 username/password。
+  function submitHidden() {
+    // 同步隐藏表单 #fm1，只调用页面自带的 _passwordLogin()，不点未渲染完成的按钮。
     var hu = document.querySelector('#fm1 #username');
     var hp = document.querySelector('#fm1 #password');
-    if (hu && hu.value !== USER) setValue(hu, USER);
-    if (hp && hp.value !== PASS) setValue(hp, PASS);
+    if (!hu || !hp) return false;
+    if (hu.value !== USER) setValue(hu, USER);
+    if (hp.value !== PASS) setValue(hp, PASS);
+    if (window.__xiaouAutoSubmitted) return true;
+    if (typeof window._passwordLogin !== 'function') return false;
+    try {
+      // CAS 页自带的密码登录函数只读 #fm1 隐藏表单，不依赖 Vue 组件状态同步。
+      window._passwordLogin();
+      window.__xiaouAutoSubmitted = true;
+      return true;
+    } catch (e) {
+      // 脚本抛错时允许下一次重试，不把状态永久锁死。
+      window.__xiaouAutoSubmitted = false;
+      return false;
+    }
+  }
+  function submit() {
+    if (submitHidden()) return true;
     if (window.__xiaouAutoSubmitted) return true;
     try {
-      // 直接调用 CAS 页自带的密码登录函数最稳：它只读 #fm1 隐藏表单，不依赖 Vue 组件状态同步。
-      if (typeof window._passwordLogin === 'function') {
-        window._passwordLogin();
-        window.__xiaouAutoSubmitted = true;
-        return true;
-      }
       var btn = document.querySelector('button.login-btn, .login-btn, button[type="submit"], input[type="submit"]');
       if (btn && !btn.disabled) {
         btn.click();
@@ -484,12 +505,13 @@ private fun campusAutofillScript(username: String, password: String): String {
         return true;
       }
     } catch (e) {
-      // 脚本抛错时允许下一次重试，不把状态永久锁死。
       window.__xiaouAutoSubmitted = false;
     }
     return false;
   }
   function tick() {
+    // 最快路径：CAS 自带 #fm1 隐藏表单和 _passwordLogin() 已就绪时，填完直接提交，不等 Vue 输入框渲染完成。
+    if (submitHidden()) return;
     var fields = findFields();
     var u = fields.user, p = fields.pass;
     var done = true;
@@ -501,16 +523,9 @@ private fun campusAutofillScript(username: String, password: String): String {
       if (p.value !== PASS) { setValue(p, PASS); }
       if (p.value !== PASS) done = false;
     } else { done = false; }
-    if (done) {
-      window.setTimeout(function() {
-        if (submit()) return;
-        attempts++;
-        if (attempts < 40) window.setTimeout(tick, 300);
-      }, 800);
-    } else {
-      attempts++;
-      if (attempts < 40) window.setTimeout(tick, 250);
-    }
+    if (done && submit()) return;
+    attempts++;
+    if (attempts < 60) window.setTimeout(tick, 100);
   }
   tick();
 })();

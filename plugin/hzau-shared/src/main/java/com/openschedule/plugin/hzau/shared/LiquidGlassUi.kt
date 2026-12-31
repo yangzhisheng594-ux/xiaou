@@ -1033,18 +1033,27 @@ private fun casAutofillScript(username: String, password: String): String {
     if (!user) user = fallback;
     return { user: user, pass: pass };
   }
-  function submit() {
+  function submitHidden() {
     var hu = document.querySelector('#fm1 #username');
     var hp = document.querySelector('#fm1 #password');
-    if (hu && hu.value !== USER) setValue(hu, USER);
-    if (hp && hp.value !== PASS) setValue(hp, PASS);
+    if (!hu || !hp) return false;
+    if (hu.value !== USER) setValue(hu, USER);
+    if (hp.value !== PASS) setValue(hp, PASS);
+    if (window.__xiaouAutoSubmitted) return true;
+    if (typeof window._passwordLogin !== 'function') return false;
+    try {
+      window._passwordLogin();
+      window.__xiaouAutoSubmitted = true;
+      return true;
+    } catch (e) {
+      window.__xiaouAutoSubmitted = false;
+      return false;
+    }
+  }
+  function submit() {
+    if (submitHidden()) return true;
     if (window.__xiaouAutoSubmitted) return true;
     try {
-      if (typeof window._passwordLogin === 'function') {
-        window._passwordLogin();
-        window.__xiaouAutoSubmitted = true;
-        return true;
-      }
       var btn = document.querySelector('button.login-btn, .login-btn, button[type="submit"], input[type="submit"]');
       if (btn && !btn.disabled) {
         btn.click();
@@ -1057,6 +1066,8 @@ private fun casAutofillScript(username: String, password: String): String {
     return false;
   }
   function tick() {
+    // 最快路径：CAS 自带 #fm1 隐藏表单和 _passwordLogin() 已就绪时，填完直接提交，不等 Vue 输入框渲染完成。
+    if (submitHidden()) return;
     var fields = findFields();
     var u = fields.user, p = fields.pass;
     var done = true;
@@ -1068,16 +1079,9 @@ private fun casAutofillScript(username: String, password: String): String {
       if (p.value !== PASS) setValue(p, PASS);
       if (p.value !== PASS) done = false;
     } else { done = false; }
-    if (done) {
-      window.setTimeout(function() {
-        if (submit()) return;
-        attempts++;
-        if (attempts < 40) window.setTimeout(tick, 300);
-      }, 800);
-    } else {
-      attempts++;
-      if (attempts < 40) window.setTimeout(tick, 250);
-    }
+    if (done && submit()) return;
+    attempts++;
+    if (attempts < 60) window.setTimeout(tick, 100);
   }
   tick();
 })();

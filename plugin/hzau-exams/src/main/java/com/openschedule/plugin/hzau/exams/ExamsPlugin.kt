@@ -85,7 +85,10 @@ class ExamsPlugin : HostPlugin {
 
         fun syncExams() {
             val (u, p) = credentials()
-            if (u.isBlank() || p.isBlank()) {
+            val cachedPortalToken = host?.getString("campus.portal_token", "").orEmpty()
+            val cachedJwxtToken = host?.getString("campus.jwxt_token", "").orEmpty()
+            val hasCachedSession = cachedPortalToken.isNotBlank() || cachedJwxtToken.isNotBlank()
+            if (u.isBlank() || (p.isBlank() && !hasCachedSession)) {
                 LiquidGlass.openSettingsLogin(context, host)
                 return
             }
@@ -93,9 +96,10 @@ class ExamsPlugin : HostPlugin {
             render()
             LiquidGlass.runAsync(
                 work = {
-                    var token = host?.getString("campus.portal_token", "").orEmpty()
-                    var jwxt = host?.getString("campus.jwxt_token", "").orEmpty()
+                    var token = cachedPortalToken
+                    var jwxt = cachedJwxtToken
                     if (token.isBlank()) {
+                        if (p.isBlank()) throw IllegalStateException("登录已过期，请先在设置里填写学号和密码")
                         token = HzauLionClient.login(u, p).portalToken
                         host?.putString("campus.portal_token", token)
                     }
@@ -103,6 +107,7 @@ class ExamsPlugin : HostPlugin {
                     val (arr, newJwxt) = try {
                         HzauLionClient.getExams(session)
                     } catch (_: Exception) {
+                        if (p.isBlank()) throw IllegalStateException("登录已过期，请先在设置里填写学号和密码")
                         session = HzauLionClient.login(u, p)
                         host?.putString("campus.portal_token", session.portalToken)
                         HzauLionClient.getExams(session)
@@ -257,7 +262,8 @@ class ExamsPlugin : HostPlugin {
         }
 
         render()
-        if (cachedExams() == null && credentials().first.isNotBlank() && !autoTriggered) {
+        // 每次进入考试页都后台刷新一次（先显示缓存，不白屏），保证看到的是教务最新考试安排。
+        if (!autoTriggered) {
             autoTriggered = true
             syncExams()
         }
