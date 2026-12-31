@@ -53,7 +53,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -628,37 +627,11 @@ fun AppShell(
         }
     }
     campusNetGateUrl?.let { gateUrl ->
-        AlertDialog(
-            onDismissRequest = { if (!campusNetChecking) campusNetGateUrl = null },
-            title = { Text("需要校园网环境") },
-            text = {
-                Column {
-                    Text("校园卡（一卡通）网站只对校内网开放，当前网络连不上它。")
-                    Spacer(Modifier.height(10.dp))
-                    Text("校外操作教程：", fontWeight = FontWeight.SemiBold)
-                    Text("1. 打开手机上的 aTrust（Sangfor aTrust，没装去应用商店搜 aTrust 安装）。")
-                    Text("2. 服务器地址填 https://vpn.hzau.edu.cn，用统一身份认证（学号 + 密码）登录，等它显示已连接。")
-                    Text("3. 回到小U点「重试」，通了会自动打开。完整教程在「办事指南 → 校园网」。")
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (campusNetChecking) "正在检测网络…" else "仍未连通：请先连校园 Wi-Fi 或登录 aTrust 后再重试。",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = { campusNetGateUrl = null; openDestination("guide") }, enabled = !campusNetChecking) { Text("看教程") }
-                    TextButton(onClick = { if (!campusNetChecking) openCampusIntranet(gateUrl) }, enabled = !campusNetChecking) { Text("重试") }
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { campusNetGateUrl = null; openInSystemBrowser(gateUrl) }, enabled = !campusNetChecking) { Text("系统浏览器") }
-                    TextButton(onClick = { campusNetGateUrl = null }, enabled = !campusNetChecking) { Text("取消") }
-                }
-            },
+        CampusNetDialog(
+            checking = campusNetChecking,
+            onDismiss = { campusNetGateUrl = null },
+            onRetry = { if (!campusNetChecking) openCampusIntranet(gateUrl) },
+            onGuide = { campusNetGateUrl = null; openDestination("guide") },
         )
     }
     val launchTool: (String) -> Unit = { key ->

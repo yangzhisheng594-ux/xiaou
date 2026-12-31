@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,13 +47,13 @@ internal data class Guide(
 }
 
 internal val guides = listOf(
-    Guide("校园网", "在校连校园 Wi-Fi、宿舍宽带、充值改密", "学号、校园网上网密码（首次登录按提示改密）、绑定的手机号（找回密码）",
-        "1. 手机 Wi-Fi 选择 HZAU_wireless。\n2. 会自动弹出认证页；没弹出就用浏览器打开 rz.hzau.edu.cn。\n3. 用户名填学号，密码填上网密码，首次登录按提示改密。\n4. 显示「网络已连接」即可上网；首次认证后这台设备会自动无感认证。\n5. 宿舍区默认 30 元/月包月：企业微信→工作台→缴费→网络缴费，或登录 zizhu.hzau.edu.cn 充值、改密码、暂停服务。\n6. 忘记密码在认证页点「忘记密码」用手机号重置。",
-        "教学楼和办公区学生账号免费，宿舍区按套餐计费；故障报修：信息技术中心 027-87280875。",
+    Guide("校园网", "连 Wi-Fi / 宿舍宽带", "学号、上网密码",
+        "Wi-Fi 选 HZAU_wireless\n认证页填学号 + 上网密码\n充值改密：zizhu.hzau.edu.cn",
+        "宿舍 30 元/月；报修 87280875",
         "https://center.hzau.edu.cn/info/1018/1280.htm"),
-    Guide("校外访问 aTrust", "校外打开教务、校园卡、图书馆等校内系统", "手机或电脑安装 aTrust（零信任）、统一身份认证（信息门户）学号密码",
-        "1. 应用商店搜索安装「aTrust」或「零信任」；电脑端访问 https://vpn.hzau.edu.cn 下载。\n2. 打开 aTrust，服务器地址填 https://vpn.hzau.edu.cn。\n3. 点「连接」，在统一身份认证页输入学号 + 信息门户密码，验证通过后显示已连接。\n4. 保持 aTrust 在后台运行，回到小U再点校园卡、教务等校内入口。\n5. 用完在 aTrust 里断开连接。首次使用提示无权限时，在登录页左上角「申请开通」或信息门户→办事大厅→VPN申请。",
-        "需保持 aTrust 已连接且后台运行；同时在线人数有限，用完及时退出。问题咨询：027-87284389 / 800@mail.hzau.edu.cn。",
+    Guide("校外访问", "用 aTrust 进校内系统", "aTrust、学号密码",
+        "装 aTrust，服务器填 vpn.hzau.edu.cn\n统一身份认证登录，等显示已连接\n回小U再点校园卡等入口",
+        "保持后台连接，用完断开",
         "https://center.hzau.edu.cn/info/1072/1666.htm"),
     Guide("宿舍报修", "宿舍设施损坏", "楼栋、寝室号、故障位置、现场照片和联系电话",
         "登录校园维修报修，选择报修区域和故障类别。写明故障现象及可上门时段，提交后保存工单号，在「请假报修」查看进度。",
@@ -90,16 +91,85 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CampusTitle(guide?.title ?: "办事指南", close)
         if (guide == null) {
-            guides.forEachIndexed { i, g -> ListItem(headlineContent = { Text(g.title) }, supportingContent = { Text(g.audience) },
-                trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { index = i }) }
-        } else {
-            Text(guide.audience); Text(guide.source, color = if (guide.checked == null || LocalDate.parse(guide.checked).plusMonths(3).isBefore(LocalDate.now())) tone(3) else tone(1))
-            listOf("准备材料" to guide.materials, "办理步骤" to guide.steps, "常见卡点" to guide.caution).forEach { (key, value) ->
-                Text(key, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text(value, lineHeight = 26.sp)
+            guides.forEachIndexed { i, g ->
+                val color = tone(i)
+                Surface(
+                    onClick = { index = i },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = lerp(MaterialTheme.colorScheme.surface, color, 0.09f),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(g.audience, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
-            Button({ open(guide.url) }, Modifier.fillMaxWidth()) { Text("前往学校入口") }
-            Row { TextButton({ ask("怎么办理${guide.title}？") }) { Text("问小U") }
-                TextButton({ feedback = true }) { Text("反馈错误") } }
+        } else {
+            val accent = tone(0)
+            val steps = remember(guide.steps) {
+                guide.steps.lines().map { it.trim() }.filter { it.isNotBlank() }
+                    .map { it.replaceFirst(Regex("^\\d+[.、．]\\s*"), "") }
+            }
+            Text(guide.audience, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("准备", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(guide.materials, fontSize = 15.sp, lineHeight = 21.sp)
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = lerp(MaterialTheme.colorScheme.surface, accent, 0.09f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    steps.forEachIndexed { i, step ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(
+                                Modifier.size(24.dp).background(accent, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("${i + 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(step, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = lerp(MaterialTheme.colorScheme.surface, tone(3), 0.10f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Info, null, Modifier.size(18.dp), tint = tone(3))
+                    Spacer(Modifier.width(8.dp))
+                    Text(guide.caution, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                }
+            }
+            Button(
+                { open(guide.url) },
+                Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accent),
+            ) { Text("打开入口", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            Row {
+                TextButton({ ask("怎么办理${guide.title}？") }) { Text("问小U") }
+                TextButton({ feedback = true }) { Text("反馈错误") }
+            }
         }
     }
 }
