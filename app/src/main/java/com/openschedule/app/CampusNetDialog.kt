@@ -47,10 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-/** 校园卡校外/未连校内网提示：对齐岱宗盒子底部浮层，简洁白底 + 胶囊按钮 + 丝滑收起。 */
+/** 校内入口校外/未连校内网提示：对齐岱宗盒子底部浮层，简洁白底 + 胶囊按钮 + 丝滑收起。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CampusNetDialog(
+    title: String,
     checking: Boolean,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
@@ -99,7 +100,7 @@ internal fun CampusNetDialog(
         ) {
             Box(Modifier.fillMaxWidth()) {
                 Text(
-                    text = "校园卡打不开",
+                    text = title,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 20.sp,

@@ -576,7 +576,11 @@ fun AppShell(
             Toast.makeText(context, "没有可用浏览器，请先安装夸克或系统浏览器", Toast.LENGTH_SHORT).show()
         }
     }
-    val openExternal: (String) -> Unit = { url ->
+    var campusNetGateUrl by remember { mutableStateOf<String?>(null) }
+    var campusNetChecking by remember { mutableStateOf(false) }
+    val campusNetAction = remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun openResolvedUrl(url: String) {
         Log.w("CampusBrowser", "openExternal url=$url")
         val uri = Uri.parse(url)
         val scheme = uri.scheme.orEmpty().lowercase()
@@ -600,6 +604,32 @@ fun AppShell(
             }
         }
     }
+
+    /** 所有华农域名入口先探测连通性：校外直连不通就弹 aTrust 教程浮层，连通才放行。 */
+    fun openCampusGate(url: String, onReachable: () -> Unit) {
+        campusNetGateUrl = url
+        campusNetChecking = true
+        campusNetAction.value = onReachable
+        uiScope.launch {
+            val ok = withContext(Dispatchers.IO) { campusUrlReachable(url) }
+            if (campusNetGateUrl != url) return@launch
+            campusNetChecking = false
+            if (ok) {
+                campusNetGateUrl = null
+                val action = campusNetAction.value
+                campusNetAction.value = null
+                action?.invoke()
+            }
+        }
+    }
+
+    fun openCampusIntranet(url: String) {
+        openCampusGate(url) { openResolvedUrl(url) }
+    }
+
+    val openExternal: (String) -> Unit = { url ->
+        if (needsCampusIntranetUrl(url)) openCampusIntranet(url) else openResolvedUrl(url)
+    }
     val openProactiveNotice: (ProactiveNotice) -> Unit = { notice ->
         graph.announcementStore.markRead(notice.id)
         val item = graph.announcementStore.announcements.value.firstOrNull { it.id == notice.id }
@@ -610,45 +640,39 @@ fun AppShell(
             announcementToShow = item
         }
     }
-    // 需校内网的入口（校园卡）：先探测目标站连通性，不通就弹提示+aTrust 校外教程；连通直接交浏览器打开。
-    var campusNetGateUrl by remember { mutableStateOf<String?>(null) }
-    var campusNetChecking by remember { mutableStateOf(false) }
-    fun openCampusIntranet(url: String) {
-        campusNetGateUrl = url
-        campusNetChecking = true
-        uiScope.launch {
-            val ok = withContext(Dispatchers.IO) { campusUrlReachable(url) }
-            if (campusNetGateUrl != url) return@launch
-            campusNetChecking = false
-            if (ok) {
-                campusNetGateUrl = null
-                openExternal(url)
-            }
-        }
-    }
     campusNetGateUrl?.let { gateUrl ->
         CampusNetDialog(
+            title = campusGateTitle(gateUrl),
             checking = campusNetChecking,
-            onDismiss = { campusNetGateUrl = null; campusNetChecking = false },
-            onRetry = { if (!campusNetChecking) openCampusIntranet(gateUrl) },
-            onGuide = { campusNetGateUrl = null; openDestination("guide") },
+            onDismiss = { campusNetGateUrl = null; campusNetChecking = false; campusNetAction.value = null },
+            onRetry = {
+                if (!campusNetChecking) {
+                    val action = campusNetAction.value
+                    if (action != null) openCampusGate(gateUrl, action) else openCampusIntranet(gateUrl)
+                }
+            },
+            onGuide = { campusNetGateUrl = null; campusNetChecking = false; campusNetAction.value = null; openDestination("guide") },
         )
     }
     val launchTool: (String) -> Unit = { key ->
         when {
+            key in campusNativeProbes -> openCampusGate(campusNativeProbes.getValue(key)) {
+                nativeInitialScreen = null
+                openNativeId = key
+            }
             key.startsWith("hzau.") -> {
                 nativeInitialScreen = null
                 openNativeId = key
             }
             key == "enroll" -> enrollOpen = true
-            key == "courseQuery" -> {
+            key == "courseQuery" -> openCampusGate(STUDY_URL) {
                 nativeInitialScreen = "rub"
                 openNativeId = "hzau.exams"
             }
             key == "evaluate" -> openExternal(graph.hotUpdates.link("evaluate", STUDY_URL))
             key == "portal" -> openExternal(graph.hotUpdates.link("portal", PORTAL_URL))
             key == "rain" -> yktOpen = true
-            key == "card" -> openCampusIntranet(graph.hotUpdates.link("card", CARD_URL))
+            key == "card" -> openExternal(graph.hotUpdates.link("card", CARD_URL))
             key == "phone" -> openExternal(graph.hotUpdates.link("phone", PHONE_URL))
             key in settings.disabledPlugins -> {
                 Toast.makeText(context, "已停用，可在插件管理中恢复", Toast.LENGTH_LONG).show()
@@ -2035,7 +2059,45 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-/** 需校内网入口的连通性探测：能收到任意 HTTP 响应就算可达；超时/连不上算不可达（校外直连）。 */
+/** 原生插件入口的校内网探测地址：没连校园网/aTrust 时先弹统一提示，不把空列表或报错页甩给用户。 */
+private val campusNativeProbes = mapOf(
+    "hzau.exams" to STUDY_URL,
+    "hzau.freeroom" to "https://lion.hzau.edu.cn/app/v2",
+    "hzau.library" to "https://libseat.hzau.edu.cn/",
+    "hzau.mobility" to "https://car.hzau.edu.cn/",
+    "hzau.venues" to "https://zhcg.hzau.edu.cn/",
+    "hzau.utilities" to "https://zizhu.hzau.edu.cn/",
+    "hzau.affairs" to "https://bx.hzau.edu.cn/wxweb/",
+    "hzau.health" to "https://tygl.hzau.edu.cn/",
+)
+
+/** 所有华农域名入口统一先探测，避免只有校园卡有 aTrust 校外提示、门户/评教/选课等直接白屏。 */
+private fun needsCampusIntranetUrl(url: String): Boolean {
+    val uri = Uri.parse(url)
+    val scheme = uri.scheme.orEmpty().lowercase()
+    if (scheme != "http" && scheme != "https") return false
+    val host = uri.host.orEmpty().lowercase()
+    return host == "hzau.edu.cn" || host.endsWith(".hzau.edu.cn")
+}
+
+private fun campusGateTitle(url: String): String {
+    val host = Uri.parse(url).host.orEmpty().lowercase()
+    return when {
+        host == "ykt.hzau.edu.cn" -> "校园卡打不开"
+        host == "portal-paas.hzau.edu.cn" -> "校园门户打不开"
+        host == "jyjx.hzau.edu.cn" -> "教育教学在线打不开"
+        host == "libseat.hzau.edu.cn" || host == "libroom.hzau.edu.cn" -> "图书馆系统打不开"
+        host == "zhcg.hzau.edu.cn" -> "场馆预约打不开"
+        host == "zizhu.hzau.edu.cn" || host == "sdgl.hzau.edu.cn" || host == "jccpay.hzau.edu.cn" -> "缴费系统打不开"
+        host == "bx.hzau.edu.cn" || host == "bkxgxt.hzau.edu.cn" -> "学工系统打不开"
+        host == "tygl.hzau.edu.cn" -> "健康运动打不开"
+        host == "car.hzau.edu.cn" || host == "bus.hzau.edu.cn" -> "校车服务打不开"
+        host == "lion.hzau.edu.cn" -> "空教室打不开"
+        else -> "校内网站打不开"
+    }
+}
+
+/** 需校内网入口的连通性探测：能收到任意 HTTP 响应就算可达；超时/连不上/403 算不可达（校外直连）。 */
 private fun campusUrlReachable(url: String): Boolean = runCatching {
     val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
         requestMethod = "HEAD"
@@ -2044,7 +2106,8 @@ private fun campusUrlReachable(url: String): Boolean = runCatching {
         instanceFollowRedirects = false
     }
     try {
-        conn.responseCode in 100..599
+        val code = conn.responseCode
+        code in 100..599 && code != 403
     } finally {
         conn.disconnect()
     }
