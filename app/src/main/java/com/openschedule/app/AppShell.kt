@@ -629,7 +629,7 @@ fun AppShell(
     campusNetGateUrl?.let { gateUrl ->
         CampusNetDialog(
             checking = campusNetChecking,
-            onDismiss = { campusNetGateUrl = null },
+            onDismiss = { campusNetGateUrl = null; campusNetChecking = false },
             onRetry = { if (!campusNetChecking) openCampusIntranet(gateUrl) },
             onGuide = { campusNetGateUrl = null; openDestination("guide") },
         )

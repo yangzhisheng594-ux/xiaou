@@ -46,7 +46,7 @@ internal fun CampusNetDialog(
     onGuide: () -> Unit,
 ) {
     Dialog(
-        onDismissRequest = { if (!checking) onDismiss() },
+        onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
@@ -77,7 +77,7 @@ internal fun CampusNetDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = onDismiss, enabled = !checking) {
+                        IconButton(onClick = onDismiss) {
                             Icon(Icons.Rounded.Close, contentDescription = "关闭")
                         }
                     }
