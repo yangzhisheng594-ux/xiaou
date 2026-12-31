@@ -132,7 +132,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
     val scope = rememberCoroutineScope()
     val initialPending = remember { store.pendingLogin() }
     var ticket by remember {
-        mutableStateOf(initialPending?.second?.let { YktQrTicket("", it) })
+        mutableStateOf(initialPending?.second?.let { YktQrTicket(store.pendingQr(), it) })
     }
     var status by remember { mutableStateOf(if (ticket != null) "检测到刚才的微信授权仍在有效期内，等待确认…" else "") }
     var error by remember { mutableStateOf("") }
@@ -157,11 +157,11 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                 val pending = store.pendingLogin()
                 if (pending != null) {
                     val (pendingRegion, pendingToken) = pending
-                    if (ticket?.token != pendingToken) ticket = YktQrTicket("", pendingToken)
+                    if (ticket?.token != pendingToken) ticket = YktQrTicket(store.pendingQr(), pendingToken)
                     val cameFromWeChat = awaitingReturn
                     status = if (cameFromWeChat) "已回到小U，正在确认微信授权…" else "正在确认登录结果…"
                     awaitingReturn = false
-                    // 回前台必须强制探测一次，不能因为 3 秒节流把这次确认跳过。
+                    // 回前台取消可能已被系统掐断的旧连接，用同一 token 重连唯一一条长轮询。
                     YktLoginPoller.recheck(context, pendingRegion, pendingToken, force = true)
                 }
             }
@@ -224,7 +224,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                 scope.launch {
                     try {
                         val got = YktClient.requestQr(region)
-                        store.savePending(region, got.token)
+                        store.savePending(region, got.token, got.qrContent)
                         status = "等待微信确认登录…"
                         ticket = got
                         busy = false
@@ -282,6 +282,9 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                     scope.launch {
                         delay(8_000)
                         refreshing = false
+                        if (!store.loggedIn && ticket?.token == t.token) {
+                            status = "暂未确认到登录结果：请确认微信端已显示授权成功，再点一次刷新"
+                        }
                     }
                 },
                 enabled = !refreshing,
