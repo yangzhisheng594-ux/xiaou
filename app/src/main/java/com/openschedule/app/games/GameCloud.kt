@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -52,10 +53,24 @@ object GameCloud {
 object GamesApi {
     private val client = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .callTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .callTimeout(9, TimeUnit.SECONDS)
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    /** 跨境公网偶发丢包：普通读请求和房间操作自动重试一次，首次失败 350ms 后重发。 */
+    private fun execute(req: Request, retries: Int): Response {
+        var last: IOException? = null
+        for (attempt in 0..retries) {
+            try {
+                return client.newCall(req).execute()
+            } catch (e: IOException) {
+                last = e
+                if (attempt < retries) Thread.sleep(350)
+            }
+        }
+        throw last ?: IOException("network")
+    }
 
     data class BoardEntry(val rank: Int, val name: String, val score: Int, val updatedAt: Long, val me: Boolean)
     data class Board(val list: List<BoardEntry>, val me: BoardEntry?)
@@ -63,16 +78,16 @@ object GamesApi {
 
     private fun get(path: String): JSONObject {
         val req = Request.Builder().url(GameCloud.baseUrl + path).get().build()
-        client.newCall(req).execute().use { resp ->
+        execute(req, retries = 1).use { resp ->
             val obj = parse(readTextLimited(resp.body, MAX_JSON_BYTES))
             if (!resp.isSuccessful || !obj.optBoolean("ok")) throw IllegalStateException(obj.optString("error", "http_${resp.code}"))
             return obj
         }
     }
 
-    private fun post(path: String, body: JSONObject): JSONObject {
+    private fun post(path: String, body: JSONObject, retries: Int = 0): JSONObject {
         val req = Request.Builder().url(GameCloud.baseUrl + path).post(body.toString().toRequestBody(jsonType)).build()
-        client.newCall(req).execute().use { resp ->
+        execute(req, retries = retries).use { resp ->
             val obj = parse(readTextLimited(resp.body, MAX_JSON_BYTES))
             if (!resp.isSuccessful || !obj.optBoolean("ok")) throw IllegalStateException(obj.optString("error", "http_${resp.code}"))
             return obj
@@ -333,7 +348,7 @@ object GamesApi {
             .put("maxPlayers", maxPlayers)
             .put("teamSize", teamSize)
             .put("title", title)
-        parseRoom(post("/rooms/create", body))
+        parseRoom(post("/rooms/create", body, retries = 1))
     }
 
     fun listRooms(uid: String, game: String = "gomoku"): Result<List<RoomSummary>> = runCatching {
@@ -359,7 +374,7 @@ object GamesApi {
     }
 
     fun joinRoom(code: String, uid: String, name: String): Result<RoomState> = runCatching {
-        parseRoom(post("/rooms/join", JSONObject().put("code", code).put("uid", uid).put("name", name)))
+        parseRoom(post("/rooms/join", JSONObject().put("code", code).put("uid", uid).put("name", name), retries = 1))
     }
 
     fun roomState(code: String, uid: String): Result<RoomState> = runCatching {
@@ -382,12 +397,12 @@ object GamesApi {
     }
 
     fun roomResign(code: String, uid: String): Result<Unit> = runCatching {
-        post("/rooms/resign", JSONObject().put("code", code).put("uid", uid))
+        post("/rooms/resign", JSONObject().put("code", code).put("uid", uid), retries = 1)
         Unit
     }
 
     fun roomLeave(code: String, uid: String): Result<Unit> = runCatching {
-        post("/rooms/leave", JSONObject().put("code", code).put("uid", uid))
+        post("/rooms/leave", JSONObject().put("code", code).put("uid", uid), retries = 1)
         Unit
     }
 
