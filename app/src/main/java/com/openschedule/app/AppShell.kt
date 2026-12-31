@@ -475,8 +475,13 @@ fun AppShell(
     var enrollOpen by rememberSaveable { mutableStateOf(false) }
     val yktSessionStore = remember(context) { com.openschedule.yuketang.YktSessionStore(context) }
     // 去微信扫码返回时 Activity 可能被系统回收重建：有未完成授权或后台刚完成登录，自动回到雨课堂页。
+    // 同一个 pending token 只自动拉回一次，用户按返回离开后不再每次回前台都被强行拽回雨课堂。
+    var yktAutoOpenedKey by remember { mutableStateOf<String?>(null) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        if (!yktOpen && (yktSessionStore.pendingLogin() != null || yktSessionStore.hasUnseenLogin())) {
+        val pending = yktSessionStore.pendingLogin()
+        val autoKey = pending?.second ?: if (yktSessionStore.hasUnseenLogin()) "unseen" else null
+        if (!yktOpen && autoKey != null && autoKey != yktAutoOpenedKey) {
+            yktAutoOpenedKey = autoKey
             yktOpen = true
         }
         onPauseOrDispose {}
@@ -572,8 +577,11 @@ fun AppShell(
         val host = uri.host.orEmpty().lowercase()
         val isHzau = host == "hzau.edu.cn" || host.endsWith(".hzau.edu.cn")
         if ((scheme == "http" || scheme == "https") && isHzau) {
+            // 浏览器是独立覆盖层，不走卡片缩放转场；清掉刚才 BentoCard 登记的起点，避免下一次进二级页错用。
+            CardZoomOrigins.discardPending()
             browserUrl = url
         } else if (!openSchoolUrl(context, url)) {
+            CardZoomOrigins.discardPending()
             browserUrl = url
         }
     }
@@ -1011,7 +1019,6 @@ fun AppShell(
             ) { innerPadding ->
                 val currentPage = when {
                     yktOpen -> ShellPageState(key = "ykt", depth = 2, yktOpen = true)
-                    browserUrl != null -> ShellPageState(key = "browser", depth = 2, browserUrl = browserUrl)
                     openNativeId != null -> ShellPageState(key = "native:$openNativeId", depth = 2, openNativeId = openNativeId)
                     openModuleId != null -> ShellPageState(key = "module:$openModuleId", depth = 2, openModuleId = openModuleId)
                     wallpaperOpen -> ShellPageState(key = "wallpaper", depth = 2, wallpaperOpen = true)
@@ -1051,17 +1058,6 @@ fun AppShell(
                     Box(Modifier.fillMaxSize().padding(innerPadding)) {
                     when {
                         page.yktOpen -> YuketangScreen { yktOpen = false }
-                        page.browserUrl != null -> CampusBrowser(
-                            start = page.browserUrl,
-                            close = { browserUrl = null },
-                            autofillUsername = campusAccount.username,
-                            autofillPassword = campusAccount.password,
-                            casTgc = campusAccount.casTgc,
-                            onCasTgc = { tgc ->
-                                graph.campusAccountStore.putSharedKey(CampusAccountStore.KEY_CAS_TGC, tgc)
-                            },
-                            onNeedTgc = { graph.campusAccountStore.ensureCasTgc() },
-                        )
                         page.openNativeId != null -> {
                             val plugin = nativePlugins.firstOrNull { it.id == page.openNativeId }
                             NativePluginScreen(
@@ -1138,6 +1134,28 @@ fun AppShell(
                             destination.content()
                         }
                     }
+                    }
+                  }
+                  // 校园网页独立覆盖在页面之上：不再塞进 CardZoomHost 的 graphicsLayer 转场槽位。
+                  // 内嵌 WebView 是真实 Android View，放在转场层里会被缩放/透明合成裁掉或闪屏，直接铺满最稳。
+                  browserUrl?.let { url ->
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        CampusBrowser(
+                            start = url,
+                            close = { browserUrl = null },
+                            autofillUsername = campusAccount.username,
+                            autofillPassword = campusAccount.password,
+                            casTgc = campusAccount.casTgc,
+                            onCasTgc = { tgc ->
+                                graph.campusAccountStore.putSharedKey(CampusAccountStore.KEY_CAS_TGC, tgc)
+                            },
+                            onNeedTgc = { graph.campusAccountStore.ensureCasTgc() },
+                        )
                     }
                   }
                 }
@@ -1987,7 +2005,6 @@ private data class ShellPageState(
     val depth: Int,
     val destId: String = "",
     val yktOpen: Boolean = false,
-    val browserUrl: String? = null,
     val openNativeId: String? = null,
     val openModuleId: String? = null,
     val wallpaperOpen: Boolean = false,
