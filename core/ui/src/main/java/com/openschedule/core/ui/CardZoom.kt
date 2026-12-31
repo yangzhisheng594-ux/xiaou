@@ -113,6 +113,11 @@ object CardZoomOrigins {
         directSwitchAt = android.os.SystemClock.uptimeMillis()
     }
 
+    /** 不播卡片缩放的覆盖层页面（如校园浏览器）打开时，丢弃原卡登记的起点。 */
+    fun discardPending() {
+        pending = null
+    }
+
     internal fun consume(): CardZoomOrigin? {
         val value = pending
         pending = null
