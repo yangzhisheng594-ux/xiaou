@@ -18,9 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,43 +118,40 @@ internal fun rememberCardPressFade(interaction: MutableInteractionSource): Float
     return alpha
 }
 
-/** 卡片依次淡入上浮；返回小游戏页时也会重新触发。 */
+/** 卡片首次进入时依次淡入上浮；返回列表时沿用已完成状态，避免重播造成白屏。 */
 @Composable
 internal fun GameFadeIn(
     index: Int,
     modifier: Modifier = Modifier,
-    revealKey: Any = Unit,
     content: @Composable () -> Unit,
 ) {
-    key(revealKey) {
-        var shown by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            if (index > 0) delay(index * 42L)
-            shown = true
-        }
-        val alpha by animateFloatAsState(
-            targetValue = if (shown) 1f else 0f,
-            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-            label = "gameFadeAlpha",
-        )
-        val scale by animateFloatAsState(
-            targetValue = if (shown) 1f else 0.97f,
-            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-            label = "gameFadeScale",
-        )
-        val rise = with(LocalDensity.current) { 12.dp.toPx() }
-        val offset by animateFloatAsState(
-            targetValue = if (shown) 0f else rise,
-            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-            label = "gameFadeRise",
-        )
-        Box(modifier.graphicsLayer {
-            this.alpha = alpha
-            scaleX = scale
-            scaleY = scale
-            translationY = offset
-        }) { content() }
+    var shown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (index > 0) delay(index * 42L)
+        shown = true
     }
+    val alpha by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "gameFadeAlpha",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (shown) 1f else 0.97f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "gameFadeScale",
+    )
+    val rise = with(LocalDensity.current) { 12.dp.toPx() }
+    val offset by animateFloatAsState(
+        targetValue = if (shown) 0f else rise,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "gameFadeRise",
+    )
+    Box(modifier.graphicsLayer {
+        this.alpha = alpha
+        scaleX = scale
+        scaleY = scale
+        translationY = offset
+    }) { content() }
 }
 
 /** 非官方/作者作品的通用图标：用作品名首字 + 独立渐变色，保证不靠点开也能区分。 */

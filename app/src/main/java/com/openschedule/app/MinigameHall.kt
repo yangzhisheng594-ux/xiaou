@@ -113,7 +113,7 @@ private data class MallGridEntry(
  * 卡片按岱宗盒子低饱和双色色卡 + 按压回弹 + 错峰淡入；作者作品从「作者作品入驻」进入。
  */
 @Composable
-internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit = {}, revealKey: Int = 0) {
+internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { MinigameStore(context) }
     val scope = rememberCoroutineScope()
@@ -355,7 +355,7 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
                         entries.chunked(2).forEachIndexed { rowIndex, row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 row.forEachIndexed { colIndex, entry ->
-                                    GameFadeIn(rowIndex * 2 + colIndex, Modifier.weight(1f), revealKey) {
+                                    GameFadeIn(rowIndex * 2 + colIndex, Modifier.weight(1f)) {
                                         MallGameCard(entry, Modifier.fillMaxWidth())
                                     }
                                 }
@@ -367,7 +367,7 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
                         }
 
                         MallSectionLabel("创作者")
-                        GameFadeIn(entries.size.coerceAtMost(10), Modifier.fillMaxWidth(), revealKey) {
+                        GameFadeIn(entries.size.coerceAtMost(10), Modifier.fillMaxWidth()) {
                             MallCreatorCard(onClick = { authorMode = true })
                         }
                     }

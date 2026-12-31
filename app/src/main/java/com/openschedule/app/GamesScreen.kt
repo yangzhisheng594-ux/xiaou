@@ -106,8 +106,6 @@ internal fun GamesScreen(onBack: () -> Unit) {
         com.openschedule.app.hop.GameSound.prepare()
     }
     var game by rememberSaveable { mutableStateOf("") }
-    var routeReveal by rememberSaveable { mutableStateOf(0) }
-    LaunchedEffect(game) { routeReveal += 1 }
     val playingGame = game.isNotEmpty() && game != "minigames"
     val exitGuard = rememberDoubleBackExitState(game)
     BackHandler(game.isNotEmpty()) {
@@ -136,9 +134,9 @@ internal fun GamesScreen(onBack: () -> Unit) {
                 "go" -> GoGameScreen(onBack = { game = "" })
                 "memory" -> MemoryGame(onBack = { game = "" })
                 "reaction" -> ReactionGame(onBack = { game = "" })
-                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id -> game = if (id == "hop") "mall/hop" else id }, revealKey = routeReveal)
+                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id -> game = if (id == "hop") "mall/hop" else id })
                 "drop2026" -> NewYearGameScreen(onBack = { game = "" })
-                else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll, revealKey = routeReveal)
+                else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
             }
         }
         DoubleBackExitHint(
@@ -158,7 +156,7 @@ private data class GameItem(
 )
 
 @Composable
-private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState, revealKey: Int) {
+private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val arcade = listOf(
@@ -217,7 +215,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         CampusTitle("小游戏", onBack, trailing = { GameSoundHubToggle() })
         // 元旦限定：点掉 2026（内置 H5 小游戏，15 秒一局）
         val drop2026Best = prefs.getInt("minigame_best_${com.openschedule.app.games.MinigameStore.DROP2026_ID}", 0)
-        GameFadeIn(0, Modifier.fillMaxWidth(), revealKey) {
+        GameFadeIn(0, Modifier.fillMaxWidth()) {
             GameFeatureCard(
                 title = "点掉 2026",
                 subtitle = "元旦限定 · 15 秒一局",
@@ -229,7 +227,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         }
         // 2048 主推大卡：整卡彩色渐变 + 右下角游戏专属图标
         val best2048 = prefs.getInt("best_2048", 0)
-        GameFadeIn(1, Modifier.fillMaxWidth(), revealKey) {
+        GameFadeIn(1, Modifier.fillMaxWidth()) {
             GameFeatureCard(
                 title = "合成华农",
                 subtitle = "2048 · 华农风物",
@@ -242,7 +240,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         arcade.chunked(2).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEachIndexed { colIndex, item ->
-                    GameFadeIn(2 + rowIndex * 2 + colIndex, Modifier.weight(1f), revealKey) {
+                    GameFadeIn(2 + rowIndex * 2 + colIndex, Modifier.weight(1f)) {
                         GameColorCard(item, Modifier.fillMaxWidth()) { open(item.id) }
                     }
                 }
@@ -262,7 +260,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         boards.chunked(2).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEachIndexed { colIndex, item ->
-                    GameFadeIn(2 + arcade.size + rowIndex * 2 + colIndex, Modifier.weight(1f), revealKey) {
+                    GameFadeIn(2 + arcade.size + rowIndex * 2 + colIndex, Modifier.weight(1f)) {
                         GameColorCard(item, Modifier.fillMaxWidth()) { open(item.id) }
                     }
                 }
