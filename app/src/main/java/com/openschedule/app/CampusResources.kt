@@ -88,60 +88,78 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
     if (feedback && guide != null) com.openschedule.feature.settings.FeedbackDialog("小U指南纠错 · ${guide.title}") { feedback = false }
     val listScroll = rememberScrollState()
     val scroll = if (guide == null) listScroll else rememberScrollState()
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val dark = com.openschedule.core.ui.LocalIsDarkTheme.current
+    val pageBg = if (dark) Color.Black else Color(0xFFF7F7F7)
+    val cardBg = if (dark) Color(0xFF1B1F26) else Color.White
+    val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.fillMaxSize().background(pageBg).verticalScroll(scroll).padding(18.dp).padding(bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         CampusTitle(guide?.title ?: "办事指南", close)
         if (guide == null) {
-            guides.forEachIndexed { i, g ->
-                val color = tone(i)
-                Surface(
-                    onClick = { index = i },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = lerp(MaterialTheme.colorScheme.surface, color, 0.09f),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(2.dp))
-                            Text(g.audience, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    guides.forEachIndexed { i, g ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { index = i }.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(2.dp))
+                                Text(g.audience, fontSize = 13.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                null,
+                                Modifier.size(18.dp),
+                                tint = muted.copy(alpha = 0.55f),
+                            )
                         }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (i != guides.lastIndex) {
+                            HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = divider)
+                        }
                     }
                 }
             }
         } else {
-            val accent = tone(0)
             val steps = remember(guide.steps) {
                 guide.steps.lines().map { it.trim() }.filter { it.isNotBlank() }
                     .map { it.replaceFirst(Regex("^\\d+[.、．]\\s*"), "") }
             }
-            Text(guide.audience, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(guide.audience, fontSize = 14.sp, color = muted, modifier = Modifier.padding(horizontal = 4.dp))
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("准备", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("准备", fontSize = 12.sp, color = muted)
                     Text(guide.materials, fontSize = 15.sp, lineHeight = 21.sp)
                 }
             }
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = lerp(MaterialTheme.colorScheme.surface, accent, 0.09f),
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     steps.forEachIndexed { i, step ->
                         Row(verticalAlignment = Alignment.Top) {
                             Box(
-                                Modifier.size(24.dp).background(accent, CircleShape),
+                                Modifier.size(22.dp).background(
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                                    CircleShape,
+                                ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("${i + 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("${i + 1}", color = muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
                             Spacer(Modifier.width(10.dp))
                             Text(step, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f))
@@ -150,25 +168,37 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
                 }
             }
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = lerp(MaterialTheme.colorScheme.surface, tone(3), 0.10f),
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Info, null, Modifier.size(18.dp), tint = tone(3))
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.Top) {
+                    Icon(
+                        Icons.Rounded.Info,
+                        null,
+                        Modifier.padding(top = 2.dp).size(15.dp),
+                        tint = muted,
+                    )
                     Spacer(Modifier.width(8.dp))
-                    Text(guide.caution, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                    Text(guide.caution, fontSize = 13.sp, lineHeight = 19.sp, color = muted, modifier = Modifier.weight(1f))
                 }
             }
             Button(
                 { open(guide.url) },
                 Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
-            ) { Text("打开入口", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-            Row {
-                TextButton({ ask("怎么办理${guide.title}？") }) { Text("问小U") }
-                TextButton({ feedback = true }) { Text("反馈错误") }
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.onSurface,
+                    contentColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) { Text("打开入口", fontSize = 16.sp, fontWeight = FontWeight.Medium) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton({ ask("怎么办理${guide.title}？") }) {
+                    Text("问小U", color = muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                TextButton({ feedback = true }) {
+                    Text("反馈错误", color = muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
     }
