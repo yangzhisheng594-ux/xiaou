@@ -202,7 +202,7 @@ internal fun AssistantOverlay(
                         scaleX = ballScale
                         scaleY = ballScale
                     }
-                    .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
+                    .xiaouGlow(CircleShape, Color(0xFF4C8DFF), elevation = 20.dp, alpha = 0.58f)
                     .clip(CircleShape)
                     .background(XiaouBlue)
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",

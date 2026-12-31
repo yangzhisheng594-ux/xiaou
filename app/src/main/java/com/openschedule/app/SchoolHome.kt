@@ -138,6 +138,7 @@ private fun GlassRoundButton(icon: ImageVector, label: String, badge: Boolean = 
             size = 48.dp,
             iconSize = 21.dp,
             badge = badge,
+            glow = true,
         )
     }
 }

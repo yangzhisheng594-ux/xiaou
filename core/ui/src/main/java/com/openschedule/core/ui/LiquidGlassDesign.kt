@@ -276,6 +276,7 @@ fun LiquidGlassIconButton(
     glow: Boolean = false
 ) {
     val isDark = LocalIsDarkTheme.current
+    val accent = LocalBrandAccent.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
@@ -295,11 +296,11 @@ fun LiquidGlassIconButton(
                 scaleY = scale
             }
             .shadow(
-                elevation = if (isDark) 1.dp else 1.5.dp,
+                elevation = if (glow) 16.dp else if (isDark) 1.dp else 1.5.dp,
                 shape = CircleShape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.02f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.04f)
+                ambientColor = if (glow) accent.copy(alpha = if (isDark) 0.55f else 0.42f) else Color.Black.copy(alpha = if (isDark) 0.16f else 0.02f),
+                spotColor = if (glow) accent.copy(alpha = if (isDark) 0.60f else 0.48f) else Color.Black.copy(alpha = if (isDark) 0.24f else 0.04f)
             )
             .liquidGlassFill(CircleShape, alpha = 0.94f, glow = glow, pressed = pressed)
             .clickable(
