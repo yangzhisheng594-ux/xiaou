@@ -34,13 +34,13 @@ class NewYearShareTest {
         assertTrue(fireworks.contains("烟花"))
         assertTrue(fireworks.contains(NewYearShare.DOWNLOAD_URL))
 
-        val win = NewYearShare.captionForGame("阿胜", "2027 上岸战机", 1234, cleared = true)
+        val win = NewYearShare.captionForGame("阿胜", "雷霆战机甲", 1234, cleared = true)
         assertTrue(win.contains("阿胜"))
         assertTrue(win.contains("通关 2027"))
         assertTrue(win.contains("1234"))
         assertTrue(win.contains(NewYearShare.DOWNLOAD_URL))
 
-        val fail = NewYearShare.captionForGame("阿胜", "2027 上岸战机", 88, cleared = false)
+        val fail = NewYearShare.captionForGame("阿胜", "雷霆战机甲", 88, cleared = false)
         assertTrue(fail.contains("88"))
         assertFalse(fail.contains("通关 2027"))
         assertTrue(fail.contains(NewYearShare.DOWNLOAD_URL))
@@ -53,5 +53,21 @@ class NewYearShareTest {
         val peak = samples.maxOf { abs(it) }
         assertTrue("peak=$peak", peak > 0.5f)
         assertTrue(samples.all { it.isFinite() })
+    }
+
+    @Test
+    fun arcadeSoundsAreAudibleAndFinite() {
+        val ranges = mapOf(
+            Sfx.LASER to 3000..5000,
+            Sfx.BOOM to 15000..22000,
+            Sfx.POWERUP to 12000..18000,
+        )
+        for ((sfx, range) in ranges) {
+            val samples = Synth.make(sfx)
+            assertTrue("$sfx size=${samples.size}", samples.size in range)
+            val peak = samples.maxOf { abs(it) }
+            assertTrue("$sfx peak=$peak", peak > 0.4f)
+            assertTrue("$sfx finite", samples.all { it.isFinite() })
+        }
     }
 }

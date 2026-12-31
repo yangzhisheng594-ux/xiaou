@@ -694,7 +694,7 @@ internal fun MomentShareDialog(
                     )
                     Spacer(Modifier.height(10.dp))
                     Box(
-                        Modifier.fillMaxWidth().height(352.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF10132A)),
+                        Modifier.fillMaxWidth().height(352.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF0C0D10)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (imageBitmap != null) {

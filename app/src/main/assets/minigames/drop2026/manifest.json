@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "id": "youyou.newyear.drop2026",
-  "name": "2027 上岸战机",
-  "version": "1.2.0",
+  "name": "雷霆战机甲",
+  "version": "2.0.0",
   "author": "小U官方",
   "entry": "index.html",
   "icon": "",
-  "description": "拖动小U战机自动开火：打爆挂科、G点1.0 等坏词，吃满绩回血、满分加火力，2 分钟打到 2027 全屏放烟花通关",
+  "description": "像素雷霆战机甲：打爆挂科、G点1.0 等坏词，吃满绩回血、满分加火力，2 分钟全屏连环爆炸打到 2027",
   "orientation": "portrait",
   "permissions": ["sound", "haptic", "score"],
   "network": false

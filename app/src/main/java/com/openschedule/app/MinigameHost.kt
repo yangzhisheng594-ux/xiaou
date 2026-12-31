@@ -66,6 +66,7 @@ import com.openschedule.app.newyear.MomentShareDialog
 import com.openschedule.app.newyear.MomentShareRequest
 import com.openschedule.app.newyear.NewYearCards
 import com.openschedule.app.newyear.NewYearShare
+import com.openschedule.core.ui.LocalFloatingNavSpace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -137,35 +138,26 @@ internal fun MinigameHostScreen(manifest: MinigameManifest, dir: File, onBack: (
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 16.dp)) {
+        Column(
+            Modifier.fillMaxSize()
+                .padding(horizontal = 14.dp)
+                .padding(top = 6.dp, bottom = LocalFloatingNavSpace.current + 4.dp),
+        ) {
             CampusTitle(manifest.name, { latestBack() }, trailing = {
-                Text("最高 $best", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(2.dp))
-                GameSoundToggleButton()
-            })
-            Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "作者：${manifest.author} · 玩家小游戏",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                )
                 runScore?.let { score ->
                     TextButton(
                         onClick = { openMomentShare(score, runCleared) },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     ) {
-                        Icon(Icons.Rounded.Share, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("发朋友圈", fontSize = 13.sp)
+                        Icon(Icons.Rounded.Share, "发朋友圈", Modifier.size(19.dp))
                     }
                 }
-            }
-            Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFF0B1226))) {
+                GameSoundToggleButton(size = 32.dp)
+            })
+            Box(
+                Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B1226)),
+            ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->

@@ -2,95 +2,73 @@ package com.openschedule.app.newyear
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
+import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import java.util.Random
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
-/** 跨年分享卡：用 Android Canvas 直接画 1080 宽的竖版长图，不依赖 Compose 截图环境。 */
+/**
+ * 跨年分享卡：白纸深墨的编辑部海报版式，参考岱宗盒子 `MealReportPoster` 的纸墨体系：
+ * 左对齐刊头 → 粗墨线 → 大标题 → 主题色大数字 → 细线数据栏 → 落款二维码。
+ * 不用深色渐变、霓虹光晕和星星。
+ */
 internal object NewYearCards {
     const val W = 1080
     const val H = 1920
 
-    private const val GOLD = 0xFFF5C451.toInt()
+    private const val MARGIN = 84f
     private const val WHITE = 0xFFFFFFFF.toInt()
-    private const val MUTED = 0xFFB9C2DA.toInt()
-    private const val SOFT = 0xFFD7DCF0.toInt()
-    private const val GREEN = 0xFF34D399.toInt()
+    private const val URL_LABEL = NewYearShare.SITE_LABEL
 
-    private fun tp(size: Float, color: Int, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT): TextPaint =
-        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = size
-            this.color = color
-            this.textAlign = align
-            typeface = if (bold) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
-        }
+    // 纸墨取色同岱宗盒子：纸面掺 5% 主题色，内嵌块掺 11%，强调色只用于数字、刊头和落款。
+    private val ACCENT = 0xFF2F6BFF.toInt()
+    private val PAPER = mix(0xFFF7F6F3.toInt(), ACCENT, 0.05f)
+    private val PAPER_INSET = mix(0xFFF7F6F3.toInt(), ACCENT, 0.11f)
+    private val INK = 0xFF1F1B16.toInt()
+    private val INK_MUTED = 0xFF6E665B.toInt()
+    private val RULE = 0x331F1B16.toInt()
 
-    private fun fill(color: Int): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; style = Paint.Style.FILL }
+    private fun mix(from: Int, to: Int, t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        val r = (Color.red(from) * (1 - k) + Color.red(to) * k).toInt()
+        val g = (Color.green(from) * (1 - k) + Color.green(to) * k).toInt()
+        val b = (Color.blue(from) * (1 - k) + Color.blue(to) * k).toInt()
+        return Color.rgb(r, g, b)
+    }
+
+    private fun tp(
+        size: Float,
+        color: Int,
+        bold: Boolean = false,
+        align: Paint.Align = Paint.Align.LEFT,
+        spacing: Float = 0f,
+    ): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size
+        this.color = color
+        this.textAlign = align
+        letterSpacing = spacing
+        typeface = if (bold) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
+    }
+
+    private fun fill(color: Int): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        style = Paint.Style.FILL
+    }
+
     private fun stroke(color: Int, width: Float): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color; style = Paint.Style.STROKE; strokeWidth = width
+        this.color = color
+        style = Paint.Style.STROKE
+        strokeWidth = width
     }
 
-    private fun newCardCanvas(height: Int): Pair<Bitmap, Canvas> {
-        val bmp = Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888)
+    private fun paperCanvas(): Pair<Bitmap, Canvas> {
+        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val bg = Paint().apply {
-            shader = LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                intArrayOf(0xFF0B1026.toInt(), 0xFF1B1F4B.toInt(), 0xFF3B1D63.toInt()),
-                floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP,
-            )
-        }
-        c.drawRect(0f, 0f, W.toFloat(), height.toFloat(), bg)
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                W * 0.86f, height * 0.12f, 420f,
-                intArrayOf(0x55F5C451, 0x00F5C451), null, Shader.TileMode.CLAMP,
-            )
-        }
-        c.drawCircle(W * 0.86f, height * 0.12f, 420f, glow)
-        val rnd = Random(2027L)
-        val star = Paint(Paint.ANTI_ALIAS_FLAG)
-        repeat(70) {
-            star.color = if (it % 5 == 0) 0x66F5C451 else 0x33FFFFFF
-            c.drawCircle(rnd.nextFloat() * W, rnd.nextFloat() * height * 0.9f, 1.5f + rnd.nextFloat() * 3.5f, star)
-        }
+        c.drawColor(PAPER)
         return bmp to c
-    }
-
-    private fun Canvas.center(text: String, cx: Float, baseline: Float, p: TextPaint) {
-        val old = p.textAlign
-        p.textAlign = Paint.Align.CENTER
-        drawText(text, cx, baseline, p)
-        p.textAlign = old
-    }
-
-    private fun Canvas.wrap(
-        text: String, top: Float, width: Int, p: TextPaint,
-        align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, lineMult: Float = 1f,
-    ): Float {
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, p, width)
-            .setAlignment(align).setIncludePad(false).setLineSpacing(0f, lineMult).build()
-        save()
-        translate((W - width) / 2f, top)
-        layout.draw(this)
-        restore()
-        return top + layout.height
-    }
-
-    private fun String.ellipsizeCodePoints(max: Int): String {
-        val count = codePointCount(0, length)
-        if (count <= max) return this
-        return substring(0, offsetByCodePoints(0, max - 1)) + "…"
     }
 
     private fun ellipsizeToWidth(text: String, paint: TextPaint, maxWidth: Float): String {
@@ -101,268 +79,253 @@ internal object NewYearCards {
         return text.substring(0, end).trimEnd() + "…"
     }
 
-    private fun Canvas.drawQr(qr: Bitmap, left: Float, top: Float, size: Float) {
-        drawRoundRect(RectF(left, top, left + size, top + size), 30f, 30f, fill(WHITE))
-        val pad = size * 0.055f
-        val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
-        drawBitmap(qr, null, RectF(left + pad, top + pad, left + size - pad, top + size - pad), bmpPaint)
+    private fun fitTextSize(text: String, base: Float, maxWidth: Float, bold: Boolean = true): Float {
+        if (text.isEmpty()) return base
+        val w = tp(base, INK, bold).measureText(text)
+        return if (w <= maxWidth) base else (base * maxWidth / w).coerceAtLeast(26f)
     }
 
-    /** 卡片底部：二维码 + 扫码文案。 */
-    private fun Canvas.footer(qr: Bitmap?, headline: String, sub: String) {
-        drawRect(80f, 1400f, W - 80f, 1403f, fill(0x33FFFFFF))
-        if (qr != null) drawQr(qr, 80f, 1450f, 330f)
-        qr?.recycle()
-        val tx = 470f
-        drawText(headline, tx, 1560f, tp(48f, WHITE, bold = true))
-        drawText(sub, tx, 1630f, tp(36f, GOLD))
-        drawText("github.com/yangzhisheng594-ux/xiaou", tx, 1690f, tp(27f, MUTED))
-        center("狮山欢乐节特别版 · 小U 跨年", W / 2f, 1870f, tp(28f, 0x80FFFFFF.toInt()))
+    private fun String.ellipsizeCodePoints(max: Int): String {
+        val count = codePointCount(0, length)
+        if (count <= max) return this
+        return substring(0, offsetByCodePoints(0, max - 1)) + "…"
+    }
+
+    private fun Canvas.paperHeader(left: String, right: String) {
+        drawText(left, MARGIN, 126f, tp(29f, ACCENT, bold = true, spacing = 0.06f))
+        drawText(right, W - MARGIN, 126f, tp(25f, INK_MUTED, align = Paint.Align.RIGHT))
+        drawRect(MARGIN, 156f, W - MARGIN, 161f, fill(INK))
+    }
+
+    private fun Canvas.sectionLabel(text: String) {
+        drawText(text, MARGIN, 236f, tp(28f, INK_MUTED))
+    }
+
+    private fun Canvas.headline(text: String, baseline: Float = 354f, maxSize: Float = 108f) {
+        val size = fitTextSize(text, maxSize, W - MARGIN * 2f)
+        drawText(text, MARGIN, baseline, tp(size, INK, bold = true))
+    }
+
+    private fun Canvas.byline(nickname: String, baseline: Float, prefix: String = "分享人") {
+        val prefixPaint = tp(28f, INK_MUTED)
+        drawText(prefix, MARGIN, baseline, prefixPaint)
+        val name = NewYearShare.cleanNickname(nickname).ifBlank { "华农同学" }
+        val namePaint = tp(38f, ACCENT, bold = true)
+        val textX = MARGIN + prefixPaint.measureText(prefix) + 16f
+        val shown = ellipsizeToWidth("@$name", namePaint, W - MARGIN - textX)
+        drawText(shown, textX, baseline, namePaint)
+    }
+
+    private fun Canvas.bigFigure(value: String, unit: String, baseline: Float, baseSize: Float) {
+        val unitPaint = tp(48f, INK, bold = true)
+        val unitWidth = if (unit.isBlank()) 0f else unitPaint.measureText(unit) + 18f
+        val size = fitTextSize(value, baseSize, W - MARGIN * 2f - unitWidth)
+        val valuePaint = tp(size, ACCENT, bold = true)
+        drawText(value, MARGIN, baseline, valuePaint)
+        if (unit.isNotBlank()) {
+            drawText(unit, MARGIN + valuePaint.measureText(value) + 18f, baseline - 14f, unitPaint)
+        }
+    }
+
+    private fun Canvas.captionLine(
+        text: String,
+        baseline: Float = 818f,
+        size: Float = 29f,
+        color: Int = INK_MUTED,
+        bold: Boolean = false,
+    ) {
+        drawText(text, MARGIN, baseline, tp(size, color, bold = bold))
+    }
+
+    private fun Canvas.metricCards(
+        cols: List<Triple<String, String, String>>,
+        top: Float,
+        bottom: Float,
+    ) {
+        if (cols.isEmpty()) return
+        val gap = 18f
+        val cardW = (W - MARGIN * 2f - gap * (cols.size - 1)) / cols.size
+        for (i in cols.indices) {
+            val (label, value, unit) = cols[i]
+            val left = MARGIN + i * (cardW + gap)
+            drawRoundRect(RectF(left, top, left + cardW, bottom), 26f, 26f, fill(PAPER_INSET))
+            drawText(label, left + 24f, top + 48f, tp(26f, INK_MUTED))
+            val valuePaint = tp(62f, INK, bold = true)
+            val unitPaint = tp(26f, INK_MUTED)
+            val base = bottom - 26f
+            drawText(value, left + 24f, base, valuePaint)
+            drawText(unit, left + 24f + valuePaint.measureText(value) + 8f, base - 2f, unitPaint)
+        }
+    }
+
+    private fun Canvas.posterItem(label: String, value: String, note: String, top: Float) {
+        drawRect(MARGIN, top, W - MARGIN, top + 2f, fill(RULE))
+        drawText(label, MARGIN, top + 58f, tp(28f, INK_MUTED))
+        val valuePaint = tp(40f, INK, bold = true)
+        val notePaint = tp(27f, INK_MUTED)
+        val x = MARGIN + 176f
+        val maxW = W - MARGIN - x
+        drawText(ellipsizeToWidth(value, valuePaint, maxW), x, top + 58f, valuePaint)
+        if (note.isNotBlank()) {
+            drawText(ellipsizeToWidth(note, notePaint, maxW), x, top + 104f, notePaint)
+        }
+    }
+
+    private fun Canvas.quoteBlock(text: String, baseline: Float, size: Float = 54f, color: Int = ACCENT) {
+        val paint = tp(fitTextSize(text, size, W - MARGIN * 2f), color, bold = true)
+        drawText(text, MARGIN, baseline, paint)
+    }
+
+    private fun Canvas.wrappedQuote(text: String, top: Float, width: Int = (W - MARGIN * 2f).toInt()) {
+        val p = tp(46f, INK, bold = true)
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, p, width)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setIncludePad(false)
+            .setLineSpacing(0f, 1.25f)
+            .build()
+        save()
+        translate(MARGIN, top)
+        layout.draw(this)
+        restore()
+    }
+
+    private fun Canvas.paperFooter(sub: String) {
+        drawRect(MARGIN, 1480f, W - MARGIN, 1482f, fill(RULE))
+        val qrSize = 260f
+        val qrTop = 1536f
+        val qr = NewYearShare.qrBitmap(NewYearShare.DOWNLOAD_URL, 320)
+        drawRect(MARGIN, qrTop, MARGIN + qrSize, qrTop + qrSize, fill(WHITE))
+        drawRect(MARGIN, qrTop, MARGIN + qrSize, qrTop + qrSize, stroke(RULE, 2f))
+        if (qr != null) {
+            val pad = 14f
+            val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
+            drawBitmap(
+                qr, null,
+                RectF(MARGIN + pad, qrTop + pad, MARGIN + qrSize - pad, qrTop + qrSize - pad),
+                bmpPaint,
+            )
+            qr.recycle()
+        }
+        val tx = MARGIN + qrSize + 44f
+        drawText("扫码下载小U", tx, qrTop + 70f, tp(50f, INK, bold = true))
+        drawText(sub, tx, qrTop + 130f, tp(31f, INK_MUTED))
+        drawText(URL_LABEL, tx, qrTop + 182f, tp(25f, ACCENT))
+        drawText("手机扫码 · 浏览器打开下载", tx, qrTop + 228f, tp(24f, INK_MUTED))
+        drawText("小U · 狮山欢乐节特别版", MARGIN, 1876f, tp(25f, INK_MUTED))
+        drawText("2027", W - MARGIN, 1876f, tp(30f, ACCENT, bold = true, align = Paint.Align.RIGHT))
     }
 
     /** 卡 1：2026 课表画像（9:16）。 */
     fun portraitCard(p: TimetablePortrait, verdict: String): Bitmap {
-        val (bmp, c) = newCardCanvas(H)
-        c.center("小U · 2026 课表画像", W / 2f, 150f, tp(40f, MUTED))
-        c.center("2026", W / 2f, 400f, tp(230f, GOLD, bold = true))
-        c.center("我的课表画像", W / 2f, 495f, tp(62f, WHITE, bold = true))
-        c.drawRect(80f, 545f, W - 80f, 548f, fill(0x33FFFFFF))
-
-        val cols = listOf(
-            Triple("${p.courseCount}", "门课", 230f),
-            Triple("${p.totalPeriods}", "节课 · 全年", 540f),
-            Triple("${p.heaviestWeek}", "节 · 最狠一周", 850f),
+        val (bmp, c) = paperCanvas()
+        c.paperHeader("XIAOU · 2026 COURSE REPORT", "2026")
+        c.sectionLabel("2026 课表画像")
+        c.headline("我的课表画像")
+        c.bigFigure("${p.totalPeriods}", "节课", 754f, 250f)
+        c.captionLine("${p.courseCount} 门课 · 跑过 ${p.buildingCount} 栋教学楼 · 约 ${p.totalHours} 小时")
+        c.metricCards(
+            listOf(
+                Triple("课程", "${p.courseCount}", "门"),
+                Triple("最狠一周", "${p.heaviestWeek}", "节"),
+                Triple("早八", "${p.earlyWeeks}", "周"),
+            ),
+            top = 910f, bottom = 1060f,
         )
-        for ((value, label, cx) in cols) {
-            c.center(value, cx, 720f, tp(112f, WHITE, bold = true))
-            c.center(label, cx, 778f, tp(30f, MUTED))
-        }
-        c.drawRect(80f, 840f, W - 80f, 843f, fill(0x26FFFFFF))
-        c.center("最早 ${p.earliestStart} · 最晚 ${p.latestEnd} · 最长连堂 ${p.longestStreak} 节", W / 2f, 930f, tp(38f, SOFT))
-        c.center("跑过 ${p.buildingCount} 栋教学楼 · ${p.earlyWeeks} 周有早八 · 约 ${p.totalHours} 小时", W / 2f, 1000f, tp(38f, SOFT))
-
-        c.wrap("「$verdict」", 1080f, 920, tp(50f, WHITE, bold = true), Layout.Alignment.ALIGN_CENTER, 1.25f)
-
-        c.footer(NewYearShare.qrBitmap(NewYearShare.DOWNLOAD_URL, 360), "小U · 华农校园助手", "扫码生成你的 2026 课表画像")
+        c.posterItem(
+            "作息", "最早 ${p.earliestStart} · 最晚 ${p.latestEnd}",
+            "最长连堂 ${p.longestStreak} 节 · 全年 ${p.totalPeriods} 节", 1112f,
+        )
+        c.wrappedQuote("「$verdict」", 1270f)
+        c.paperFooter("扫码生成你的 2026 课表画像")
         return bmp
     }
 
     /** 卡 2：期末作战图（课表课程名 × materials.json）。 */
     fun examBattleCard(summary: BattleSummary): Bitmap {
-        val (bmp, c) = newCardCanvas(H)
-        c.center("小U · 期末作战图", W / 2f, 150f, tp(40f, MUTED))
-        c.center("期末作战图", W / 2f, 295f, tp(108f, WHITE, bold = true))
-        c.center(
-            "${summary.totalCourses} 门课 · ${summary.coveredCourses} 门有资料 · 共 ${summary.totalLinks} 条",
-            W / 2f, 375f, tp(40f, GOLD),
-        )
-        c.drawRect(80f, 425f, W - 80f, 428f, fill(0x33FFFFFF))
-
+        val (bmp, c) = paperCanvas()
+        c.paperHeader("XIAOU · FINAL BATTLE MAP", "2026—2027")
+        c.sectionLabel("期末作战图")
+        c.headline("期末作战图")
+        c.bigFigure("${summary.totalLinks}", "条资料", 754f, 250f)
+        c.captionLine("${summary.totalCourses} 门课 · ${summary.coveredCourses} 门有资料 · 共 ${summary.totalLinks} 条")
         val rows = summary.rows
         if (rows.isEmpty()) {
-            c.center("课表里还没有课。2027 再来。", W / 2f, 640f, tp(46f, MUTED))
+            c.drawText("课表里还没有课。2027 再来。", MARGIN, 1010f, tp(44f, INK_MUTED))
+            c.captionLine("数据来自小U资料库 · 对不上的课标「暂无」", 1440f, 27f)
         } else {
-            val maxRows = 10
-            var y = 505f
-            val rowH = 82f
+            val maxRows = 8
+            var y = 890f
+            val rowH = 66f
             for (r in rows.take(maxRows)) {
-                val dotY = y - 15f
-                if (r.hasMaterials) c.drawCircle(112f, dotY, 15f, fill(GREEN)) else c.drawCircle(112f, dotY, 13f, stroke(0x66FFFFFF, 4f))
+                c.drawRect(MARGIN, y, W - MARGIN, y + 2f, fill(RULE))
+                val dotY = y + 36f
+                if (r.hasMaterials) c.drawCircle(MARGIN + 10f, dotY, 11f, fill(ACCENT))
+                else c.drawCircle(MARGIN + 10f, dotY, 10f, stroke(RULE, 4f))
                 val right = if (r.hasMaterials) {
                     "资料 ${r.links} 条" + (if (r.examLinks > 0) " · 期末 ${r.examLinks}" else "")
                 } else "暂无"
-                val rightPaint = tp(34f, if (r.hasMaterials) GOLD else 0xFF7C86A3.toInt(), align = Paint.Align.RIGHT)
-                val namePaint = tp(44f, if (r.hasMaterials) WHITE else 0xFF9AA5C4.toInt(), bold = r.hasMaterials)
-                val nameMaxWidth = (W - 88f - rightPaint.measureText(right) - 24f) - 152f
-                val name = ellipsizeToWidth(r.courseName, namePaint, nameMaxWidth.coerceAtLeast(120f))
-                c.drawText(name, 152f, y, namePaint)
-                c.drawText(right, W - 88f, y, rightPaint)
+                val rightPaint = tp(28f, if (r.hasMaterials) ACCENT else INK_MUTED, align = Paint.Align.RIGHT)
+                val namePaint = tp(38f, if (r.hasMaterials) INK else INK_MUTED, bold = r.hasMaterials)
+                val leftX = MARGIN + 42f
+                val nameMax = (W - MARGIN - rightPaint.measureText(right) - 18f) - leftX
+                val name = ellipsizeToWidth(r.courseName, namePaint, nameMax.coerceAtLeast(120f))
+                c.drawText(name, leftX, y + 52f, namePaint)
+                c.drawText(right, W - MARGIN, y + 52f, rightPaint)
                 y += rowH
             }
             if (rows.size > maxRows) {
-                c.drawText("… 还有 ${rows.size - maxRows} 门没列完", 152f, 1300f, tp(32f, MUTED))
+                c.captionLine("… 还有 ${rows.size - maxRows} 门没列完", 1434f, 27f)
+            } else {
+                c.captionLine("数据来自小U资料库 · 对不上的课标「暂无」", 1434f, 27f)
             }
-            c.center(
-                "数据来自小U资料库 · 对不上的课标「暂无」",
-                W / 2f,
-                if (rows.size > maxRows) 1358f else 1340f,
-                tp(28f, 0xFF8E97B5.toInt()),
-            )
         }
-
-        c.footer(NewYearShare.qrBitmap(NewYearShare.DOWNLOAD_URL, 360), "小U · 华农校园助手", "扫码生成你的期末作战图")
+        c.paperFooter("扫码生成你的期末作战图")
         return bmp
     }
 
     // ─────────────────────────── 跨年彩蛋结束页 · 朋友圈海报（统一 1080×1920） ───────────────────────────
 
-    private const val SOFT_GOLD = 0xFFFFE2A6.toInt()
-    private const val CARD_URL_LABEL = NewYearShare.SITE_LABEL
-
-    private fun festiveCanvas(height: Int = H): Pair<Bitmap, Canvas> {
-        val bmp = Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, W.toFloat(), height.toFloat(),
-                intArrayOf(0xFF071233.toInt(), 0xFF1C1760.toInt(), 0xFF55206E.toInt(), 0xFF8E2D5C.toInt()),
-                floatArrayOf(0f, 0.38f, 0.74f, 1f), Shader.TileMode.CLAMP,
-            )
-        }
-        c.drawRect(0f, 0f, W.toFloat(), height.toFloat(), bg)
-        c.drawCircle(W * 0.88f, 250f, 520f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(W * 0.88f, 250f, 520f, intArrayOf(0x66FFC76B, 0x00FFC76B), null, Shader.TileMode.CLAMP)
-        })
-        c.drawCircle(W * 0.12f, height * 0.64f, 560f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(W * 0.12f, height * 0.64f, 560f, intArrayOf(0x405CE1FF, 0x005CE1FF), null, Shader.TileMode.CLAMP)
-        })
-        c.drawCircle(W * 0.82f, height * 0.86f, 480f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(W * 0.82f, height * 0.86f, 480f, intArrayOf(0x3DFF6AD5, 0x00FF6AD5), null, Shader.TileMode.CLAMP)
-        })
-        val rnd = Random(2027L)
-        val star = Paint(Paint.ANTI_ALIAS_FLAG)
-        repeat(72) {
-            star.color = when {
-                it % 7 == 0 -> 0x77FFE2A6.toInt()
-                it % 3 == 0 -> 0x3DFFFFFF
-                else -> 0x2EFFFFFF
-            }
-            c.drawCircle(rnd.nextFloat() * W, rnd.nextFloat() * height * 0.92f, 1.5f + rnd.nextFloat() * 3.1f, star)
-        }
-        return bmp to c
-    }
-
-    private fun Canvas.drawMomentBurst(cx: Float, cy: Float, radius: Float, color: Int, rays: Int, seed: Int) {
-        val rnd = Random(seed * 7919L + 2027L)
-        val line = stroke(color, 3.2f)
-        val dot = fill(color)
-        for (i in 0 until rays) {
-            val a = (i * (2.0 * PI / rays)).toFloat() + (rnd.nextFloat() - 0.5f) * 0.16f
-            val inner = radius * (0.30f + rnd.nextFloat() * 0.18f)
-            val outer = radius * (0.70f + rnd.nextFloat() * 0.30f)
-            line.alpha = 46 + rnd.nextInt(78)
-            dot.alpha = 90 + rnd.nextInt(110)
-            drawLine(cx + cos(a) * inner, cy + sin(a) * inner, cx + cos(a) * outer, cy + sin(a) * outer, line)
-            drawCircle(cx + cos(a) * outer, cy + sin(a) * outer, 4.2f + rnd.nextFloat() * 2.6f, dot)
-        }
-    }
-
-    private fun Canvas.glowText(text: String, cx: Float, baseline: Float, size: Float, color: Int) {
-        val p = tp(size, color, bold = true, align = Paint.Align.CENTER)
-        p.setShadowLayer(34f, 0f, 10f, 0x66FF9A3D)
-        drawText(text, cx, baseline, p)
-    }
-
-    private fun Canvas.drawNicknameBadge(nickname: String, centerY: Float, prefix: String = "来自") {
-        val name = NewYearShare.cleanNickname(nickname).ifBlank { "华农同学" }
-        val label = "$prefix @$name"
-        val p = tp(36f, WHITE, bold = true, align = Paint.Align.CENTER)
-        val textW = p.measureText(label)
-        val pad = 38f
-        val left = ((W - textW) / 2f - pad).coerceAtLeast(64f)
-        val right = ((W + textW) / 2f + pad).coerceAtMost(W - 64f)
-        val rect = RectF(left, centerY - 36f, right, centerY + 36f)
-        drawRoundRect(rect, 999f, 999f, fill(0x2EFFFFFF))
-        drawRoundRect(rect, 999f, 999f, stroke(0x88FFE1A6.toInt(), 2.5f))
-        val fm = p.fontMetrics
-        drawText(label, W / 2f, centerY - (fm.ascent + fm.descent) / 2f, p)
-    }
-
-    private fun Canvas.drawCenterPill(
-        label: String, centerY: Float, textSize: Float,
-        bgColor: Int, borderColor: Int, textColor: Int,
-    ) {
-        val p = tp(textSize, textColor, bold = true, align = Paint.Align.CENTER)
-        val textW = p.measureText(label)
-        val pad = 34f
-        val left = ((W - textW) / 2f - pad).coerceAtLeast(80f)
-        val right = ((W + textW) / 2f + pad).coerceAtMost(W - 80f)
-        val h = textSize * 0.92f
-        val rect = RectF(left, centerY - h, right, centerY + h)
-        drawRoundRect(rect, 999f, 999f, fill(bgColor))
-        drawRoundRect(rect, 999f, 999f, stroke(borderColor, 2.5f))
-        val fm = p.fontMetrics
-        drawText(label, W / 2f, centerY - (fm.ascent + fm.descent) / 2f, p)
-    }
-
-    private fun Canvas.drawMomentStats(cols: List<Triple<String, String, Float>>, top: Float, bottom: Float) {
-        val rect = RectF(84f, top, W - 84f, bottom)
-        drawRoundRect(rect, 44f, 44f, fill(0x1FFFFFFF))
-        drawRoundRect(rect, 44f, 44f, stroke(0x3DFFFFFF, 2f))
-        for (i in 1 until cols.size) {
-            val x = 84f + (W - 168f) * i / cols.size
-            drawLine(x, top + 42f, x, bottom - 42f, stroke(0x2EFFFFFF, 2f))
-        }
-        val valueY = top + (bottom - top) * 0.54f
-        val labelY = top + (bottom - top) * 0.81f
-        for ((value, label, cx) in cols) {
-            center(value, cx, valueY, tp(74f, WHITE, bold = true))
-            center(label, cx, labelY, tp(30f, MUTED))
-        }
-    }
-
-    /** 底部固定区：二维码 + 官网地址 + 下载提示。 */
-    private fun Canvas.momentFooter(title: String, sub: String) {
-        drawRect(84f, 1368f, W - 84f, 1371f, fill(0x33FFFFFF))
-        val qr = NewYearShare.qrBitmap(NewYearShare.DOWNLOAD_URL, 360)
-        if (qr != null) drawQr(qr, 84f, 1430f, 330f)
-        qr?.recycle()
-        val tx = 466f
-        drawText(title, tx, 1545f, tp(50f, WHITE, bold = true))
-        drawText(sub, tx, 1610f, tp(30f, GOLD))
-        drawText(CARD_URL_LABEL, tx, 1674f, tp(24f, MUTED))
-        drawText("扫码直接下载小U最新版", tx, 1720f, tp(28f, SOFT))
-        center("狮山欢乐节特别版 · 小U 跨年", W / 2f, 1850f, tp(28f, 0x99FFFFFF.toInt()))
-    }
-
     /** 卡 3：彩蛋①「课表翻转」翻到 2027 后的朋友圈海报。 */
     fun timetableFlipCard(nickname: String, courseCount: Int, examCount: Int): Bitmap {
-        val (bmp, c) = festiveCanvas()
-        c.drawMomentBurst(158f, 430f, 230f, 0x88FFC76B.toInt(), 20, 11)
-        c.drawMomentBurst(928f, 530f, 260f, 0x885CE1FF.toInt(), 22, 23)
-        c.center("小U · 2027 狮山欢乐节", W / 2f, 128f, tp(38f, MUTED))
-        c.drawNicknameBadge(nickname, 204f)
-        c.glowText("2027", W / 2f, 520f, 236f, GOLD)
-        c.center("我的课表翻篇了", W / 2f, 632f, tp(76f, WHITE, bold = true))
-        c.center("2026-2027 学年继续 · 课程和考试同表", W / 2f, 708f, tp(35f, SOFT_GOLD))
-        c.drawMomentStats(
+        val (bmp, c) = paperCanvas()
+        c.paperHeader("XIAOU · 2027 NEW YEAR", "2026.12.31 — 2027.01.01")
+        c.sectionLabel("2026—2027 学年 · 课表续篇")
+        c.headline("课表翻到 2027")
+        c.byline(nickname, 432f)
+        c.bigFigure("2027", "继续陪你", 754f, 250f)
+        c.captionLine("2026—2027 学年继续 · 课程和考试同表")
+        c.metricCards(
             listOf(
-                Triple("$courseCount", "门课程", 236f),
-                Triple("$examCount", "场考试", 540f),
-                Triple("2027", "继续陪你", 844f),
+                Triple("课程", "$courseCount", "门"),
+                Triple("考试", "$examCount", "场"),
+                Triple("学年", "2027", "继续"),
             ),
-            top = 780f, bottom = 1016f,
+            top = 910f, bottom = 1060f,
         )
-        c.center("课表翻到 2027", W / 2f, 1118f, tp(54f, WHITE, bold = true))
-        c.center("挂科清零，所念皆上岸", W / 2f, 1194f, tp(46f, GOLD, bold = true))
-        c.center("长按识别二维码，翻你的 2027 课表", W / 2f, 1272f, tp(31f, MUTED))
-        c.momentFooter("扫码下载小U", "翻你的 2027 课表")
+        c.quoteBlock("挂科清零，所念皆上岸", 1196f, 56f)
+        c.captionLine("长按识别二维码，翻你的 2027 课表", 1272f, 29f)
+        c.paperFooter("翻你的 2027 课表")
         return bmp
     }
 
     /** 卡 4：跨年烟花彩蛋结束后的朋友圈海报。 */
     fun fireworksCard(nickname: String): Bitmap {
-        val (bmp, c) = festiveCanvas()
-        c.drawMomentBurst(160f, 390f, 260f, 0x99FFC76B.toInt(), 22, 7)
-        c.drawMomentBurst(902f, 470f, 290f, 0x99FF6AD5.toInt(), 24, 31)
-        c.drawMomentBurst(540f, 260f, 170f, 0x885CE1FF.toInt(), 18, 43)
-        c.center("小U · 2027 狮山欢乐节", W / 2f, 128f, tp(38f, MUTED))
-        c.drawNicknameBadge(nickname, 204f)
-        c.glowText("2027", W / 2f, 520f, 236f, GOLD)
-        c.center("新年快乐", W / 2f, 642f, tp(88f, WHITE, bold = true))
-        c.center("刚在小U收到一场 2027 的烟花", W / 2f, 722f, tp(38f, SOFT))
-        val panel = RectF(96f, 800f, W - 96f, 1210f)
-        c.drawRoundRect(panel, 46f, 46f, fill(0x1FFFFFFF))
-        c.drawRoundRect(panel, 46f, 46f, stroke(0x3DFFFFFF, 2f))
-        c.center("挂科清零 · 满绩上岸", W / 2f, 900f, tp(56f, WHITE, bold = true))
-        c.center("所念皆如愿，所行皆坦途", W / 2f, 990f, tp(48f, GOLD, bold = true))
-        c.center("2027，继续闪闪发光", W / 2f, 1080f, tp(40f, SOFT))
-        c.center("狮子山下的新年，一起上岸", W / 2f, 1150f, tp(31f, MUTED))
-        c.momentFooter("扫码下载小U", "一起看 2027 的烟花")
+        val (bmp, c) = paperCanvas()
+        c.paperHeader("XIAOU · 2027 NEW YEAR", "2027.01.01")
+        c.sectionLabel("小U · 2027 狮山欢乐节")
+        c.headline("2027 新年快乐")
+        c.byline(nickname, 432f)
+        c.bigFigure("2027", "闪闪发光", 754f, 250f)
+        c.captionLine("刚在小U收到一场 2027 的烟花")
+        c.posterItem("烟花", "已点亮", "2027 的第一场烟花", 906f)
+        c.posterItem("祝福", "满绩上岸", "挂科清零，所念皆如愿", 1036f)
+        c.quoteBlock("所念皆如愿，所行皆坦途", 1256f, 54f)
+        c.captionLine("狮子山下的新年，一起上岸", 1326f, 30f)
+        c.paperFooter("一起看 2027 的烟花")
         return bmp
     }
 
-    /** 卡 5：小游戏战绩 / 2027 上岸战机通关后的朋友圈海报。 */
+    /** 卡 5：小游戏战绩 / 雷霆战机甲通关后的朋友圈海报。 */
     fun gameResultCard(
         gameName: String,
         score: Int,
@@ -370,26 +333,35 @@ internal object NewYearCards {
         nickname: String = "",
         cleared: Boolean = false,
     ): Bitmap {
-        val (bmp, c) = festiveCanvas()
-        c.drawMomentBurst(150f, 390f, 230f, 0x88FFC76B.toInt(), 20, 13)
-        c.drawMomentBurst(930f, 470f, 250f, 0x885CE1FF.toInt(), 22, 29)
+        val (bmp, c) = paperCanvas()
         val shownName = gameName.ellipsizeCodePoints(12)
-        c.center("小U · 狮山欢乐节特别版", W / 2f, 128f, tp(38f, MUTED))
-        c.drawNicknameBadge(nickname.ifBlank { "小U玩家" }, 204f)
-        c.center(shownName, W / 2f, if (shownName.length > 8) 398f else 410f, tp(if (shownName.length > 8) 86f else 112f, GOLD, bold = true))
+        c.paperHeader("XIAOU · 2027 NEW YEAR GAME", "2027")
+        c.sectionLabel("小U 小游戏 · 跨年战绩")
+        c.headline(shownName, 354f, if (shownName.codePointCount(0, shownName.length) > 6) 86f else 112f)
+        c.byline(nickname, 432f)
+        c.drawText("本局得分", MARGIN, 548f, tp(30f, INK_MUTED))
+        val scoreText = "$score"
+        c.bigFigure(scoreText, "分", 792f, if (scoreText.length >= 5) 212f else 250f)
         if (cleared) {
-            c.drawCenterPill("已通关 · 打到 2027", 486f, 40f, 0x3334D399, 0x9934D399.toInt(), 0xFFC8FFE6.toInt())
-        }
-        c.center("本局得分", W / 2f, 566f, tp(40f, MUTED))
-        c.center("$score", W / 2f, 790f, tp(224f, WHITE, bold = true))
-        c.center(tagline, W / 2f, 876f, tp(36f, SOFT))
-        if (cleared) {
-            c.center("挂科清零，G点1.0 永不出现！", W / 2f, 1020f, tp(46f, WHITE, bold = true))
-            c.center("满绩、A+、得奖拿到手软，所考皆上岸！", W / 2f, 1092f, tp(36f, GOLD))
+            c.captionLine("已通关 · 打到 2027", 858f, 34f, ACCENT, bold = true)
         } else {
-            c.center("把坏词全打掉，2027 一起上岸", W / 2f, 1040f, tp(40f, GOLD, bold = true))
+            c.captionLine(tagline, 858f, 30f)
         }
-        c.momentFooter("扫码来战", "小U 小游戏 · $shownName")
+        c.posterItem(
+            "状态",
+            if (cleared) "已通关 · 打到 2027" else "继续挑战",
+            if (cleared) "挂科清零，G点1.0 永不出现！" else "把坏词全打掉，2027 一起上岸",
+            920f,
+        )
+        c.posterItem("游戏", shownName, tagline, 1050f)
+        if (cleared) {
+            c.quoteBlock("满绩、A+、得奖拿到手软", 1250f, 46f)
+            c.captionLine("所考皆上岸。", 1322f, 32f)
+        } else {
+            c.quoteBlock("把坏词全打掉", 1250f, 54f)
+            c.captionLine("2027 一起上岸", 1322f, 32f)
+        }
+        c.paperFooter("小U 小游戏 · 扫码来战")
         return bmp
     }
 }
