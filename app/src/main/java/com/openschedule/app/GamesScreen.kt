@@ -146,13 +146,18 @@ internal fun GamesScreen(onBack: () -> Unit) {
     }
 }
 
-private data class GameItem(
+internal data class GameItem(
     val id: String,
     val title: String,
     val subtitle: String,
     val art: GameArt,
     val color: Color,
     val record: String,
+)
+
+internal fun hopGameItem(prefs: android.content.SharedPreferences): GameItem = GameItem(
+    "hop", "跳一跳", "华农地标 · 蓄力起跳", GameArt.HOP, Color(0xFF1E8FD8),
+    prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过",
 )
 
 @Composable
@@ -164,10 +169,7 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
             "minigames", "小游戏商城", "官方模板 · 作者作品", GameArt.MALL, Color(0xFF2F6FEF),
             "跳一跳模板",
         ),
-        GameItem(
-            "hop", "跳一跳", "华农地标 · 蓄力起跳", GameArt.HOP, Color(0xFF1E8FD8),
-            prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过",
-        ),
+        hopGameItem(prefs),
         GameItem(
             "slide", "数字华容道", "3×3 / 4×4 滑块拼图", GameArt.SLIDE, Color(0xFF7C3AED),
             prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过",
@@ -398,7 +400,7 @@ private fun GameFeatureFaceBox(
 }
 
 @Composable
-private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val dark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(22.dp)
     val interaction = remember { MutableInteractionSource() }

@@ -65,7 +65,7 @@ internal fun gameArtColors(art: GameArt): Pair<Color, Color> = when (art) {
     GameArt.GO -> Color(0xFFA8D5C8) to Color(0xFF2F7768)
     GameArt.XIANGQI -> Color(0xFFFF8A70) to Color(0xFFC81E1E)
     GameArt.TIC -> Color(0xFF80E5F5) to Color(0xFF1893D0)
-    GameArt.CREATOR -> Color(0xFFB5A5C8) to Color(0xFF6D5A86)
+    GameArt.CREATOR -> Color(0xFFC084FC) to Color(0xFF7C3AED)
 }
 
 @Composable
