@@ -367,10 +367,9 @@ internal fun XiaouTimetablePage(
                                 EmptyTimetable(onAdd = { editingId = null; editorOpen = true })
                             } else {
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingNavSpace.current + 24.dp)) {
-                                    DayAgenda(
+                                    WeekCanvas(
                                         table = table,
                                         week = week,
-                                        day = selectedDayIso,
                                         onCourseClick = { course -> detailId = course.id },
                                     )
                                     Spacer(Modifier.height(12.dp))
@@ -574,118 +573,6 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
     }
 }
 
-/** 手机竖屏按天展示：整行宽度放下完整课程名 + 教室，不再挤在 7 列小格里截断。 */
-@Composable
-private fun DayAgenda(table: Timetable, week: Int, day: Int, onCourseClick: (Course) -> Unit) {
-    val blocks = remember(table.courses, week, day) {
-        layoutTimetableBlocks(table.courses, week, day)
-            .sortedWith(compareBy({ it.slot.startPeriod }, { it.slot.endPeriod }, { it.course.name }))
-    }
-    val periods = table.periods
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "${WeekMath.dayLabel(day)}的课",
-                fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (blocks.isEmpty()) "没课" else "${blocks.size} 门课",
-                fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (blocks.isEmpty()) {
-            val shape = RoundedCornerShape(22.dp)
-            Column(
-                Modifier.fillMaxWidth().clip(shape).liquidGlassFill(shape, alpha = 0.72f).padding(vertical = 34.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(Icons.Rounded.EventAvailable, null, Modifier.size(28.dp), tint = LocalBrandAccent.current.copy(alpha = 0.62f))
-                Spacer(Modifier.height(8.dp))
-                Text("${WeekMath.dayLabel(day)}没课", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-                Spacer(Modifier.height(3.dp))
-                Text("点上方其他星期看看", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                blocks.forEach { block ->
-                    CourseAgendaCard(block = block, periods = periods, onClick = { onCourseClick(block.course) })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CourseAgendaCard(
-    block: TimetableBlock,
-    periods: List<com.openschedule.core.model.Period>,
-    onClick: () -> Unit,
-) {
-    val colors = blockColors(block.course)
-    val start = block.slot.startPeriod.coerceAtLeast(1)
-    val end = block.slot.endPeriod.coerceAtLeast(start)
-    val startTime = periods.firstOrNull { it.index == start }?.start.orEmpty()
-    val endTime = periods.firstOrNull { it.index == end }?.end.orEmpty()
-    val shape = RoundedCornerShape(22.dp)
-    val teacher = block.course.teacher.trim()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.container)
-            .border(0.6.dp, colors.onContainer.copy(alpha = 0.10f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(Modifier.width(58.dp)) {
-            Text(
-                if (end > start) "第${start}-${end}节" else "第${start}节",
-                fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
-                color = colors.onContainer.copy(alpha = 0.68f), maxLines = 1,
-            )
-            if (startTime.isNotBlank()) {
-                Text(startTime, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.onContainer, maxLines = 1)
-            }
-            if (endTime.isNotBlank()) {
-                Text(endTime, fontSize = 11.5.sp, color = colors.onContainer.copy(alpha = 0.66f), maxLines = 1)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            // 课程名完整展示，不设 maxLines，不省略
-            Text(
-                block.course.name,
-                fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold,
-                color = colors.onContainer,
-            )
-            Spacer(Modifier.height(7.dp))
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp))
-                    .background(colors.onContainer.copy(alpha = 0.09f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.LocationOn, null, Modifier.size(15.dp), tint = colors.onContainer.copy(alpha = 0.82f))
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    block.course.location.ifBlank { "未填写教室" },
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.onContainer,
-                )
-            }
-            if (teacher.isNotEmpty()) {
-                Spacer(Modifier.height(5.dp))
-                Text("老师 · $teacher", fontSize = 12.sp, color = colors.onContainer.copy(alpha = 0.68f))
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EmptyTimetable(onAdd: () -> Unit) {
@@ -753,8 +640,20 @@ private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> U
                         val w = laneW / block.cols
                         val start = block.slot.startPeriod.coerceAtLeast(1)
                         val span = (block.slot.endPeriod - start + 1).coerceAtLeast(1)
-                        val titleLines = if (span <= 1 || w < 64.dp) 1 else if (span == 2) 2 else 3
-                        val showLocation = span >= 2 && w >= 56.dp && block.course.location.isNotBlank()
+                        // 竖屏每列只有约 45dp：收紧字号换行，让课程全名和教室都能完整露出
+                        val tight = w < 56.dp
+                        val titleSize = if (tight) (if (span <= 1) 10.5.sp else 11.5.sp) else 12.5.sp
+                        val titleLine = if (tight) (if (span <= 1) 12.sp else 13.sp) else 15.sp
+                        val locSize = if (tight) 9.5.sp else 10.sp
+                        val locLine = if (tight) 10.5.sp else 12.sp
+                        val titleLines = when {
+                            span <= 1 -> 2
+                            tight -> if (span == 2) 3 else 4
+                            span == 2 -> 2
+                            else -> 3
+                        }
+                        val showLocation = block.course.location.isNotBlank()
+                        val locLines = if (span <= 1) 2 else 3
                         Box(
                             Modifier
                                 .offset(x = w * block.col, y = rowHeight * (start - 1))
@@ -767,17 +666,21 @@ private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> U
                                 .clickable(role = Role.Button) { onCourseClick(block.course) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Column(Modifier.padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(
+                                Modifier.fillMaxSize().padding(horizontal = 1.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
                                 Text(
                                     block.course.name, color = colors.onContainer, fontWeight = FontWeight.Bold,
-                                    fontSize = 12.5.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+                                    fontSize = titleSize, lineHeight = titleLine, textAlign = TextAlign.Center,
                                     maxLines = titleLines, overflow = TextOverflow.Ellipsis,
                                 )
                                 if (showLocation) {
                                     Text(
-                                        "@${block.course.location}", color = colors.onContainer.copy(alpha = 0.76f),
-                                        fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.Center,
-                                        maxLines = if (span >= 3) 2 else 1, overflow = TextOverflow.Ellipsis,
+                                        "@${block.course.location}", color = colors.onContainer.copy(alpha = 0.78f),
+                                        fontSize = locSize, lineHeight = locLine, textAlign = TextAlign.Center,
+                                        maxLines = locLines, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
