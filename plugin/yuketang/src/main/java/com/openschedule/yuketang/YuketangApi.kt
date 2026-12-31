@@ -7,6 +7,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.FormBody
@@ -18,6 +19,7 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
 
 /** 华中高校统一走长江雨课堂，其他分区不再展示。 */
 enum class YktRegion(val host: String, val label: String) {
@@ -286,8 +288,11 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                     .header("Referer", region.base + "/web")
                     .post(JSONObject().put("token", token).toString().toRequestBody("application/json".toMediaType()))
                     .build()
+                val call = client.newCall(req)
+                // 取消协程（换码/手动刷新）时立刻掐掉底层 socket，避免旧连接继续挂着并把一次性确认结果抢走。
+                val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { if (it != null) call.cancel() }
                 try {
-                    client.newCall(req).execute().use { res ->
+                    call.execute().use { res ->
                         val sidFromCookie = sessionIdFromCookies(res)
                         val text = res.body.string()
                         val body = if (text.isBlank()) null else runCatching { JSONObject(text) }.getOrNull()
@@ -340,6 +345,8 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                 } catch (e: Exception) {
                     // 长轮询超时/网络抖动当作本轮超时，由外层继续下一轮
                     null
+                } finally {
+                    cancelHandle?.dispose()
                 }
             }
 
