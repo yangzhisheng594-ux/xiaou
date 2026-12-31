@@ -569,29 +569,22 @@ fun AppShell(
             onDestinationConsumed()
         }
     }
-    // 华农域名统一走内嵌浏览器：不再依赖系统默认浏览器选择器，也不等校园账号异步加载，
-    // 避免刚启动时同一入口有时内嵌、有时跳到外部浏览器；其余外链优先交给夸克。
-    val activity = remember(context) { context.findActivity() }
+    // 网页入口一律交系统浏览器（优先夸克，其次系统选择器）：App 内不再内置 WebView 浏览器。
     val openExternal: (String) -> Unit = { url ->
         Log.w("CampusBrowser", "openExternal url=$url")
         val uri = Uri.parse(url)
         val scheme = uri.scheme.orEmpty().lowercase()
-        val host = uri.host.orEmpty().lowercase()
-        val isHzau = host == "hzau.edu.cn" || host.endsWith(".hzau.edu.cn")
-        val openCampusBrowser = {
-            val target = activity ?: context
-            val intent = Intent(target, CampusBrowserActivity::class.java)
-                .putExtra(CampusBrowserActivity.EXTRA_URL, url)
-            if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            target.startActivity(intent)
-        }
-        if ((scheme == "http" || scheme == "https") && isHzau) {
-            // 浏览器是独立 Activity，不走卡片缩放转场；清掉刚才 BentoCard 登记的起点，避免下一次进二级页错用。
+        if (scheme == "http" || scheme == "https") {
             CardZoomOrigins.discardPending()
-            openCampusBrowser()
-        } else if (!openSchoolUrl(context, url)) {
-            CardZoomOrigins.discardPending()
-            openCampusBrowser()
+            if (!openSchoolUrl(context, url)) {
+                Toast.makeText(context, "没有可用浏览器，请先安装夸克或系统浏览器", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure {
+                Toast.makeText(context, "该链接无法在网页或系统应用中打开", Toast.LENGTH_SHORT).show()
+            }
         }
     }
     val openProactiveNotice: (ProactiveNotice) -> Unit = { notice ->
@@ -881,6 +874,7 @@ fun AppShell(
     var exitArmedAt by remember { mutableLongStateOf(0L) }
     var showExitHint by remember { mutableStateOf(false) }
     var exitHintSwipe by remember { mutableStateOf(true) }
+    val activity = remember(context) { context.findActivity() }
     val atRootPage = pluginSettingsId == null &&
         !wallpaperOpen &&
         openModuleId == null &&
