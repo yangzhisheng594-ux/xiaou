@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha68",
-  "title": "小U 0.1.0-alpha68 · 校园网页打不开修复",
-  "notes": "校园卡、门户、教务等网页改为独立整页覆盖，不再塞进卡片缩放转场层，修复点进去看不见/闪屏\n打开网页不再等待 CAS 登录，先立即加载页面；后台拿到 TGC 后再注入并刷新\nWebView 改用不透明主题底色，修复透明 WebView 整页发白\n加载失败/超时改用独立弹窗提示，可重试或用系统浏览器打开\n长江雨课堂同一登录态只自动拉回一次，返回后不再反复被拽回",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha68",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha68/xiaou-0.1.0-alpha68.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha68/xiaou-0.1.0-alpha68.apk",
+  "version": "0.1.0-alpha69",
+  "title": "小U 0.1.0-alpha69 · 长江雨课堂扫码登录修复",
+  "notes": "扫码登录对齐官方网页版：拿到 UserID/Auth 后换 sessionid，并校验会话真正生效\n同一二维码只保留一条长轮询连接（最长 180 秒），不再并发探测互相抢结果\n回小U或点刷新会丢弃可能被系统掐断的旧连接，再用同一 token 重连\n换会话失败会直接显示原因，不再无限停在「正在确认登录结果…」\n切去微信期间 App 被回收，回来仍能看到原二维码并继续确认",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha69",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha69/xiaou-0.1.0-alpha69.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha69/xiaou-0.1.0-alpha69.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha68/xiaou-0.1.0-alpha68.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha68/xiaou-0.1.0-alpha68.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha69/xiaou-0.1.0-alpha69.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha69/xiaou-0.1.0-alpha69.apk"
   ],
-  "sha256": "978e3fafaf918ccde50f0954f75541950098007dcc2741d6973994c18904236b",
+  "sha256": "4b04c8701bad937e966f0e4ff29597e3ff31584515a9e6b2556be93e6cca90b3",
   "sizeBytes": 50985942,
   "forced": false
 }
