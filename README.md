@@ -96,7 +96,6 @@ python scripts/verify_android.py
 
 - 特别感谢 [岱宗盒子](https://github.com/xjtu-dzhz/dzhz) 的作者与贡献者：[yeliqin666](https://github.com/yeliqin666)、[Hz6826](https://github.com/Hz6826)、[Guochaoo](https://github.com/Guochaoo)、[JimmyWang0417](https://github.com/JimmyWang0417) 及所有社区贡献者。
 - 感谢 [PanSomeone/OpeningSchool](https://github.com/PanSomeone/OpeningSchool)、[wangzan101/Mika](https://github.com/wangzan101/Mika)、[powercess/yuketang-mcp](https://github.com/powercess/yuketang-mcp)、[RikkaApps/Shizuku-API](https://github.com/RikkaApps/Shizuku-API) 等上游项目与贡献者。
-- 特别感谢「代充盒子」原作者与团队在校园服务产品体验与流程设计上的启发；小U 未直接复制其源代码，相关版权归原作者所有，具体许可与署名方式以原作者说明为准。
 - 感谢杨卓恺（墨衫）的校园公益项目 [充电桩在哪儿（华农版）](https://bus.hzau.edu.cn/cdz/)：小U 的充电桩实时数据接口、点位坐标与地图/可等筛选/桩位明细/导航等设计参考并依赖了原项目，版权归原作者所有，详见 [NOTICE](NOTICE)。
 - 其余第三方依赖与数据署名见 [NOTICE](NOTICE) 与 [third_party](third_party/)。
 

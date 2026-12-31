@@ -19,3 +19,12 @@ dist/
 __pycache__/
 
 /test/
+
+# 本地调试与运行残留
+.cas_login.html
+_bak/
+_tmp/
+server/games-api/.local-*
+server/games-api/*.sqlite
+server/games-api/*.log
+server/games-api/*.pid

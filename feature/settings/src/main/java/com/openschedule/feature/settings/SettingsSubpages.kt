@@ -479,7 +479,7 @@ private data class CreditItem(
 private val OpenSourceCredits = listOf(
     CreditItem(
         name = "开源大学 OpeningSchool",
-        author = "PanSomeone（黄东的学生、本项目合伙人之一）",
+        author = "PanSomeone（华农学生、本项目合伙人之一）",
         license = "AGPL-3.0",
         summary = "小U 的上游项目基座。感谢原作者把整套校园教务工具开源，本项目在其基础上继续修改与扩展。",
         url = "https://github.com/PanSomeone/OpeningSchool",
@@ -508,14 +508,6 @@ private val OpenSourceCredits = listOf(
         summary = "跳一跳、液态玻璃导航、首页布局、助手面板动效、设置页彩色图标与主动消息气泡的设计与源码参考。",
         url = "https://github.com/xjtu-dzhz/dzhz",
         licenseColor = SettingsColors.Purple,
-    ),
-    CreditItem(
-        name = "代充盒子",
-        author = "代充盒子原作者与团队",
-        license = "特别感谢 · 产品参考",
-        summary = "校园服务产品体验与流程设计参考。未直接复制其源代码，版权归原作者所有；具体开源许可与署名方式以原作者说明为准。",
-        url = null,
-        licenseColor = SettingsColors.Pink,
     ),
     CreditItem(
         name = "Shizuku API",
