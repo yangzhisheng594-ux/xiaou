@@ -53,8 +53,8 @@ object GameCloud {
 object GamesApi {
     private val client = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(7, TimeUnit.SECONDS)
-        .callTimeout(9, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
@@ -348,7 +348,7 @@ object GamesApi {
             .put("maxPlayers", maxPlayers)
             .put("teamSize", teamSize)
             .put("title", title)
-        parseRoom(post("/rooms/create", body, retries = 1))
+        parseRoom(post("/rooms/create", body, retries = 2))
     }
 
     fun listRooms(uid: String, game: String = "gomoku"): Result<List<RoomSummary>> = runCatching {
@@ -374,7 +374,7 @@ object GamesApi {
     }
 
     fun joinRoom(code: String, uid: String, name: String): Result<RoomState> = runCatching {
-        parseRoom(post("/rooms/join", JSONObject().put("code", code).put("uid", uid).put("name", name), retries = 1))
+        parseRoom(post("/rooms/join", JSONObject().put("code", code).put("uid", uid).put("name", name), retries = 2))
     }
 
     fun roomState(code: String, uid: String): Result<RoomState> = runCatching {
