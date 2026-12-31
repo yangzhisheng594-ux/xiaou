@@ -79,6 +79,7 @@ import com.openschedule.core.data.PluginModuleStore
 import com.openschedule.core.data.PluginRuntime
 import com.openschedule.core.model.TimetableImporter
 import com.openschedule.core.ui.LocalFloatingNavSpace
+import com.openschedule.core.ui.MorphingLoader
 import com.openschedule.core.ui.NavIcons
 import com.openschedule.core.ui.ScreenHeader
 import com.openschedule.core.ui.SectionTitle
@@ -934,7 +935,7 @@ private fun PluginMarket(
                 enabled = !loading && !marketLoading,
             ) {
                 if (loading || marketLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    MorphingLoader(size = 20.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Icon(Icons.Filled.Refresh, contentDescription = "刷新插件目录")
                 }
@@ -1096,10 +1097,7 @@ private fun PluginMarket(
                                 .padding(vertical = 16.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            MorphingLoader(size = 26.dp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     if (visibleImporters.isEmpty() && !loading) {
@@ -1224,7 +1222,7 @@ private fun OnlinePluginsSection(
                         .padding(vertical = 16.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    MorphingLoader(size = 26.dp, color = MaterialTheme.colorScheme.primary)
                 }
             }
             if (error != null && plugins.isEmpty() && !loading) {

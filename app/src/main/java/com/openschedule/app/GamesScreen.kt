@@ -269,7 +269,7 @@ internal fun gameCardBottom(color: Color, dark: Boolean): Color =
     lerp(color, Color.Black, if (dark) 0.32f else 0.18f)
 
 @Composable
-private fun rememberGameCardPress(interaction: MutableInteractionSource) = animateFloatAsState(
+internal fun rememberGameCardPress(interaction: MutableInteractionSource) = animateFloatAsState(
     targetValue = if (interaction.collectIsPressedAsState().value) 0.96f else 1f,
     animationSpec = spring(dampingRatio = 0.6f, stiffness = 420f),
     label = "gameCardPress",
