@@ -1,9 +1,5 @@
 package com.openschedule.app
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -20,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,7 +34,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.viewinterop.AndroidView
 import com.openschedule.app.support.chooserMimeTypes
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 
 // WebTab.kt and UserBrowser.kt, adapted from Mika (Apache-2.0, wangzan101).
 @SuppressLint("SetJavaScriptEnabled")
@@ -54,15 +50,11 @@ internal fun CampusBrowser(
     val autofillUser = rememberUpdatedState(autofillUsername)
     val autofillPass = rememberUpdatedState(autofillPassword)
     var cookieSeed by remember { mutableStateOf(casTgc.orEmpty()) }
-    var bootstrapDone by remember {
-        mutableStateOf(cookieSeed.isNotBlank() || autofillPassword.isNullOrBlank())
-    }
     LaunchedEffect(Unit) {
-        if (!bootstrapDone) {
-            // 拿 TGC 只是加速免密，不能把整页卡在启动页：最多等 1.5 秒，
-            // 拿不到就直接打开页面走密码自动填充，避免点网站后一直“正在准备校园账号…”。
+        if (cookieSeed.isBlank()) {
+            // 拿 TGC 只用于免密加速，绝不能挡住页面：先立刻加载网页，拿到 TGC 后再注入并刷新 CAS 登录页。
             val tgc = try {
-                withTimeoutOrNull(1_500L) { onNeedTgc() }.orEmpty()
+                onNeedTgc()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -72,17 +64,22 @@ internal fun CampusBrowser(
                 cookieSeed = tgc
                 onCasTgc(tgc)
             }
-            bootstrapDone = true
         }
     }
     val initialUri = remember(start) { Uri.parse(start) }
     val startScheme = initialUri.scheme.orEmpty().lowercase()
     val safeStart = (startScheme == "http" || startScheme == "https") && !initialUri.host.isNullOrBlank()
     var web by remember { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(cookieSeed) {
+        val v = web ?: return@LaunchedEffect
+        val cookieManager = CookieManager.getInstance()
+        injectCasCookie(cookieManager, cookieSeed)
+        val current = v.url.orEmpty()
+        if (cookieSeed.isNotBlank() && current.contains("/cas/login")) v.reload()
+    }
     var host by remember { mutableStateOf(initialUri.host.orEmpty()) }
     var error by remember { mutableStateOf(if (safeStart) "" else "仅支持打开网页链接，请从学校门户重新进入。") }
     var loading by remember { mutableStateOf(safeStart) }
-    var firstPageLoaded by remember { mutableStateOf(!safeStart) }
     var slow by remember { mutableStateOf(false) }
     var callback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val context = LocalContext.current
@@ -101,9 +98,9 @@ internal fun CampusBrowser(
     var desktopMode by rememberSaveable { mutableStateOf(false) }
     val desktopNow = rememberUpdatedState(desktopMode)
     val mobileUa = remember { WebSettings.getDefaultUserAgent(context) }
+    val webBackground = MaterialTheme.colorScheme.background.toArgb()
     val reload: () -> Unit = {
         val v = web
-        if (error.isNotBlank()) firstPageLoaded = false
         error = if (safeStart) "" else "仅支持打开网页链接，请从学校门户重新进入。"
         slow = false
         loading = v != null && safeStart
@@ -151,24 +148,13 @@ internal fun CampusBrowser(
                 LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             }
         }
-        if (!bootstrapDone) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text("正在准备校园账号…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            return@Column
-        }
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
             key(generation) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
                 WebView(context).apply {
                     web = this
-                    // WebView 默认白底：转场或首帧未绘制完时会漏出一大块白，深色模式尤其刺眼。
-                    // 透明底 + 外层主题色底，页面提交前只看到和页面一致的底色，不再闪白。
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    // 用不透明主题色打底：透明 WebView 在部分机型/老站点上会整页透明像白屏，这里必须在首帧就有可见底。
+                    setBackgroundColor(webBackground)
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
@@ -206,14 +192,9 @@ internal fun CampusBrowser(
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                             host = Uri.parse(url).host.orEmpty(); loading = true; slow = false; error = ""
                         }
-                        // 页面内容真正提交到屏幕后再撤掉整屏遮罩，避免 onPageFinished 早于首帧绘制造成白闪。
-                        override fun onPageCommitVisible(view: WebView, url: String?) {
-                            firstPageLoaded = true
-                        }
                         override fun onPageFinished(view: WebView, url: String) {
                             loading = false
                             slow = false
-                            view.postDelayed({ firstPageLoaded = true }, 90L)
                             cookieManager.flush()
                             val liveTgc = readCasTgc(cookieManager)
                             if (liveTgc.isNotBlank() && liveTgc != cookieSeed) {
@@ -240,7 +221,6 @@ internal fun CampusBrowser(
                             error = ""
                             slow = false
                             loading = true
-                            firstPageLoaded = false
                             generation++
                             return true
                         }
@@ -321,56 +301,37 @@ internal fun CampusBrowser(
                 v.destroy()
             })
             }
-            // 加载/超时/错误时盖一层明确的状态页，避免学校站点慢或校外连不上时只剩一片白。
-            // 仅首次加载显示整屏遮罩；CAS/教务多跳重定向时只用顶部进度条，避免每次跳转整屏淡入淡出闪屏。
-            androidx.compose.animation.AnimatedVisibility(
-                visible = error.isNotBlank() || slow || (loading && !firstPageLoaded),
-                enter = fadeIn(tween(90)),
-                exit = fadeOut(tween(140)),
-            ) {
-                Box(
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        Modifier.padding(horizontal = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        when {
-                            error.isNotBlank() -> {
-                                Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.height(16.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    FilledTonalButton(onClick = reload) { Text("重新加载") }
-                                    Button(onClick = openInSystem) { Text("用系统浏览器打开") }
-                                }
-                            }
-                            slow -> {
-                                Icon(Icons.Rounded.WifiOff, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.height(12.dp))
-                                Text("${host} 加载较慢", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "校内系统（教务、校园卡等）在校外通常需要先连接 aTrust。可以继续等，或换系统浏览器打开。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(16.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    FilledTonalButton(onClick = reload) { Text("继续重试") }
-                                    Button(onClick = openInSystem) { Text("用系统浏览器打开") }
-                                }
-                            }
-                            else -> {
-                                CircularProgressIndicator()
-                                Spacer(Modifier.height(12.dp))
-                                Text("正在加载 ${host}…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
         }
+    }
+    // 错误/超时用系统 Dialog 提示：Dialog 是独立窗口，能稳定压在 AndroidView(WebView) 之上，
+    // 不再用 Compose 遮罩盖 WebView（真实 View 永远画在 Compose 内容上方，会反过来把遮罩挡住）。
+    if (error.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { error = "" },
+            title = { Text("网页打不开") },
+            text = { Text(error) },
+            confirmButton = {
+                TextButton(onClick = reload) { Text("重新加载") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = openInSystem) { Text("用系统浏览器") }
+                    TextButton(onClick = { error = "" }) { Text("关闭") }
+                }
+            },
+        )
+    } else if (slow) {
+        AlertDialog(
+            onDismissRequest = { slow = false },
+            title = { Text("${host} 加载较慢") },
+            text = { Text("校内系统（教务、校园卡等）在校外通常需要先连接 aTrust。可以继续等，或换系统浏览器打开。") },
+            confirmButton = {
+                TextButton(onClick = { slow = false }) { Text("继续等待") }
+            },
+            dismissButton = {
+                TextButton(onClick = openInSystem) { Text("用系统浏览器") }
+            },
+        )
     }
 }
 
