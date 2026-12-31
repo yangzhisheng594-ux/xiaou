@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha65",
-  "title": "小U 0.1.0-alpha65 · 设置页重做与致谢开源",
-  "notes": "设置页改为分组列表：外观 / 通用设置 / 公告与引导 / 反馈与日志 / 关于，全部彩色纯图标\\n外观新增主题取色（浅色/深色双档 + 色板 + Hex + 实时预览）、深色模式、界面质感、简化光效\\n关于页补齐版本号与项目主页；新增致谢开源页，写清 OpeningSchool / Mika / 雨课堂 / 岱宗盒子 / 代充盒子等许可与感谢",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha65",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha65/xiaou-0.1.0-alpha65.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha65/xiaou-0.1.0-alpha65.apk",
+  "version": "0.1.0-alpha66",
+  "title": "小U 0.1.0-alpha66 · 助手戳一下回话、雨课堂回前台进课、网页不闪屏",
+  "notes": "小U 助手：点悬浮球先弹蓝色聊天气泡回一句华农闲话（避开最近 12 句），点气泡展开对话\n长江雨课堂：扫码确认回 App 后按已落盘登录态直接进课程；长轮询改 35 秒一轮并同步写盘，强制回前台探测\n校园浏览器：WebView 透明底 + 主题色底，页面提交可见后再撤遮罩，进度条固定占位，跳转不再闪屏\n小游戏：再按一次返回提示上提到 168dp，避开底部导航栏",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha66",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha66/xiaou-0.1.0-alpha66.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha66/xiaou-0.1.0-alpha66.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha65/xiaou-0.1.0-alpha65.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha65/xiaou-0.1.0-alpha65.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha66/xiaou-0.1.0-alpha66.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha66/xiaou-0.1.0-alpha66.apk"
   ],
-  "sha256": "633549400171d72f534246b7a7ee28c5a745d8642b0f26544334dca9959dd6ad",
+  "sha256": "a68ac50b4406f095808f36e5f61beab41e382afde6c01c10a5b398c7c63f5262",
   "sizeBytes": 50990038,
   "forced": false
 }
