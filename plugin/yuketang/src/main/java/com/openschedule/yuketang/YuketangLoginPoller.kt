@@ -141,9 +141,8 @@ object YktLoginPoller {
     }
 
     /**
-     * 回到小U或点「刷新登录状态」时调用，始终只保留一条长连接：
-     * force=true（回前台/用户点刷新）先取消可能已被系统掐断的旧连接，再用同一 token 重连；
-     * force=false 时已有连接在跑就不重复开。
+     * 回到小U时调用 force=false：原长连接还活着就不动它（官方网页版也是同一条连接等满 180 秒），断了才用同一 token 重连。
+     * 用户点「刷新登录状态」时调用 force=true：取消当前连接，用同一 token 重新建立唯一一条长连接。
      */
     fun recheck(context: Context, region: YktRegion, token: String, force: Boolean = false) {
         val st = _state.value
