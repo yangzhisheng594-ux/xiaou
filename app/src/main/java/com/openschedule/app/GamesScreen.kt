@@ -109,7 +109,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
     val playingGame = game.isNotEmpty() && game != "minigames"
     val exitGuard = rememberDoubleBackExitState(game)
     BackHandler(game.isNotEmpty()) {
-        if (playingGame) exitGuard.back { game = "" } else game = ""
+        if (playingGame) exitGuard.back { game = if (game == "mall/hop") "minigames" else "" } else game = ""
     }
     // 小游戏页滚动位置放到内层 CardZoomHost 外面，进出单个游戏返回时不丢滚动位置/不闪回顶部。
     val hubScroll = rememberScrollState()
@@ -123,6 +123,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
         ) { currentGame ->
             when (currentGame) {
                 "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
+                "mall/hop" -> HopScreen(onBack = { game = "minigames" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
                 "2048" -> Game2048(onBack = { game = "" })
                 "slide" -> SlidingPuzzleGame(onBack = { game = "" })
                 "sokoban" -> SokobanGame(onBack = { game = "" })
@@ -133,7 +134,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
                 "go" -> GoGameScreen(onBack = { game = "" })
                 "memory" -> MemoryGame(onBack = { game = "" })
                 "reaction" -> ReactionGame(onBack = { game = "" })
-                "minigames" -> MinigameHall(onBack = { game = "" })
+                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id -> game = if (id == "hop") "mall/hop" else id })
                 "drop2026" -> NewYearGameScreen(onBack = { game = "" })
                 else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
             }
@@ -160,8 +161,8 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
     val prefs = remember { gamePrefs(context) }
     val arcade = listOf(
         GameItem(
-            "minigames", "玩家小游戏", "开放投稿 · 作者署名", Icons.Rounded.Extension, Color(0xFF0EA5E9),
-            "上传作品 · 审核上架",
+            "minigames", "小游戏商城", "官方模板 · 作者作品", Icons.Rounded.Extension, Color(0xFF0EA5E9),
+            "跳一跳模板 · 作者入驻",
         ),
         GameItem(
             "hop", "跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, Color(0xFF1E8FD8),
