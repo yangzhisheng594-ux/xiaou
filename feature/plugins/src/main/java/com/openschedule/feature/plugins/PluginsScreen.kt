@@ -524,7 +524,7 @@ fun PluginsScreen(
 private fun MarketButton(onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -536,7 +536,7 @@ private fun MarketButton(onClick: () -> Unit) {
             Icon(
                 Icons.Filled.Storefront,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = PluginColors.Orange,
             )
             Column(
                 modifier = Modifier
@@ -546,18 +546,18 @@ private fun MarketButton(onClick: () -> Unit) {
                 Text(
                     text = "插件市场",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "添加或移除功能",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Icon(
                 Icons.Filled.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -1568,24 +1568,43 @@ private fun installApk(context: Context, file: File) {
     }
 }
 
-@Composable
-private fun PluginIcon(iconKey: String) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Box(
-            modifier = Modifier.size(38.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = NavIcons.icon(iconKey),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+/** 岱宗盒子设置页同款低饱和多彩调色板；插件图标按语义取色，纯图标不跟主题色走。 */
+private object PluginColors {
+    val Purple = androidx.compose.ui.graphics.Color(0xFF7E57C2)
+    val Blue = androidx.compose.ui.graphics.Color(0xFF42A5F5)
+    val Teal = androidx.compose.ui.graphics.Color(0xFF26A69A)
+    val Indigo = androidx.compose.ui.graphics.Color(0xFF5C6BC0)
+    val BlueGray = androidx.compose.ui.graphics.Color(0xFF78909C)
+    val Green = androidx.compose.ui.graphics.Color(0xFF66BB6A)
+    val Orange = androidx.compose.ui.graphics.Color(0xFFFFA726)
+    val Pink = androidx.compose.ui.graphics.Color(0xFFEC407A)
+    val Lime = androidx.compose.ui.graphics.Color(0xFF9CCC65)
+    val Red = androidx.compose.ui.graphics.Color(0xFFE53935)
+}
+
+private fun pluginIconColor(iconKey: String): androidx.compose.ui.graphics.Color =
+    when (iconKey.trim().lowercase()) {
+        "heart" -> PluginColors.Red
+        "calendar", "date", "cloud" -> PluginColors.Blue
+        "water", "bolt", "sun", "bell", "star", "coffee" -> PluginColors.Orange
+        "school", "book", "explore", "person" -> PluginColors.Teal
+        "extension", "widgets", "tune", "palette" -> PluginColors.Purple
+        "settings", "home", "science", "timer", "flag" -> PluginColors.Green
+        "brush", "music" -> PluginColors.Pink
+        "code", "list", "apps", "grid" -> PluginColors.Indigo
+        "lime" -> PluginColors.Lime
+        else -> if (iconKey.isBlank()) PluginColors.Purple else PluginColors.BlueGray
     }
+
+/** 纯彩色图标（24dp、无圆底），照岱宗盒子 SettingsIcon 的视觉语言。 */
+@Composable
+fun PluginIcon(iconKey: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 24.dp) {
+    Icon(
+        imageVector = NavIcons.icon(iconKey),
+        contentDescription = null,
+        tint = pluginIconColor(iconKey),
+        modifier = modifier.size(size),
+    )
 }
 
 @Composable

@@ -73,9 +73,9 @@ import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.CampusLoginResult
 import com.openschedule.core.ui.LiquidGlassSurface
 import com.openschedule.core.ui.LiquidGlassTabBar
-import com.openschedule.core.ui.NavIcons
 import com.openschedule.feature.plugins.MarketDownload
 import com.openschedule.feature.plugins.MarketPlugin
+import com.openschedule.feature.plugins.PluginIcon
 import com.openschedule.feature.plugins.PluginMarketViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -822,20 +822,7 @@ private fun OnboardingPluginCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                modifier = Modifier.size(40.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = NavIcons.icon(plugin.iconKey),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            PluginIcon(plugin.iconKey)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
