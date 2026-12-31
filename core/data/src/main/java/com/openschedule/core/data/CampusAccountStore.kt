@@ -2,6 +2,7 @@ package com.openschedule.core.data
 
 import android.content.Context
 import android.util.Base64
+import android.util.Log
 import com.openschedule.core.model.Course
 import com.openschedule.core.model.Timetable
 import kotlinx.coroutines.Dispatchers
@@ -384,6 +385,7 @@ class CampusAccountStore(context: Context) {
             if (acc.username.isBlank() || acc.password.isBlank()) return@withContext ""
             runCatching { loginCasByPassword(acc.username.trim(), acc.password) }
                 .onSuccess { putSharedKey(KEY_CAS_TGC, it) }
+                .onFailure { Log.w("CampusAccountStore", "CAS TGC 获取失败", it) }
                 .getOrDefault("")
         }
     }

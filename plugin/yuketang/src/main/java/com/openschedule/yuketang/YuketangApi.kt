@@ -3,6 +3,7 @@ package com.openschedule.yuketang
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.Log
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -220,11 +221,18 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                             YktUser(userId = userId, name = name)
                     }
                     val msg = json?.optString("msg").orEmpty().ifBlank { json?.optString("message").orEmpty() }
-                    throw YktException(
-                        msg.ifBlank {
-                            if (res.code != 200) "已确认登录，但换取雨课堂会话失败（HTTP ${res.code}）" else "已确认登录，但未取回雨课堂会话 Cookie"
-                        },
+                    Log.w(
+                        "YuketangApi",
+                        "web_login http=${res.code} redirected=${res.priorResponse != null} setCookie=${res.headers.values("Set-Cookie").joinToString()} body=${text.take(200)}",
                     )
+                    val detail = msg.ifBlank {
+                        when {
+                            res.code != 200 -> "已确认登录，但换取雨课堂会话失败"
+                            json?.optBoolean("success") == true -> "已确认登录，服务端已确认但未下发会话 Cookie"
+                            else -> "已确认登录，但未取回雨课堂会话 Cookie"
+                        }
+                    }
+                    throw YktException("$detail（HTTP ${res.code}）")
                 }
             } catch (e: YktException) {
                 throw e
@@ -328,6 +336,7 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                             val hint = when {
                                 codeVal == 50400 || codeVal == "50400" -> "二维码已过期，请刷新后重试"
                                 codeVal == 50000 || codeVal == "50000" || codeVal == 50080 || codeVal == "50080" -> "雨课堂要求额外验证，请改用账号密码登录"
+                                codeVal == 50201 || codeVal == "50201" || codeVal == 50202 || codeVal == "50202" -> "雨课堂要求额外验证或绑定，请改用账号密码登录"
                                 else -> message(body).ifBlank { "二维码已过期，请刷新后重试" }
                             }
                             throw YktException(hint)
@@ -343,7 +352,8 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                 } catch (e: java.io.InterruptedIOException) {
                     null
                 } catch (e: Exception) {
-                    // 长轮询超时/网络抖动当作本轮超时，由外层继续下一轮
+                    // 长轮询超时/网络抖动当作本轮超时，由外层继续下一轮；非超时类异常先落日志便于真机对号。
+                    Log.w("YuketangApi", "app-web-login 轮询异常，按超时重试：${e.javaClass.simpleName}: ${e.message}")
                     null
                 } finally {
                     cancelHandle?.dispose()

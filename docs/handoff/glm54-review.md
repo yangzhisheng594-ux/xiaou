@@ -136,3 +136,18 @@
 - 不新增第三方依赖（已有 OkHttp/ZXing/Compose/WebView 够用）；不开全局 cleartext；不删除现有安全校验。
 - 验证：`gradle :app:compileDebugKotlin`、`:app:testDebugUnitTest --offline`（如能补纯函数测试更好）；需要真机验证的项写清步骤，不要谎称已真机通过。
 - 代码只提交到 `review/glm54-yuketang-campus-webview` 分支；完成后回复改了哪些文件、每项问题的验证结果、仍未验证的项。
+
+---
+
+## 5. 修复执行记录（2026-12-31，按 PR #2 修复方案落地）
+
+- 改动文件：新增 `app/src/main/java/com/openschedule/app/CampusBrowserActivity.kt`；修改 `AndroidManifest.xml`、`AppShell.kt`、`CampusBrowser.kt`、`CampusAccountStore.kt`、`YuketangApi.kt`；新增 `app/src/test/java/com/openschedule/app/CampusBrowserRegressionTest.kt`（7 条纯函数测试）。
+- 未改：版本号、`update.json`、`MainActivity.kt`、设置页/助手/更新面板/小游戏；未发 Release。
+
+| 项 | 状态 |
+|---|---|
+| `:app:compileDebugKotlin` / `:plugin:yuketang:compileDebugKotlin` | 通过（`--offline`） |
+| `:app:testDebugUnitTest --offline` | 通过（含新增 `CampusBrowserRegressionTest` 7 条） |
+| P0：三入口不闪屏；返回键先网页后退再关闭；连续开关 5 次无残留；深浅色首帧 | 真机，待用户 |
+| P1：排查矩阵三入口 × 两网络 × 夸克对照 | 真机，待用户 |
+| P2：扫码全流程 | 真机，待用户 |

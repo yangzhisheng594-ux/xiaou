@@ -81,6 +81,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".app.CampusBrowserActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -27,6 +27,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,12 +71,16 @@ internal fun CampusBrowser(
     val startScheme = initialUri.scheme.orEmpty().lowercase()
     val safeStart = (startScheme == "http" || startScheme == "https") && !initialUri.host.isNullOrBlank()
     var web by remember { mutableStateOf<WebView?>(null) }
+    // 已注入 WebView 的 TGC：同值不再重复“先删后写 + flush”，也不因 onPageFinished 回写 cookieSeed 触发 reload 回环。
+    var lastInjected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(cookieSeed) {
         val v = web ?: return@LaunchedEffect
+        if (cookieSeed.isBlank() || cookieSeed == lastInjected) return@LaunchedEffect
         val cookieManager = CookieManager.getInstance()
+        val reload = shouldReloadForTgc(v.url.orEmpty(), cookieSeed, lastInjected)
         injectCasCookie(cookieManager, cookieSeed)
-        val current = v.url.orEmpty()
-        if (cookieSeed.isNotBlank() && current.contains("/cas/login")) v.reload()
+        lastInjected = cookieSeed
+        if (reload) v.reload()
     }
     var host by remember { mutableStateOf(initialUri.host.orEmpty()) }
     var error by remember { mutableStateOf(if (safeStart) "" else "仅支持打开网页链接，请从学校门户重新进入。") }
@@ -94,6 +99,7 @@ internal fun CampusBrowser(
         callback?.onReceiveValue(uri?.let { arrayOf(it) }); callback = null
     }
     var generation by remember { mutableIntStateOf(0) }
+    var rebuilds by remember { mutableIntStateOf(0) }
     var reloadUrl by remember { mutableStateOf<String?>(null) }
     var desktopMode by rememberSaveable { mutableStateOf(false) }
     val desktopNow = rememberUpdatedState(desktopMode)
@@ -131,7 +137,7 @@ internal fun CampusBrowser(
     }
     val back = { val v = web; if (v != null && v.canGoBack()) v.goBack() else close() }
     BackHandler(onBack = back)
-    Column(Modifier.fillMaxSize().padding(bottom = 84.dp)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.zIndex(2f).fillMaxWidth().background(MaterialTheme.colorScheme.background), verticalAlignment = Alignment.CenterVertically) {
             IconButton(back) { Icon(Icons.Rounded.ChevronLeft, "上一页") }
             Text(host, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -176,6 +182,7 @@ internal fun CampusBrowser(
                     cookieManager.setAcceptCookie(true)
                     cookieManager.setAcceptThirdPartyCookies(this, true)
                     injectCasCookie(cookieManager, cookieSeed)
+                    if (cookieSeed.isNotBlank()) lastInjected = cookieSeed
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val scheme = request.url.scheme.orEmpty().lowercase()
@@ -195,6 +202,7 @@ internal fun CampusBrowser(
                         override fun onPageFinished(view: WebView, url: String) {
                             loading = false
                             slow = false
+                            Log.w("CampusBrowser", "onPageFinished url=$url")
                             cookieManager.flush()
                             val liveTgc = readCasTgc(cookieManager)
                             if (liveTgc.isNotBlank() && liveTgc != cookieSeed) {
@@ -221,17 +229,38 @@ internal fun CampusBrowser(
                             error = ""
                             slow = false
                             loading = true
+                            if (rebuilds >= 3) {
+                                // 渲染进程反复崩溃时不再无限重建，否则就是“重建 → 再崩 → 再重建”的闪屏循环。
+                                Log.w("CampusBrowser", "渲染进程反复崩溃（已重建 $rebuilds 次），停止重建 url=$cur")
+                                loading = false
+                                error = "网页渲染进程反复崩溃，请用系统浏览器打开。"
+                                return true
+                            }
+                            rebuilds++
+                            Log.w("CampusBrowser", "渲染进程退出，重建 WebView 第 $rebuilds 次 url=$cur")
                             generation++
                             return true
                         }
                         override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
-                            if (request.isForMainFrame) { loading = false; slow = false; error = "网页无法加载。校内系统（教务、校园卡等）在校外需先连接 aTrust；也可点下方按钮换系统浏览器再试。" }
+                            if (request.isForMainFrame) {
+                                val code = failure.errorCode
+                                Log.w("CampusBrowser", "主框架加载失败 code=$code desc=${failure.description} url=${request.url}")
+                                loading = false
+                                slow = false
+                                error = "网页无法加载（${describeWebError(code)}，错误码 $code）：$host。也可点下方按钮换系统浏览器再试。"
+                            }
                         }
                         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                            if (request.isForMainFrame) { loading = false; slow = false; error = "学校或网站拒绝访问（${response.statusCode}），请切换网络或稍后再试。" }
+                            if (request.isForMainFrame) {
+                                Log.w("CampusBrowser", "主框架 HTTP 错误 code=${response.statusCode} url=${request.url}")
+                                loading = false
+                                slow = false
+                                error = "学校或网站拒绝访问（${response.statusCode}），请切换网络或稍后再试。"
+                            }
                         }
                         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, sslError: android.net.http.SslError) {
                             // 默认实现只会静默取消，页面停在加载遮罩/白屏；这里明确报错并让用户换系统浏览器。
+                            Log.w("CampusBrowser", "SSL 证书错误 primaryError=${sslError.primaryError} url=${sslError.url}")
                             handler.cancel()
                             loading = false
                             slow = false
@@ -250,12 +279,11 @@ internal fun CampusBrowser(
                             val popup = WebView(view.context)
                             var handedOff = false
                             fun handoff(url: String) {
-                                if (handedOff) return
+                                // 弹窗初始化常先报 about:blank 或自定义 scheme，不能因此把 handedOff 置位而丢掉之后的真实地址。
+                                if (handedOff || !isCampusHandoffUrl(url)) return
                                 handedOff = true
                                 view.post {
-                                    if (url.startsWith("http://", true) || url.startsWith("https://", true)) {
-                                        view.loadUrl(url)
-                                    }
+                                    view.loadUrl(url)
                                     runCatching { popup.destroy() }
                                 }
                             }
@@ -266,7 +294,7 @@ internal fun CampusBrowser(
                                 }
 
                                 override fun onPageStarted(v: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                                    if (url.startsWith("http://", true) || url.startsWith("https://", true)) handoff(url)
+                                    if (isCampusHandoffUrl(url)) handoff(url)
                                 }
                             }
                             transport.webView = popup
@@ -338,6 +366,25 @@ internal fun CampusBrowser(
 private const val CAS_COOKIE_URL = "https://cas-paas.hzau.edu.cn/cas/"
 private const val CAS_COOKIE_FALLBACK_URL = "https://cas-paas.hzau.edu.cn/"
 private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+/** 弹窗窗口只接管真实网页地址：about:blank、weixin:// 等由原页面继续处理，不能占掉 handedOff。 */
+internal fun isCampusHandoffUrl(url: String): Boolean =
+    url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+
+/** 把 WebView 主框架错误码翻成可判断原因的中文提示：区分“网络不可达”和“CAS 登录跳转循环”。 */
+internal fun describeWebError(code: Int): String = when (code) {
+    WebViewClient.ERROR_HOST_LOOKUP, WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT ->
+        "网络不可达，校内系统需校园网或 aTrust"
+    WebViewClient.ERROR_REDIRECT_LOOP -> "登录跳转循环，统一认证异常"
+    else -> "校内系统（教务、校园卡等）在校外需先连接 aTrust"
+}
+
+/**
+ * TGC 就绪后是否需要注入并刷新：空 TGC 不注入；与上次已注入的值相同不重注入（截断 onPageFinished 回写造成的 reload 回环）；
+ * 只有当前页还停在 /cas/login 时才 reload 一次。
+ */
+internal fun shouldReloadForTgc(currentUrl: String, newTgc: String, lastInjected: String?): Boolean =
+    newTgc.isNotBlank() && newTgc != lastInjected && currentUrl.contains("/cas/login")
 
 /** 电脑版页面按 1280 宽排版，WebView 的 loadWithOverviewMode 会把它整页缩放进屏幕，长文/表格也能完整显示。 */
 private fun desktopViewportScript(): String = """

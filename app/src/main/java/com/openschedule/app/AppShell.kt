@@ -3,8 +3,10 @@ package com.openschedule.app
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -470,7 +472,6 @@ fun AppShell(
     val moduleScreens by graph.pluginRuntime.screens.collectAsStateWithLifecycle()
     val openModuleScreen = openModuleId?.let { moduleScreens[it] }
 
-    var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var yktOpen by rememberSaveable { mutableStateOf(false) }
     var enrollOpen by rememberSaveable { mutableStateOf(false) }
     val yktSessionStore = remember(context) { com.openschedule.yuketang.YktSessionStore(context) }
@@ -487,7 +488,6 @@ fun AppShell(
         onPauseOrDispose {}
     }
     val openDestination: (String) -> Unit = { id ->
-        browserUrl = null
         yktOpen = false
         enrollOpen = false
         selectedId = id
@@ -499,7 +499,7 @@ fun AppShell(
     }
     // 底部导航切 Tab：走直切，不能拿上一页的卡片起点做缩回动画。
     val switchTab: (String) -> Unit = { id ->
-        val sameRootPage = selectedId == id && !yktOpen && browserUrl == null &&
+        val sameRootPage = selectedId == id && !yktOpen &&
             pluginSettingsId == null && !wallpaperOpen && openModuleId == null && openNativeId == null
             && !enrollOpen
         if (!sameRootPage) CardZoomOrigins.requestDirectSwitch()
@@ -571,18 +571,27 @@ fun AppShell(
     }
     // 华农域名统一走内嵌浏览器：不再依赖系统默认浏览器选择器，也不等校园账号异步加载，
     // 避免刚启动时同一入口有时内嵌、有时跳到外部浏览器；其余外链优先交给夸克。
+    val activity = remember(context) { context.findActivity() }
     val openExternal: (String) -> Unit = { url ->
+        Log.w("CampusBrowser", "openExternal url=$url")
         val uri = Uri.parse(url)
         val scheme = uri.scheme.orEmpty().lowercase()
         val host = uri.host.orEmpty().lowercase()
         val isHzau = host == "hzau.edu.cn" || host.endsWith(".hzau.edu.cn")
+        val openCampusBrowser = {
+            val target = activity ?: context
+            val intent = Intent(target, CampusBrowserActivity::class.java)
+                .putExtra(CampusBrowserActivity.EXTRA_URL, url)
+            if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            target.startActivity(intent)
+        }
         if ((scheme == "http" || scheme == "https") && isHzau) {
-            // 浏览器是独立覆盖层，不走卡片缩放转场；清掉刚才 BentoCard 登记的起点，避免下一次进二级页错用。
+            // 浏览器是独立 Activity，不走卡片缩放转场；清掉刚才 BentoCard 登记的起点，避免下一次进二级页错用。
             CardZoomOrigins.discardPending()
-            browserUrl = url
+            openCampusBrowser()
         } else if (!openSchoolUrl(context, url)) {
             CardZoomOrigins.discardPending()
-            browserUrl = url
+            openCampusBrowser()
         }
     }
     val openProactiveNotice: (ProactiveNotice) -> Unit = { notice ->
@@ -872,12 +881,10 @@ fun AppShell(
     var exitArmedAt by remember { mutableLongStateOf(0L) }
     var showExitHint by remember { mutableStateOf(false) }
     var exitHintSwipe by remember { mutableStateOf(true) }
-    val activity = remember(context) { context.findActivity() }
     val atRootPage = pluginSettingsId == null &&
         !wallpaperOpen &&
         openModuleId == null &&
         openNativeId == null &&
-        browserUrl == null &&
         !yktOpen &&
         !showOnboarding &&
         !assistantCoversDock &&
@@ -923,7 +930,7 @@ fun AppShell(
     BackHandler(
         enabled = pluginSettingsId == null &&
             navSlots.none { it.id == active.id } &&
-            openModuleId == null && openNativeId == null && browserUrl == null && !yktOpen && active.id != "home",
+            openModuleId == null && openNativeId == null && !yktOpen && active.id != "home",
     ) {
         selectedId = if (active.id == "manage") "timetable" else "home"
     }
@@ -1134,28 +1141,6 @@ fun AppShell(
                             destination.content()
                         }
                     }
-                    }
-                  }
-                  // 校园网页独立覆盖在页面之上：不再塞进 CardZoomHost 的 graphicsLayer 转场槽位。
-                  // 内嵌 WebView 是真实 Android View，放在转场层里会被缩放/透明合成裁掉或闪屏，直接铺满最稳。
-                  browserUrl?.let { url ->
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .background(MaterialTheme.colorScheme.background),
-                    ) {
-                        CampusBrowser(
-                            start = url,
-                            close = { browserUrl = null },
-                            autofillUsername = campusAccount.username,
-                            autofillPassword = campusAccount.password,
-                            casTgc = campusAccount.casTgc,
-                            onCasTgc = { tgc ->
-                                graph.campusAccountStore.putSharedKey(CampusAccountStore.KEY_CAS_TGC, tgc)
-                            },
-                            onNeedTgc = { graph.campusAccountStore.ensureCasTgc() },
-                        )
                     }
                   }
                 }
