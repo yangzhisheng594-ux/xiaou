@@ -132,6 +132,10 @@ import android.os.SystemClock
 import com.openschedule.R
 import com.openschedule.app.newyear.FireworksAutoTrigger
 import com.openschedule.app.newyear.FireworksOverlay
+import com.openschedule.app.newyear.MomentShareDialog
+import com.openschedule.app.newyear.MomentShareRequest
+import com.openschedule.app.newyear.NewYearCards
+import com.openschedule.app.newyear.NewYearShare
 import com.openschedule.app.newyear.fireworksAutoTrigger
 import com.openschedule.app.widget.WidgetUpdater
 import com.openschedule.core.data.Announcement
@@ -346,6 +350,7 @@ fun AppShell(
     val newYearFireworksPrefs = remember(context) { context.getSharedPreferences("xiaou_newyear", Context.MODE_PRIVATE) }
     var autoFireworksTick by remember { mutableStateOf(0) }
     var autoFireworksVisible by remember { mutableStateOf(false) }
+    var fireworksShareRequest by remember { mutableStateOf<MomentShareRequest?>(null) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         val trigger = fireworksAutoTrigger(
             now = LocalDateTime.now(),
@@ -778,6 +783,7 @@ fun AppShell(
                     table = timetable,
                     settings = settings,
                     store = graph.timetableStore,
+                    defaultShareName = campusAccount.displayName.ifBlank { campusAccount.username },
                 )
             },
         ),
@@ -1334,8 +1340,29 @@ fun AppShell(
             if (autoFireworksVisible) {
                 FireworksOverlay(
                     trigger = autoFireworksTick,
-                    onFinished = { autoFireworksVisible = false },
+                    onFinished = {
+                        autoFireworksVisible = false
+                        fireworksShareRequest = null
+                    },
+                    onShare = {
+                        fireworksShareRequest = MomentShareRequest(
+                            fileName = "小U-2027跨年烟花.png",
+                            hint = "海报带你的署名和下载二维码，文案带官网链接；点按钮直接拉起微信发朋友圈",
+                            makeCard = { nick -> NewYearCards.fireworksCard(nick) },
+                            makeCaption = { nick -> NewYearShare.captionForFireworks(nick) },
+                        )
+                    },
                     modifier = Modifier.fillMaxSize(),
+                )
+            }
+            fireworksShareRequest?.let { request ->
+                MomentShareDialog(
+                    request = request,
+                    defaultNickname = NewYearShare.displayName(
+                        context,
+                        campusAccount.displayName.ifBlank { campusAccount.username },
+                    ),
+                    onDismiss = { fireworksShareRequest = null },
                 )
             }
         }

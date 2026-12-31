@@ -222,6 +222,14 @@
     cursor: pointer; touch-action: manipulation;
   }
   .again:active { transform: scale(.965); }
+  .shareMoment {
+    margin-top: 9px; min-width: 204px; height: 43px; padding: 0 24px; border-radius: 999px;
+    font-family: inherit; font-size: 14px; font-weight: 900; letter-spacing: .05em; color: #fff;
+    background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.42);
+    box-shadow: 0 8px 24px rgba(0,0,0,.26), inset 0 1px 0 rgba(255,255,255,.28);
+    cursor: pointer; touch-action: manipulation;
+  }
+  .shareMoment:active { transform: scale(.965); }
   #over .bestLine { margin-top: 9px; }
 
   /* ============ 失败页 ============ */
@@ -253,6 +261,7 @@
     .stat { padding: 5px 3px; }
     .stat b { font-size: 15px; }
     .again { margin-top: 8px; height: 42px; font-size: 14px; }
+    .shareMoment { margin-top: 6px; height: 39px; font-size: 13px; }
   }
 </style>
 </head>
@@ -317,7 +326,8 @@
       </div>
       <div class="clearTime rv" style="--d:.96s">通关时间 <b>2027.01.01 00:00</b></div>
       <button id="againBtn" class="again rv" style="--d:1.06s">再打一局 · 冲更高分</button>
-      <div class="bestLine rv" style="--d:1.16s">历史最高 <b id="bestOver">0</b> 分</div>
+      <button id="shareWinBtn" class="shareMoment rv" style="--d:1.12s">分享到朋友圈</button>
+      <div class="bestLine rv" style="--d:1.22s">历史最高 <b id="bestOver">0</b> 分</div>
     </div>
   </div>
 
@@ -328,6 +338,7 @@
       <div class="failSub">坏词太凶了，再飞一次把它们全炸掉</div>
       <div class="failScore">本局 <b id="failScore">0</b> 分</div>
       <button id="retryBtn" class="btn" style="margin-top:17px">再冲一次</button>
+      <button id="shareFailBtn" class="shareMoment">分享到朋友圈</button>
     </div>
   </div>
 </div>
@@ -677,7 +688,7 @@
       sound('TADA', 0.95);
       haptic('success');
     } else {
-      sound('POP', Math.min(1.5, 0.9 + combo * 0.025));
+      sound('HIT', Math.min(1.45, 1.02 + combo * 0.022));
       if (Math.random() < 0.08) spawnPickup(Math.random() < 0.55 ? 'hp' : 'power', e.x, e.y);
     }
   }
@@ -749,7 +760,7 @@
     hurtFlash = Math.min(0.75, hurtFlash + 0.5);
     addShake(8);
     burstParticles(player.x, player.y, ['#fb7185', '#ffffff', '#f43f5e'], 10, 40, 150, 250, 480, 1.4, 2.6, 60, 0.93);
-    sound('UH_OH', 0.9);
+    sound('HIT', 0.88 + Math.random() * 0.1);
     haptic('error');
     if (hp <= 0) {
       if (!revived) {
@@ -785,7 +796,7 @@
     elWave.classList.remove('show');
     elFailScore.textContent = score;
     elFail.classList.add('show');
-    sound('SAD_TROMBONE', 0.9);
+    sound('HIT', 0.62);
     haptic('error');
     render(0);
   }
@@ -909,7 +920,10 @@
     }
     if (!finishSubmitted) {
       finishSubmitted = true;
-      try { if (bridge && bridge.finishRun) bridge.finishRun(score); } catch (e) {}
+      try {
+        if (bridge && bridge.finishRunCleared) bridge.finishRunCleared(score);
+        else if (bridge && bridge.finishRun) bridge.finishRun(score);
+      } catch (e) {}
     }
     refreshBest(score);
     elOvScore.textContent = score;
@@ -1793,6 +1807,15 @@
   $('startBtn').addEventListener('click', start);
   $('againBtn').addEventListener('click', start);
   $('retryBtn').addEventListener('click', start);
+  function openMomentShare(cleared) {
+    try {
+      if (bridge && bridge.shareMoment) { bridge.shareMoment(score, !!cleared); return true; }
+    } catch (e) {}
+    return false;
+  }
+  var shareWinBtn = $('shareWinBtn'), shareFailBtn = $('shareFailBtn');
+  if (shareWinBtn) shareWinBtn.addEventListener('click', function () { openMomentShare(true); });
+  if (shareFailBtn) shareFailBtn.addEventListener('click', function () { openMomentShare(false); });
   window.addEventListener('resize', function () { resize(); });
 
   resize();

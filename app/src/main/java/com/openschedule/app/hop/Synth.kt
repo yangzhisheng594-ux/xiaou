@@ -196,6 +196,14 @@ internal object Synth {
             }, 0.5f)
             // 读秒 / 选中：很轻的一下
             Sfx.TICK -> finish(render(0.035) { t -> a.sine(1500.0) * exp(-t * 200) + noise() * 0.3 * exp(-t * 1200) }, 0.6f)
+            // 街机射击打击：白噪爆点 + 快速下坠的电子音 + 低频冲击，短促干净不拖尾
+            Sfx.HIT -> finish(render(0.24) { t ->
+                val f = 96 + 920 * exp(-t * 19)
+                val crack = noise() * exp(-t * 78)
+                val zap = (a.rich(f, 5, 1.05) + b.rich(f * 1.5, 3, 1.2) * 0.35) * exp(-t * 22)
+                val thump = c.sine(58 + 120 * exp(-t * 28)) * exp(-t * 15)
+                crack * 0.58 + zap * 0.62 + thump * 0.72
+            }, 0.95f)
         }
     }
 

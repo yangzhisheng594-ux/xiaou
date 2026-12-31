@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** 小游戏共用的卡通音效。全部现场合成，不带素材文件。 */
 enum class Sfx {
-    BOING, POP, BLOOP, SLIDE_UP, SLIDE_DOWN, BONK, COIN, SAD_TROMBONE, TADA, SQUEAK, SWISH, KNOCK, CHIME, CHOIR, UH_OH, TICK,
+    BOING, POP, BLOOP, SLIDE_UP, SLIDE_DOWN, BONK, COIN, SAD_TROMBONE, TADA, SQUEAK, SWISH, KNOCK, CHIME, CHOIR, UH_OH, TICK, HIT,
 }
 
 /** 小游戏共用的音效门面，实现与岱宗盒子一致：SoundPool + 现场合成的 WAV。 */

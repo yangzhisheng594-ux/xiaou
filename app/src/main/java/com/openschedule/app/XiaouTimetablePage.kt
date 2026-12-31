@@ -66,9 +66,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.newyear.MomentShareDialog
+import com.openschedule.app.newyear.MomentShareRequest
 import com.openschedule.app.newyear.NEW_YEAR_FLIP_END
 import com.openschedule.app.newyear.NEW_YEAR_FLIP_START
 import com.openschedule.app.newyear.NewYearCards
+import com.openschedule.app.newyear.NewYearShare
 import com.openschedule.app.newyear.ShareCardDialog
 import com.openschedule.app.newyear.buildBattle
 import com.openschedule.app.newyear.continuationWeek
@@ -185,6 +188,7 @@ internal fun XiaouTimetablePage(
     table: Timetable,
     settings: AppSettings,
     store: TimetableStore,
+    defaultShareName: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -244,6 +248,7 @@ internal fun XiaouTimetablePage(
     var shareCard by remember { mutableStateOf<Bitmap?>(null) }
     var shareCardName by remember { mutableStateOf("小U-分享卡.png") }
     var generatingCard by remember { mutableStateOf(false) }
+    var momentShare by remember { mutableStateOf<MomentShareRequest?>(null) }
     suspend fun flipTo2027() {
         if (flipAngle.isRunning) return
         flipAngle.animateTo(180f, tween(680, easing = FastOutSlowInEasing))
@@ -463,6 +468,16 @@ internal fun XiaouTimetablePage(
                             }
                         }
                     },
+                    onShareMoment = {
+                        val examCount = table.courses.count { TimetableExamDedup.isExamCourse(it) }
+                        val courseCount = (table.courses.size - examCount).coerceAtLeast(0)
+                        momentShare = MomentShareRequest(
+                            fileName = "小U-2027课表翻转.png",
+                            hint = "海报带你的署名和下载二维码，文案带官网链接；点按钮直接拉起微信发朋友圈",
+                            makeCard = { nick -> NewYearCards.timetableFlipCard(nick, courseCount, examCount) },
+                            makeCaption = { nick -> NewYearShare.captionForTimetableFlip(nick, courseCount, examCount) },
+                        )
+                    },
                 )
             }
         }
@@ -476,6 +491,13 @@ internal fun XiaouTimetablePage(
             fileName = shareCardName,
             hint = "卡片带二维码，发朋友圈 / 群里，让同学扫码生成自己的",
             onDismiss = { shareCard = null },
+        )
+    }
+    momentShare?.let { request ->
+        MomentShareDialog(
+            request = request,
+            defaultNickname = NewYearShare.displayName(context, defaultShareName),
+            onDismiss = { momentShare = null },
         )
     }
 
@@ -869,6 +891,7 @@ private fun NewYear2027Back(
     onCourseClick: (Course) -> Unit,
     onPortrait: () -> Unit,
     onBattle: () -> Unit,
+    onShareMoment: () -> Unit,
 ) {
     val ink = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -910,6 +933,16 @@ private fun NewYear2027Back(
                 .padding(bottom = LocalFloatingNavSpace.current + 24.dp),
         ) {
             Spacer(Modifier.height(6.dp))
+            Button(
+                onClick = onShareMoment,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            ) {
+                Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("分享到朋友圈 · 晒我的 2027 课表", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

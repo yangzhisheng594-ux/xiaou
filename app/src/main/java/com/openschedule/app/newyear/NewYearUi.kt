@@ -8,6 +8,7 @@ import android.graphics.Shader
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +18,23 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +61,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -58,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
@@ -76,26 +89,72 @@ import kotlin.math.sqrt
 // 本文件用解析弹道（指数阻尼 + 重力）重写，并加入夜空、多层花型与二次分裂。
 
 @Composable
-internal fun FireworksOverlay(trigger: Int, onFinished: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FireworksOverlay(
+    trigger: Int,
+    onFinished: () -> Unit,
+    onShare: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
     if (trigger <= 0) return
     val world = remember { FireworksWorld() }
     var tick by remember { mutableIntStateOf(0) }
+    var ended by remember { mutableStateOf(false) }
     val latestOnFinished by rememberUpdatedState(onFinished)
+    val latestOnShare by rememberUpdatedState(onShare)
     LaunchedEffect(trigger) {
+        ended = false
         val t0 = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val sec = (now - t0) / 1_000_000_000f
             world.time = sec
             tick++
-            if (sec > FireworksWorld.TOTAL) break
+            if (sec > FireworksWorld.TOTAL) {
+                if (latestOnShare == null) latestOnFinished() else ended = true
+                break
+            }
         }
-        latestOnFinished()
     }
-    Canvas(modifier) {
-        @Suppress("UNUSED_VARIABLE")
-        val frame = tick // 读状态：每帧重画
-        world.draw(this)
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            @Suppress("UNUSED_VARIABLE")
+            val frame = tick // 读状态：每帧重画
+            world.draw(this)
+        }
+        if (ended) {
+            Box(
+                Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 34.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = Color(0xEE15172E),
+                    shadowElevation = 16.dp,
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("2027，新年快乐", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("烟花放完了，把这一刻发给朋友", color = Color(0xFFC7D0EA), fontSize = 12.5.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { latestOnShare?.invoke() },
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("分享到朋友圈", fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(onClick = { latestOnFinished() }) {
+                            Text("继续逛小U", color = Color(0xFFB9C2DA))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -565,6 +624,173 @@ internal fun ShareCardDialog(bitmap: Bitmap, fileName: String, hint: String = ""
                         }, shape = CircleShape) { Text("分享") }
                     }
                     TextButton(onClick = onDismiss, enabled = !busy) { Text("关闭") }
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── 彩蛋结束 · 分享到朋友圈（昵称 + 海报 + 文案 + 拉起微信） ───────────────────────────
+
+internal data class MomentShareRequest(
+    val fileName: String,
+    val hint: String = "",
+    val makeCard: (String) -> Bitmap,
+    val makeCaption: (String) -> String,
+)
+
+@Composable
+internal fun MomentShareDialog(
+    request: MomentShareRequest,
+    defaultNickname: String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var nickname by remember(request) {
+        mutableStateOf(NewYearShare.cleanNickname(defaultNickname).ifBlank { "华农同学" })
+    }
+    var card by remember(request) { mutableStateOf<Bitmap?>(null) }
+    var cardNick by remember(request) { mutableStateOf("") }
+    var generating by remember(request) { mutableStateOf(true) }
+    var sharing by remember(request) { mutableStateOf(false) }
+    val cleanNick = NewYearShare.cleanNickname(nickname).ifBlank { "华农同学" }
+
+    // 改署名后稍等片刻再重绘，避免每敲一个字都生成一整张 1080×1920 海报。
+    LaunchedEffect(request, cleanNick) {
+        generating = true
+        if (cleanNick != cardNick) delay(240)
+        val bmp = runCatching { withContext(Dispatchers.Default) { request.makeCard(cleanNick) } }.getOrNull()
+        if (bmp != null) {
+            card = bmp
+            cardNick = cleanNick
+        }
+        generating = false
+    }
+    val busy = sharing || generating || card == null
+    val imageBitmap = remember(card) { card?.asImageBitmap() }
+
+    Dialog(onDismissRequest = { if (!sharing) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 26.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(
+                    Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("分享到朋友圈", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = nickname,
+                        onValueChange = { raw ->
+                            val cleaned = raw.replace("\n", " ")
+                            if (cleaned.length <= 16) nickname = cleaned
+                        },
+                        label = { Text("朋友圈署名（你的微信昵称或名字）", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(352.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF10132A)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (imageBitmap != null) {
+                            Image(
+                                bitmap = imageBitmap,
+                                contentDescription = "朋友圈分享海报",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                        if (generating) {
+                            CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                        }
+                    }
+                    if (request.hint.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            request.hint,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            if (busy) return@Button
+                            sharing = true
+                            scope.launch {
+                                try {
+                                    val nick = NewYearShare.rememberNickname(context, cleanNick)
+                                    val bmp = if (cardNick == nick && card != null) {
+                                        card!!
+                                    } else {
+                                        withContext(Dispatchers.Default) { request.makeCard(nick) }
+                                    }
+                                    card = bmp
+                                    cardNick = nick
+                                    val caption = request.makeCaption(nick)
+                                    val res = NewYearShare.shareToMoments(context, bmp, request.fileName, caption)
+                                    val msg = when {
+                                        res.launched && res.viaWeChat -> "配图已带到微信，文案已复制；进朋友圈粘贴发送"
+                                        res.launched -> "文案已复制；选「微信 → 分享到朋友圈」发送"
+                                        else -> "没找到可分享的应用；文案已复制，可先保存到相册"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    if (res.launched) onDismiss()
+                                } catch (_: Throwable) {
+                                    Toast.makeText(context, "分享失败，请重试", Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    sharing = false
+                                }
+                            }
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (sharing) "正在打开微信…" else "分享到朋友圈", fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                val bmp = card ?: return@OutlinedButton
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        NewYearShare.saveToGallery(context, bmp, request.fileName)
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) "已保存到相册「小U」" else "保存失败，请重试",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("保存相册", fontSize = 13.sp, maxLines = 1) }
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    val caption = request.makeCaption(cleanNick)
+                                    NewYearShare.copyCaption(context, caption)
+                                    Toast.makeText(context, "文案已复制", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("复制文案", fontSize = 13.sp, maxLines = 1) }
+                    }
+                    TextButton(onClick = onDismiss, enabled = !sharing) { Text("关闭") }
                 }
             }
         }
