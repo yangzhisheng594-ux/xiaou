@@ -27,10 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +50,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -83,36 +80,40 @@ private sealed interface PickedGame {
     data class Html(val name: String, val bytes: ByteArray) : PickedGame
 }
 
-private val MallGameColors = listOf(
-    Color(0xFF1E8FD8),
-    Color(0xFF7C3AED),
-    Color(0xFFEA580C),
-    Color(0xFF0F766E),
-    Color(0xFFDB2777),
-    Color(0xFF16A34A),
-    Color(0xFFB91C1C),
-    Color(0xFF4F46E5),
-    Color(0xFFD97706),
+/** 取自岱宗盒子教辅封面的双色色卡：低饱和、有层次，适用于商城的官方/作者/作品卡片。 */
+private data class MallCover(val top: Color, val bottom: Color)
+
+private val MallCovers = listOf(
+    MallCover(Color(0xFF7C8BC4), Color(0xFF44518A)),
+    MallCover(Color(0xFF8E7FA4), Color(0xFF54486A)),
+    MallCover(Color(0xFF7FA08C), Color(0xFF446354)),
+    MallCover(Color(0xFFC08F78), Color(0xFF8A5644)),
+    MallCover(Color(0xFF7393A3), Color(0xFF3C5460)),
+    MallCover(Color(0xFF9E8E6F), Color(0xFF5C503C)),
 )
-private val CreatorColor = Color(0xFF7C3AED)
+private val OfficialCover = MallCovers[0]
+private val CreatorCover = MallCovers[1]
+private fun entryCover(index: Int): MallCover = MallCovers[2 + index % (MallCovers.size - 2)]
+private val CreatorColor = CreatorCover.bottom
 
 private data class MallGridEntry(
     val key: String,
     val title: String,
     val subtitle: String,
     val action: String,
-    val icon: ImageVector,
-    val color: Color,
+    val cover: MallCover,
+    val art: GameArt? = null,
+    val badge: String = "",
     val loading: Boolean,
     val onClick: () -> Unit,
 )
 
 /**
- * 小游戏商城：官方模板 + 已安装作品 + 线上审核上架作品。
- * 卡片沿用小游戏大厅的彩色渐变材质与按压缩放；作者作品从「作者作品入驻」进入。
+ * 小游戏商城：官方模板 + 已安装作品 + 线上审核上架作品，统一为双色渐变卡片。
+ * 卡片按岱宗盒子低饱和双色色卡 + 按压回弹 + 错峰淡入；作者作品从「作者作品入驻」进入。
  */
 @Composable
-internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit = {}) {
+internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit = {}, revealKey: Int = 0) {
     val context = LocalContext.current
     val store = remember { MinigameStore(context) }
     val scope = rememberCoroutineScope()
@@ -245,11 +246,7 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-                                            .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)))),
-                                        contentAlignment = Alignment.Center,
-                                    ) { Icon(Icons.Rounded.Add, null, Modifier.size(24.dp), tint = Color.White) }
+                                    GameAppIcon(GameArt.CREATOR, size = 44.dp, shadow = false)
                                     Spacer(Modifier.size(12.dp))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text("上传作品", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
@@ -304,66 +301,65 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
                         val catalogOnly = catalog.filter { c ->
                             installed.find { it.manifest.id == c.id }?.manifest?.version != c.version
                         }
-
-                        MallFeatureCard(
-                            title = "跳一跳",
-                            subtitle = "小U官方",
-                            badge = "模板",
-                            footer = "华农地标 · 蓄力起跳",
-                            icon = Icons.Rounded.EmojiEvents,
-                            color = MallGameColors[0],
-                            onClick = { onOpenOfficial("hop") },
-                        )
-
-                        if (installed.isNotEmpty() || catalogOnly.isNotEmpty()) {
-                            MallSectionLabel("全部小游戏")
-                            val entries = buildList {
-                                installed.forEachIndexed { index, game ->
-                                    val color = MallGameColors[1 + index % (MallGameColors.size - 1)]
-                                    add(
-                                        MallGridEntry(
-                                            key = game.manifest.id,
-                                            title = game.manifest.name,
-                                            subtitle = "作者：${game.manifest.author}",
-                                            action = "开始",
-                                            icon = Icons.Rounded.SportsEsports,
-                                            color = color,
-                                            loading = false,
-                                            onClick = { running = game },
-                                        )
+                        val entries = buildList {
+                            add(
+                                MallGridEntry(
+                                    key = "official_hop",
+                                    title = "跳一跳",
+                                    subtitle = "官方模板 · 华农地标",
+                                    action = "打开",
+                                    cover = OfficialCover,
+                                    art = GameArt.HOP,
+                                    badge = "官方",
+                                    loading = false,
+                                    onClick = { onOpenOfficial("hop") },
+                                )
+                            )
+                            installed.forEachIndexed { index, game ->
+                                add(
+                                    MallGridEntry(
+                                        key = game.manifest.id,
+                                        title = game.manifest.name,
+                                        subtitle = "作者：${game.manifest.author}",
+                                        action = "开始",
+                                        cover = entryCover(index),
+                                        loading = false,
+                                        onClick = { running = game },
                                     )
-                                }
-                                catalogOnly.forEachIndexed { index, c ->
-                                    val installedVersion = installed.find { it.manifest.id == c.id }?.manifest?.version
-                                    val colorIndex = 1 + (installed.size + index) % (MallGameColors.size - 1)
-                                    add(
-                                        MallGridEntry(
-                                            key = c.id,
-                                            title = c.name,
-                                            subtitle = buildString {
-                                                append("作者：${c.author}")
-                                                if (installedVersion != null) append(" · 已装 v$installedVersion")
-                                            },
-                                            action = when {
-                                                downloading == c.id -> "下载中…"
-                                                installedVersion != null -> "更新"
-                                                else -> "下载"
-                                            },
-                                            icon = Icons.Rounded.SportsEsports,
-                                            color = MallGameColors[colorIndex],
-                                            loading = downloading == c.id,
-                                            onClick = { runRemote(c) },
-                                        )
-                                    )
-                                }
+                                )
                             }
-                            entries.chunked(2).forEach { row ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    row.forEach { entry ->
-                                        MallGameCard(entry, Modifier.weight(1f))
+                            catalogOnly.forEachIndexed { index, c ->
+                                val installedVersion = installed.find { it.manifest.id == c.id }?.manifest?.version
+                                add(
+                                    MallGridEntry(
+                                        key = c.id,
+                                        title = c.name,
+                                        subtitle = buildString {
+                                            append("作者：${c.author}")
+                                            if (installedVersion != null) append(" · 已装 v$installedVersion")
+                                        },
+                                        action = when {
+                                            downloading == c.id -> "下载中…"
+                                            installedVersion != null -> "更新"
+                                            else -> "下载"
+                                        },
+                                        cover = entryCover(installed.size + index),
+                                        loading = downloading == c.id,
+                                        onClick = { runRemote(c) },
+                                    )
+                                )
+                            }
+                        }
+
+                        MallSectionLabel("全部小游戏")
+                        entries.chunked(2).forEachIndexed { rowIndex, row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                row.forEachIndexed { colIndex, entry ->
+                                    GameFadeIn(rowIndex * 2 + colIndex, Modifier.weight(1f), revealKey) {
+                                        MallGameCard(entry, Modifier.fillMaxWidth())
                                     }
-                                    if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                         if (catalogFailed && catalog.isEmpty() && GameCloud.enabled) {
@@ -371,7 +367,9 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
                         }
 
                         MallSectionLabel("创作者")
-                        MallCreatorCard(onClick = { authorMode = true })
+                        GameFadeIn(entries.size.coerceAtMost(10), Modifier.fillMaxWidth(), revealKey) {
+                            MallCreatorCard(onClick = { authorMode = true })
+                        }
                     }
                 }
             }
@@ -442,95 +440,22 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
 }
 
 @Composable
-private fun MallFeatureCard(
-    title: String,
-    subtitle: String,
-    badge: String,
-    footer: String,
-    icon: ImageVector,
-    color: Color,
-    onClick: () -> Unit,
-) {
-    val dark = LocalIsDarkTheme.current
-    val shape = RoundedCornerShape(26.dp)
-    val interaction = remember { MutableInteractionSource() }
-    val press = rememberGameCardPress(interaction)
-    val top = gameCardTop(color, dark)
-    val bottom = gameCardBottom(color, dark)
-    Box(
-        Modifier.fillMaxWidth().height(150.dp)
-            .graphicsLayer { scaleX = press.value; scaleY = press.value }
-            .shadow(
-                5.dp, shape, clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.22f else 0.08f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.26f else 0.12f),
-            )
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(top, color, bottom)))
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = "打开$title",
-                onClick = onClick,
-            ),
-    ) {
-        Icon(
-            icon, null,
-            Modifier.align(Alignment.BottomEnd).offset(x = 18.dp, y = 16.dp).size(122.dp),
-            tint = Color.White.copy(alpha = 0.18f),
-        )
-        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, Modifier.size(25.dp), tint = Color.White) }
-            Spacer(Modifier.size(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
-                    Text(
-                        badge,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.22f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                    )
-                }
-                Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = Color.White)
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    footer,
-                    modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.20f))
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                )
-            }
-            Box(
-                Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.20f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(22.dp), tint = Color.White.copy(alpha = 0.92f)) }
-        }
-    }
-}
-
-@Composable
 private fun MallGameCard(entry: MallGridEntry, modifier: Modifier = Modifier) {
     val dark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(22.dp)
     val interaction = remember { MutableInteractionSource() }
     val press = rememberGameCardPress(interaction)
-    val top = gameCardTop(entry.color, dark)
-    val bottom = gameCardBottom(entry.color, dark)
+    val pressFade = rememberCardPressFade(interaction)
     Box(
-        modifier.height(146.dp)
-            .graphicsLayer { scaleX = press.value; scaleY = press.value }
+        modifier.height(140.dp)
+            .graphicsLayer { scaleX = press.value; scaleY = press.value; alpha = pressFade }
             .shadow(
                 4.dp, shape, clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.10f),
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.07f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.11f),
             )
             .clip(shape)
-            .background(Brush.linearGradient(listOf(top, entry.color, bottom)))
+            .background(Brush.linearGradient(listOf(entry.cover.top, entry.cover.bottom)))
             .clickable(
                 enabled = !entry.loading,
                 interactionSource = interaction,
@@ -540,38 +465,49 @@ private fun MallGameCard(entry: MallGridEntry, modifier: Modifier = Modifier) {
                 onClick = entry.onClick,
             ),
     ) {
-        Icon(
-            entry.icon, null,
-            Modifier.align(Alignment.BottomEnd).offset(x = 16.dp, y = 14.dp).size(92.dp),
-            tint = Color.White.copy(alpha = 0.16f),
-        )
         Column(Modifier.fillMaxSize().padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(entry.icon, null, Modifier.size(19.dp), tint = Color.White) }
-                Spacer(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth().height(16.dp)) {
+                if (entry.badge.isNotBlank()) {
+                    Text(
+                        entry.badge,
+                        modifier = Modifier.align(Alignment.TopStart)
+                            .clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.20f))
+                            .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                        fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    )
+                }
                 if (entry.loading) {
-                    MorphingLoader(size = 20.dp, color = Color.White, morphDurationMs = 240, pauseDurationMs = 320)
+                    MorphingLoader(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        size = 18.dp, color = Color.White, morphDurationMs = 240, pauseDurationMs = 320,
+                    )
                 }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(2.dp))
             Text(
-                entry.title, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                entry.title, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold,
                 color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(2.dp))
             Text(
-                entry.subtitle, fontSize = 11.sp, color = Color.White.copy(alpha = 0.84f),
+                entry.subtitle, fontSize = 11.sp, lineHeight = 14.sp, color = Color.White.copy(alpha = 0.82f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 40.dp),
             )
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.weight(1f))
             Text(
                 entry.action,
-                modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.20f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.20f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
                 fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             )
+        }
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)) {
+            if (entry.art != null) {
+                GameAppIcon(entry.art, size = 44.dp)
+            } else {
+                GameLetterIcon(entry.title, lerp(entry.cover.top, entry.cover.bottom, 0.45f), size = 44.dp)
+            }
         }
     }
 }
@@ -579,21 +515,20 @@ private fun MallGameCard(entry: MallGridEntry, modifier: Modifier = Modifier) {
 @Composable
 private fun MallCreatorCard(onClick: () -> Unit) {
     val dark = LocalIsDarkTheme.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(22.dp)
     val interaction = remember { MutableInteractionSource() }
     val press = rememberGameCardPress(interaction)
-    val top = gameCardTop(CreatorColor, dark)
-    val bottom = gameCardBottom(CreatorColor, dark)
+    val pressFade = rememberCardPressFade(interaction)
     Box(
-        Modifier.fillMaxWidth().height(102.dp)
-            .graphicsLayer { scaleX = press.value; scaleY = press.value }
+        Modifier.fillMaxWidth().height(88.dp)
+            .graphicsLayer { scaleX = press.value; scaleY = press.value; alpha = pressFade }
             .shadow(
                 4.dp, shape, clip = false,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.10f),
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.07f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.11f),
             )
             .clip(shape)
-            .background(Brush.linearGradient(listOf(top, CreatorColor, bottom)))
+            .background(Brush.linearGradient(listOf(CreatorCover.top, CreatorCover.bottom)))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -602,32 +537,25 @@ private fun MallCreatorCard(onClick: () -> Unit) {
                 onClick = onClick,
             ),
     ) {
-        Icon(
-            Icons.Rounded.Add, null,
-            Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 10.dp).size(84.dp),
-            tint = Color.White.copy(alpha = 0.16f),
-        )
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Add, null, Modifier.size(24.dp), tint = Color.White) }
+            GameAppIcon(GameArt.CREATOR, size = 44.dp, shadow = false)
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("作者作品入驻", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("上传作品 · 审核上架", fontSize = 12.sp, color = Color.White.copy(alpha = 0.84f))
+                Text("作者作品入驻", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("上传作品 · 审核上架", fontSize = 12.sp, color = Color.White.copy(alpha = 0.82f))
             }
             Text(
                 "入驻",
-                modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.22f))
+                modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.20f))
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             )
             Spacer(Modifier.size(4.dp))
-            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(22.dp), tint = Color.White.copy(alpha = 0.92f))
+            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = Color.White.copy(alpha = 0.90f))
         }
     }
 }
+
 
 @Composable
 private fun MallCard(cardBg: Color, content: @Composable ColumnScope.() -> Unit) {
@@ -702,11 +630,7 @@ private fun PendingGameCard(
     MallCard(cardBg) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)))),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.SportsEsports, null, Modifier.size(23.dp), tint = Color.White) }
+                GameLetterIcon(manifest.name, MallCovers[2].bottom, size = 44.dp)
                 Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
