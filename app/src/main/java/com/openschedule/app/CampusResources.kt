@@ -1,5 +1,6 @@
 package com.openschedule.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -22,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.core.ui.LocalIsDarkTheme
+import com.openschedule.core.ui.MorphingLoading
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -204,19 +208,71 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
     }
 }
 
+private val MaterialCoverPalettes = listOf(
+    Color(0xFF6B7BB8) to Color(0xFF44518A),
+    Color(0xFF6A8F7A) to Color(0xFF446354),
+    Color(0xFFB07A62) to Color(0xFF8A5644),
+    Color(0xFF7A6B8F) to Color(0xFF54486A),
+    Color(0xFF8A7A5C) to Color(0xFF5C503C),
+    Color(0xFF5C7A8A) to Color(0xFF3C5460),
+)
+
+/** 教辅封面双色，取岱宗盒子教材书架那组低饱和配色，按科目名固定取一套。 */
+internal fun materialPalette(key: String): Pair<Color, Color> {
+    val i = ((key.hashCode().toLong() and 0x7fffffffL) % MaterialCoverPalettes.size).toInt()
+    return MaterialCoverPalettes[i]
+}
+
 @Composable
-internal fun MaterialRow(file: MaterialLink) {
+internal fun MaterialRow(
+    file: MaterialLink,
+    accent: Color = materialPalette(file.subject).first,
+    cardBg: Color = MaterialTheme.colorScheme.surface,
+    secondary: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     val context = LocalContext.current
-    ListItem(headlineContent = { Text(file.name) },
-        supportingContent = { Text(listOf(file.subject, file.date).filter { it.isNotEmpty() }.joinToString(" · ")) },
-        trailingContent = { TextButton({
-            val clip = ClipData.newPlainText(file.name, file.clipboard)
-            clip.description.extras = android.os.PersistableBundle().apply {
-                putBoolean("android.content.extra.IS_SENSITIVE", true)
+    val kind = file.name.substringBefore(" ·").ifBlank { "资料" }
+    Surface(shape = RoundedCornerShape(18.dp), color = cardBg, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) { Text(kind.take(1), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = accent) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    file.name,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOf(file.subject, file.date).filter { it.isNotEmpty() }.joinToString(" · "),
+                    fontSize = 12.sp,
+                    color = secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-            Toast.makeText(context, if (file.code.isBlank()) "链接已复制" else "链接和提取码已复制", Toast.LENGTH_SHORT).show()
-        }) { Text("复制链接") } })
+            Spacer(Modifier.width(4.dp))
+            TextButton(
+                onClick = {
+                    val clip = ClipData.newPlainText(file.name, file.clipboard)
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                    }
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                    Toast.makeText(context, if (file.code.isBlank()) "链接已复制" else "链接和提取码已复制", Toast.LENGTH_SHORT).show()
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) { Text("复制链接", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent) }
+        }
+    }
 }
 
 @Composable
@@ -227,6 +283,17 @@ internal fun Materials(back: () -> Unit) {
     var grid by rememberSaveable { mutableStateOf(true) }
     var selected by rememberSaveable { mutableStateOf("") }
     var feedbackCategory by rememberSaveable { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    val dark = LocalIsDarkTheme.current
+    val pageBg = if (dark) Color.Black else Color(0xFFF7F7F7)
+    val cardBg = if (dark) Color(0xFF1B1F26) else Color.White
+    val primary = if (dark) Color.White else Color(0xFF17181B)
+    val onPrimary = if (dark) Color(0xFF17181B) else Color.White
+    val secondary = if (dark) Color(0xFF9A9AA0) else Color(0xFF6B7280)
+    val accentBlue = if (dark) Color(0xFF8FBEFF) else Color(0xFF2F6FD6)
+    val onAccentBlue = if (dark) Color(0xFF10233F) else Color.White
+    val warm = if (dark) Color(0xFFF5C77B) else Color(0xFF9A5B0B)
+    val warmBg = if (dark) Color(0xFF33260F) else Color(0xFFFFF4E2)
     val close = { if (selected.isEmpty()) back() else selected = "" }
     BackHandler(onBack = close)
     if (feedbackCategory.isNotBlank()) {
@@ -244,50 +311,79 @@ internal fun Materials(back: () -> Unit) {
         3 -> groups.sortedByDescending { it.value.sumOf(MaterialLink::bytes) }
         else -> groups
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CampusTitle(selected.ifEmpty { "资料库" }, close) { IconButton({ grid = !grid }) { Icon(if (grid) Icons.Rounded.List else Icons.Rounded.GridView, "切换视图") } }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("搜课件、历年卷、笔记") })
+    Column(
+        Modifier.fillMaxSize().background(pageBg).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CampusTitle(selected.ifEmpty { "资料库" }, close) {
+            IconButton({ grid = !grid }) { Icon(if (grid) Icons.Rounded.List else Icons.Rounded.GridView, "切换视图") }
+        }
+        OutlinedTextField(
+            query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            placeholder = { Text("搜课件、历年卷、笔记") },
+        )
         if (selected.isEmpty()) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "已接入优资料网盘 · ${if (catalog.isNotEmpty()) "${catalog.size} 条" else "读取中…"}",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                    )
-                    Text(
-                        "来源：友友校园整理的 U 资料网盘索引（2026-12-28）；点开科目后可复制链接和提取码。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({ feedbackCategory = "资料投稿" }, Modifier.weight(1f)) {
-                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("投稿资料")
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                if (catalog.isNotEmpty()) "优资料网盘 · ${catalog.size} 条" else "优资料网盘",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                            )
+                            Text("友友校园 · U 资料索引", fontSize = 12.sp, color = secondary)
                         }
-                        OutlinedButton({ feedbackCategory = "内容纠错" }, Modifier.weight(1f)) {
-                            Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(accentBlue.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.Folder, null, Modifier.size(20.dp), tint = accentBlue) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            { feedbackCategory = "资料投稿" },
+                            Modifier.weight(1f).height(44.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accentBlue, contentColor = onAccentBlue),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(17.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("资料勘误")
+                            Text("投稿资料", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            { feedbackCategory = "内容纠错" },
+                            Modifier.weight(1f).height(44.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = warm),
+                            border = BorderStroke(1.dp, warm.copy(alpha = 0.35f)),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            Icon(Icons.Rounded.Edit, null, Modifier.size(17.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("资料勘误", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = tone(3).copy(alpha = 0.10f),
+                shape = RoundedCornerShape(22.dp),
+                color = warmBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("资料勘误提醒", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Icon(Icons.Rounded.Info, null, Modifier.size(16.dp), tint = warm)
                         Spacer(Modifier.width(6.dp))
-                        Text("版本会更迭，别背旧口径", fontSize = 12.sp, color = tone(3))
+                        Text("资料勘误提醒", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = warm)
+                        Spacer(Modifier.width(6.dp))
+                        Text("版本会更迭，别背旧口径", fontSize = 12.sp, color = warm.copy(alpha = 0.82f))
                     }
                     Text(
                         "例：鲤鱼鳞式旧资料用罗马数字，并把硬棘写成「硬刺」；现行考试口径改用阿拉伯数字，并规范写作「棘」。做题前请以任课老师最新口径和最新版教材为准。",
@@ -295,60 +391,121 @@ internal fun Materials(back: () -> Unit) {
                         lineHeight = 19.sp,
                     )
                     TextButton({ feedbackCategory = "内容纠错" }, contentPadding = PaddingValues(0.dp)) {
-                        Text("发现旧资料写错了？点这里报勘误")
+                        Text("发现旧资料写错了？点这里报勘误", color = warm, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-        }
-        MaterialImport(selected.isEmpty(), catalog.isNotEmpty()) { catalog = it }
-        if (selected.isEmpty()) {
-            if (catalog.isEmpty()) {
+            MaterialImport(selected.isEmpty(), catalog.isNotEmpty(), onLoading = { loading = it }) { catalog = it }
+            if (!loading && catalog.isEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardBg,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
+                        Modifier.padding(horizontal = 18.dp, vertical = 22.dp).fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Rounded.FolderOpen, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("正在读取内置优资料网盘索引", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(
-                            "若长时间为空，可点上方「导入清单」选择 JSON 文件；也可直接点「投稿资料」把新资料发给我们。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Icon(Icons.Rounded.FolderOpen, null, Modifier.size(34.dp), tint = secondary)
+                        Text("暂无资料", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("可点上方「导入清单」或「投稿资料」", fontSize = 13.sp, color = secondary)
                     }
                 }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label -> FilterChip(sort == i, { sort = i }, { Text(label) }) }
-                }
-                Text("${groups.size} 个科目 · ${results.size} 条资料")
             }
-            ordered.chunked(if (grid) 2 else 1).forEachIndexed { i, row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEachIndexed { j, group ->
-                        Surface({ selected = group.key }, Modifier.weight(1f), shape = RoundedCornerShape(16.dp), color = tone(i * 2 + j).copy(0.12f)) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(group.key.take(1), Modifier.background(tone(i * 2 + j), RoundedCornerShape(9.dp)).padding(9.dp), color = MaterialTheme.colorScheme.surface)
-                                Text(group.key, Modifier.padding(start = 9.dp))
-                            }
+            if (!loading && catalog.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label ->
+                        val active = sort == i
+                        Box(
+                            Modifier.clip(RoundedCornerShape(14.dp))
+                                .background(if (active) primary else cardBg)
+                                .clickable { sort = i }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                label,
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (active) onPrimary else secondary,
+                            )
                         }
                     }
-                    if (grid && row.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Text(
+                    "${groups.size} 个科目 · ${results.size} 条资料",
+                    fontSize = 12.sp,
+                    color = secondary,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                ordered.chunked(if (grid) 2 else 1).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { group ->
+                            val (top, bottom) = materialPalette(group.key)
+                            Surface(
+                                onClick = { selected = group.key },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(18.dp),
+                                color = lerp(cardBg, top, if (dark) 0.26f else 0.12f),
+                            ) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier.size(width = 40.dp, height = 50.dp).clip(RoundedCornerShape(9.dp))
+                                            .background(Brush.verticalGradient(listOf(top, bottom))),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            group.key.take(1),
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 18.sp,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            group.key,
+                                            fontSize = 15.sp,
+                                            lineHeight = 19.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text("${group.value.size} 份", fontSize = 12.sp, color = secondary)
+                                    }
+                                }
+                            }
+                        }
+                        if (grid && row.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         } else {
             val files = results.filter { it.subject == selected }
-            if (files.isEmpty()) Text("没有匹配的资料")
-            Text("${files.size} 条资料 · 点右侧「复制链接」后到浏览器或网盘 App 打开", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            files.forEach { MaterialRow(it) }
+            val accent = materialPalette(selected).first.let { if (dark) lerp(it, Color.White, 0.30f) else it }
+            if (files.isEmpty()) Text("没有匹配的资料", color = secondary)
+            Text(
+                "${files.size} 条资料 · 点「复制链接」后到浏览器或网盘 App 打开",
+                fontSize = 13.sp,
+                color = secondary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            files.forEach { MaterialRow(it, accent, cardBg, secondary) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ feedbackCategory = "内容纠错" }, Modifier.weight(1f)) { Text("这个科目有错？报勘误") }
-                OutlinedButton({ feedbackCategory = "资料投稿" }, Modifier.weight(1f)) { Text("补充该科资料") }
+                OutlinedButton(
+                    { feedbackCategory = "内容纠错" },
+                    Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = warm),
+                    border = BorderStroke(1.dp, warm.copy(alpha = 0.35f)),
+                ) { Text("这个科目有错？报勘误", fontSize = 13.sp) }
+                OutlinedButton(
+                    { feedbackCategory = "资料投稿" },
+                    Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = accentBlue),
+                    border = BorderStroke(1.dp, accentBlue.copy(alpha = 0.35f)),
+                ) { Text("补充该科资料", fontSize = 13.sp) }
             }
         }
     }

@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.openschedule.core.data.securePreferences
+import com.openschedule.core.ui.MorphingLoading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,13 +72,19 @@ internal class MaterialCatalog(private val context: Context) {
 }
 
 @Composable
-internal fun MaterialImport(visible: Boolean, hasFiles: Boolean, changed: (List<MaterialLink>) -> Unit) {
+internal fun MaterialImport(
+    visible: Boolean,
+    hasFiles: Boolean,
+    onLoading: (Boolean) -> Unit = {},
+    changed: (List<MaterialLink>) -> Unit,
+) {
     val context = LocalContext.current
     val store = remember { MaterialCatalog(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var preview by remember { mutableStateOf<List<MaterialLink>?>(null) }
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    LaunchedEffect(busy) { onLoading(busy) }
     LaunchedEffect(store) {
         withContext(Dispatchers.IO) { runCatching { store.load() } }
             .onSuccess(changed).onFailure { error = "无法读取资料目录，可重新导入。" }
@@ -93,7 +100,7 @@ internal fun MaterialImport(visible: Boolean, hasFiles: Boolean, changed: (List<
         }
     }
     if (!visible) return
-    if (busy) { LinearProgressIndicator(); return }
+    if (busy) { MorphingLoading("正在读取…"); return }
     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
     androidx.compose.foundation.layout.Row {
         OutlinedButton({ pick.launch(arrayOf("application/json", "text/plain")) }) { Text("导入清单") }
