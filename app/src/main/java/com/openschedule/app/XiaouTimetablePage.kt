@@ -66,20 +66,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.openschedule.app.newyear.FireworksOverlay
 import com.openschedule.app.newyear.NEW_YEAR_FLIP_END
 import com.openschedule.app.newyear.NEW_YEAR_FLIP_START
 import com.openschedule.app.newyear.NewYearCards
 import com.openschedule.app.newyear.ShareCardDialog
 import com.openschedule.app.newyear.buildBattle
+import com.openschedule.app.newyear.continuationWeek
 import com.openschedule.app.newyear.portraitOf
 import com.openschedule.app.newyear.portraitVerdict
 import com.openschedule.app.newyear.shouldAutoFlip
+import com.openschedule.app.newyear.timetableMaxWeek
 import com.openschedule.core.data.TimetableStore
 import com.openschedule.core.model.AppSettings
 import com.openschedule.core.model.Course
 import com.openschedule.core.model.CourseSlot
 import com.openschedule.core.model.Timetable
+import com.openschedule.core.model.TimetableExamDedup
 import com.openschedule.core.model.WeekMath
 import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.core.ui.CourseColors
@@ -227,18 +229,14 @@ internal fun XiaouTimetablePage(
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailId by rememberSaveable(table.id) { mutableStateOf<String?>(null) }
 
-    // ── 狮山欢乐节特别版：2026 翻成 2027 的整页 3D 翻面 + 烟花 + 跨年分享卡 ──
+    // ── 狮山欢乐节特别版：2026 翻成 2027 的整页 3D 翻面 + 跨年分享卡（烟花由 App 打开时自动触发） ──
     val newYearPrefs = remember { context.getSharedPreferences("xiaou_newyear", Context.MODE_PRIVATE) }
     val flipAngle = remember { Animatable(0f) }
-    var fireworksTick by remember { mutableIntStateOf(0) }
-    var showFireworks by remember { mutableStateOf(false) }
     var shareCard by remember { mutableStateOf<Bitmap?>(null) }
     var shareCardName by remember { mutableStateOf("小U-分享卡.png") }
     var generatingCard by remember { mutableStateOf(false) }
     suspend fun flipTo2027() {
         if (flipAngle.isRunning) return
-        showFireworks = true
-        fireworksTick += 1
         flipAngle.animateTo(180f, tween(680, easing = FastOutSlowInEasing))
     }
     suspend fun flipBackTo2026() {
@@ -304,7 +302,7 @@ internal fun XiaouTimetablePage(
                                 },
                             )
                             TimetableToolButton(
-                                icon = Icons.Rounded.Celebration, label = "2026 翻到 2027",
+                                icon = Icons.Rounded.Celebration, label = "查看 2027 课表",
                                 iconTint = toolbarInk.copy(alpha = 0.72f), background = toolbarSurface,
                                 onClick = { scope.launch { flipTo2027() } },
                             )
@@ -398,6 +396,7 @@ internal fun XiaouTimetablePage(
                     table = table,
                     modifier = Modifier.fillMaxSize().graphicsLayer { rotationY = 180f },
                     onFlipBack = { scope.launch { flipBackTo2026() } },
+                    onCourseClick = { course -> detailId = course.id },
                     onPortrait = {
                         if (!generatingCard) {
                             generatingCard = true
@@ -436,9 +435,7 @@ internal fun XiaouTimetablePage(
             }
         }
 
-        if (showFireworks) {
-            FireworksOverlay(trigger = fireworksTick, onFinished = { showFireworks = false }, modifier = Modifier.fillMaxSize())
-        }
+        // 烟花已改由 App 打开时按跨年时间窗自动触发（AppShell 根层），此处只保留翻面与分享卡
     }
 
     shareCard?.let { bmp ->
@@ -646,12 +643,17 @@ private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> U
                         val titleLine = if (tight) (if (span <= 1) 12.sp else 13.sp) else 15.sp
                         val locSize = if (tight) 9.5.sp else 10.sp
                         val locLine = if (tight) 10.5.sp else 12.sp
-                        val titleLines = when {
+                        val isExam = TimetableExamDedup.isExamCourse(block.course)
+                        val baseTitleLines = when {
                             span <= 1 -> 2
                             tight -> if (span == 2) 3 else 4
                             span == 2 -> 2
                             else -> 3
                         }
+                        val titleLines = if (isExam && span >= 2) (baseTitleLines + 1).coerceAtMost(4) else baseTitleLines
+                        val examName = block.course.name
+                            .removePrefix("【考试】").removePrefix("[考试]").trim()
+                        val titleText = if (isExam) "考试\n${examName.ifBlank { "安排" }}" else block.course.name
                         val showLocation = block.course.location.isNotBlank()
                         val locLines = if (span <= 1) 2 else 3
                         Box(
@@ -672,7 +674,7 @@ private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> U
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 Text(
-                                    block.course.name, color = colors.onContainer, fontWeight = FontWeight.Bold,
+                                    titleText, color = colors.onContainer, fontWeight = FontWeight.Bold,
                                     fontSize = titleSize, lineHeight = titleLine, textAlign = TextAlign.Center,
                                     maxLines = titleLines, overflow = TextOverflow.Ellipsis,
                                 )
@@ -826,18 +828,33 @@ private fun DetailRow(icon: ImageVector, text: String) {
     }
 }
 
-/** 翻面后的背面：一张空的 2027 课表（占位）+ 两张跨年分享卡入口。 */
+/** 翻面后的背面：2027 是 2026 课表的延续（课程 + 考试都在同一张周网格）+ 两张跨年分享卡入口。 */
 @Composable
 private fun NewYear2027Back(
     table: Timetable,
     modifier: Modifier = Modifier,
     onFlipBack: () -> Unit,
+    onCourseClick: (Course) -> Unit,
     onPortrait: () -> Unit,
     onBattle: () -> Unit,
 ) {
-    val emptyTable = remember(table) { table.copy(courses = emptyList()) }
     val ink = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val jan1 = remember { LocalDate.of(2027, 1, 1) }
+    val anchor = remember(table.semesterStart) { WeekMath.parseDate(table.semesterStart) }
+    val baseMonday = remember(anchor) {
+        anchor?.minusDays((anchor.dayOfWeek.value - 1).toLong()) ?: mondayOf(jan1)
+    }
+    val maxWeek = remember(table) { timetableMaxWeek(table) }
+    // 默认停在 2027 年里第一个有课/考试的周，避免翻开只看到空周。
+    val preferredWeek = remember(table) { continuationWeek(table) }
+    var chosenWeek by rememberSaveable(table.id) { mutableIntStateOf(0) }
+    val week = if (chosenWeek in 1..maxWeek) chosenWeek else preferredWeek
+    val monday = baseMonday.plusWeeks((week - 1).toLong())
+    val sunday = monday.plusDays(6)
+    val weekExamCount = remember(table.courses, week) {
+        table.courses.count { it.hasSlotIn(week) && TimetableExamDedup.isExamCourse(it) }
+    }
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
@@ -846,7 +863,7 @@ private fun NewYear2027Back(
             Column(Modifier.weight(1f)) {
                 Text("2027", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, color = ink)
                 Text(
-                    "2026 翻篇了 · 2027 的课还没出，先占个位",
+                    "2026-2027 学年继续 · 课程和考试同表",
                     fontSize = 12.5.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -872,13 +889,56 @@ private fun NewYear2027Back(
                     Text("期末作战图", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // 背面 = 一张 2027 空课表（复用课表网格，只是没有课）
-            WeekCanvas(table = emptyTable, week = 1, onCourseClick = {})
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = { chosenWeek = (week - 1).coerceAtLeast(1) },
+                    enabled = week > 1, modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronLeft, "上一周", Modifier.size(20.dp),
+                        tint = if (week > 1) ink.copy(alpha = 0.72f) else muted.copy(alpha = 0.35f),
+                    )
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlassFill(RoundedCornerShape(14.dp), alpha = 0.72f),
+                    ) {
+                        Text(
+                            "第${week}周 · ${monday.monthValue}/${monday.dayOfMonth}–${sunday.monthValue}/${sunday.dayOfMonth}" +
+                                if (weekExamCount > 0) " · 考试${weekExamCount}场" else "",
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                            color = if (weekExamCount > 0) LocalBrandAccent.current else muted,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = { chosenWeek = (week + 1).coerceAtMost(maxWeek) },
+                    enabled = week < maxWeek, modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronRight, "下一周", Modifier.size(20.dp),
+                        tint = if (week < maxWeek) ink.copy(alpha = 0.72f) else muted.copy(alpha = 0.35f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            WeekCanvas(table = table, week = week, onCourseClick = onCourseClick)
             Spacer(Modifier.height(10.dp))
             Text(
-                "2027 的课表是空的 —— 等开学，再把它填满。",
-                modifier = Modifier.fillMaxWidth(),
+                when {
+                    table.courses.isEmpty() -> "课表里还没有课；登录教务同步后，考试也会自动出现在这里"
+                    weekExamCount > 0 -> "考试已按日期排进课表，点卡片查看考场和座位 · 两侧箭头切周"
+                    else -> "第${week}周没有考试 · 课程和考试按周延续，点两侧箭头查看其他周"
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 textAlign = TextAlign.Center, fontSize = 13.sp, color = muted,
             )
         }

@@ -2,7 +2,10 @@ package com.openschedule.app.newyear
 
 import com.openschedule.app.MaterialLink
 import com.openschedule.core.model.Timetable
+import com.openschedule.core.model.WeekMath
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 
 // ─────────────────────────── 2026 课表画像（只依据真实课表数据，不编） ───────────────────────────
 
@@ -133,6 +136,55 @@ val NEW_YEAR_FLIP_END: LocalDateTime = LocalDateTime.of(2027, 1, 1, 0, 5, 0)
 
 fun shouldAutoFlip(now: LocalDateTime, alreadyDone: Boolean): Boolean =
     !alreadyDone && !now.isBefore(NEW_YEAR_FLIP_START) && !now.isAfter(NEW_YEAR_FLIP_END)
+
+// ─────────────────────────── 烟花自动触发：19:00–01:00，最多两次（晚间一次 + 零点窗口一次） ───────────────────────────
+
+enum class FireworksAutoTrigger { EVENING, MIDNIGHT }
+
+val NEW_YEAR_FIREWORKS_START: LocalDateTime = LocalDateTime.of(2026, 12, 31, 19, 0, 0)
+val NEW_YEAR_FIREWORKS_END: LocalDateTime = LocalDateTime.of(2027, 1, 1, 1, 0, 0)
+val NEW_YEAR_MIDNIGHT_START: LocalDateTime = LocalDateTime.of(2026, 12, 31, 23, 55, 0)
+val NEW_YEAR_MIDNIGHT_END: LocalDateTime = LocalDateTime.of(2027, 1, 1, 0, 5, 0)
+
+/**
+ * 只在跨年窗口内响应「打开 App」：
+ * - 23:55–00:05 打开：触发一次零点烟花（即使晚间已经触发过）；
+ * - 其余 19:00–01:00 打开：晚间烟花只触发一次；若先触发了零点烟花，不再补晚间。
+ */
+fun fireworksAutoTrigger(
+    now: LocalDateTime,
+    eveningDone: Boolean,
+    midnightDone: Boolean,
+): FireworksAutoTrigger? {
+    if (now.isBefore(NEW_YEAR_FIREWORKS_START) || now.isAfter(NEW_YEAR_FIREWORKS_END)) return null
+    val inMidnightWindow = !now.isBefore(NEW_YEAR_MIDNIGHT_START) && !now.isAfter(NEW_YEAR_MIDNIGHT_END)
+    if (inMidnightWindow) {
+        return if (midnightDone) null else FireworksAutoTrigger.MIDNIGHT
+    }
+    return if (!eveningDone && !midnightDone) FireworksAutoTrigger.EVENING else null
+}
+
+/** 课表最大周次（含考试等单周课程）。 */
+fun timetableMaxWeek(table: Timetable): Int {
+    val fromCourses = table.courses
+        .flatMap { c -> c.effectiveSlots.flatMap { s -> s.weeks.ifEmpty { c.weeks } } }
+        .maxOrNull() ?: 1
+    return maxOf(1, table.totalWeeks, fromCourses)
+}
+
+/** 2027 背面默认停在哪一周：从 2027-01-01 所在周起，第一周有课或考试的周。 */
+fun continuationWeek(
+    table: Timetable,
+    fromDate: LocalDate = LocalDate.of(2027, 1, 1),
+): Int {
+    val maxWeek = timetableMaxWeek(table)
+    val anchor = WeekMath.parseDate(table.semesterStart)
+    val fromMonday = fromDate.minusDays((fromDate.dayOfWeek.value - 1).toLong())
+    val baseMonday = anchor?.minusDays((anchor.dayOfWeek.value - 1).toLong()) ?: fromMonday
+    val fromWeek = (Math.floorDiv(ChronoUnit.DAYS.between(baseMonday, fromMonday), 7L).toInt() + 1)
+        .coerceIn(1, maxWeek)
+    return (fromWeek..maxWeek).firstOrNull { w -> table.courses.any { it.hasSlotIn(w) } } ?: fromWeek
+}
 
 // ─────────────────────────── 课表课程名 × materials.json：期末作战图 ───────────────────────────
 

@@ -96,6 +96,60 @@ class NewYearDataTest {
     }
 
     @Test
+    fun fireworksAutoTriggerOnlyEveningAndMidnightWindows() {
+        assertNull(fireworksAutoTrigger(LocalDateTime.of(2026, 12, 31, 18, 59, 59), false, false))
+        assertEquals(
+            FireworksAutoTrigger.EVENING,
+            fireworksAutoTrigger(LocalDateTime.of(2026, 12, 31, 19, 0, 0), false, false),
+        )
+        assertNull(fireworksAutoTrigger(LocalDateTime.of(2026, 12, 31, 19, 1, 0), true, false))
+        assertNull(fireworksAutoTrigger(LocalDateTime.of(2026, 12, 31, 23, 54, 59), true, false))
+        assertEquals(
+            FireworksAutoTrigger.MIDNIGHT,
+            fireworksAutoTrigger(LocalDateTime.of(2026, 12, 31, 23, 55, 0), true, false),
+        )
+        assertEquals(
+            FireworksAutoTrigger.MIDNIGHT,
+            fireworksAutoTrigger(LocalDateTime.of(2027, 1, 1, 0, 5, 0), false, false),
+        )
+        assertNull(fireworksAutoTrigger(LocalDateTime.of(2027, 1, 1, 0, 5, 0), true, true))
+        // 零点窗口已用掉后不再补晚间
+        assertNull(fireworksAutoTrigger(LocalDateTime.of(2027, 1, 1, 0, 6, 0), false, true))
+        // 零点窗口没打开过，凌晨打开仍可触发一次晚间烟花
+        assertEquals(
+            FireworksAutoTrigger.EVENING,
+            fireworksAutoTrigger(LocalDateTime.of(2027, 1, 1, 0, 6, 0), false, false),
+        )
+        assertEquals(
+            FireworksAutoTrigger.EVENING,
+            fireworksAutoTrigger(LocalDateTime.of(2027, 1, 1, 1, 0, 0), false, false),
+        )
+        assertNull(fireworksAutoTrigger(LocalDateTime.of(2027, 1, 1, 1, 0, 1), false, false))
+    }
+
+    @Test
+    fun continuationWeekKeeps2026TimetableRunningInto2027WithExams() {
+        val table = Timetable(
+            semesterStart = "2026-08-31",
+            totalWeeks = 18,
+            courses = listOf(
+                course("c1", "旧课", "", setOf(1, 2, 16), CourseSlot(1, 1, 2)),
+                course("exam1", "【考试】组织胚胎学", "", setOf(20), CourseSlot(1, 3, 4)),
+            ),
+        )
+        assertEquals(20, timetableMaxWeek(table))
+        assertEquals(20, continuationWeek(table))
+
+        val noEventsAfterNewYear = Timetable(
+            semesterStart = "2026-08-31",
+            totalWeeks = 20,
+            courses = listOf(course("c1", "旧课", "", setOf(1, 16), CourseSlot(1, 1, 2))),
+        )
+        assertEquals(18, continuationWeek(noEventsAfterNewYear))
+        assertEquals(18, continuationWeek(Timetable(semesterStart = "2026-08-31", totalWeeks = 20)))
+    }
+
+    @Test
     fun subjectNormalizationAndMatching() {
         assertEquals("农业生态学", normalizeSubject("农业生态学（0802）"))
         assertEquals("高等数学a", normalizeSubject(" 高等数学A "))

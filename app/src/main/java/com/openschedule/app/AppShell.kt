@@ -130,6 +130,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import android.widget.Toast
 import android.os.SystemClock
 import com.openschedule.R
+import com.openschedule.app.newyear.FireworksAutoTrigger
+import com.openschedule.app.newyear.FireworksOverlay
+import com.openschedule.app.newyear.fireworksAutoTrigger
 import com.openschedule.app.widget.WidgetUpdater
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.data.CampusAccountStore
@@ -150,6 +153,7 @@ import com.openschedule.core.model.TimetableExamDedup
 import com.openschedule.core.plugin.PluginDestination
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -338,6 +342,29 @@ fun AppShell(
     var openNativeId by rememberSaveable { mutableStateOf<String?>(null) }
     var nativeInitialScreen by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // ── 跨年烟花：不设手动入口；19:00–01:00 打开 App 自动触发，最多两次（晚间一次 + 23:55–00:05 零点窗口一次） ──
+    val newYearFireworksPrefs = remember(context) { context.getSharedPreferences("xiaou_newyear", Context.MODE_PRIVATE) }
+    var autoFireworksTick by remember { mutableStateOf(0) }
+    var autoFireworksVisible by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        val trigger = fireworksAutoTrigger(
+            now = LocalDateTime.now(),
+            eveningDone = newYearFireworksPrefs.getBoolean("auto_fireworks_evening_done", false),
+            midnightDone = newYearFireworksPrefs.getBoolean("auto_fireworks_midnight_done", false),
+        )
+        if (trigger != null) {
+            newYearFireworksPrefs.edit().apply {
+                when (trigger) {
+                    FireworksAutoTrigger.EVENING -> putBoolean("auto_fireworks_evening_done", true)
+                    FireworksAutoTrigger.MIDNIGHT -> putBoolean("auto_fireworks_midnight_done", true)
+                }
+            }.apply()
+            autoFireworksTick += 1
+            autoFireworksVisible = true
+        }
+        onPauseOrDispose {}
+    }
+
     LaunchedEffect(requestedDestination) {
         val target = requestedDestination?.trim().orEmpty()
         if (target.isNotBlank() && target !in setOf("assistant", "todos")) {
@@ -421,12 +448,13 @@ fun AppShell(
                         res.fold(
                             onSuccess = { arrJson ->
                                 val count = runCatching { org.json.JSONArray(arrJson).length() }.getOrDefault(0)
+                                val added = syncExamsIntoTimetable(arrJson, graph.timetableStore)
                                 graph.nativePlugins.emitHostEvent(CampusAccountStore.EVENT_EXAMS_UPDATED)
                                 WidgetUpdater.refreshAll(context)
                                 activeToast?.cancel()
                                 activeToast = Toast.makeText(
                                     context,
-                                    if (count > 0) "已同步 $count 门个人考试到校历" else "暂无待考科目，已同步个人考试数据",
+                                    if (count > 0) "已同步 $count 门个人考试，课表更新 $added 项" else "暂无待考科目，已同步个人考试数据",
                                     Toast.LENGTH_SHORT,
                                 ).also { it.show() }
                             },
@@ -511,6 +539,24 @@ fun AppShell(
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     val campusAccount by graph.campusAccountStore.account.collectAsStateWithLifecycle()
     val autoImportPrefs = remember(context) { context.getSharedPreferences("xiaou_auto_import", Context.MODE_PRIVATE) }
+    val examSyncMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    val syncExamsNow: () -> Unit = {
+        val acc = graph.campusAccountStore.account.value
+        if (acc.isConfigured && acc.isAuthorized) {
+            uiScope.launch {
+                if (examSyncMutex.tryLock()) {
+                    try {
+                        graph.campusAccountStore.fetchExamsFromLion().onSuccess { json ->
+                            val changed = syncExamsIntoTimetable(json, graph.timetableStore)
+                            if (changed > 0) WidgetUpdater.refreshAll(context)
+                        }
+                    } finally {
+                        examSyncMutex.unlock()
+                    }
+                }
+            }
+        }
+    }
     val autoImportTimetable: (Boolean, Boolean) -> Unit = { force, toastOnFailure ->
         val acc = graph.campusAccountStore.account.value
         if (acc.isConfigured && acc.isAuthorized) {
@@ -521,18 +567,22 @@ fun AppShell(
                 uiScope.launch {
                     val result = graph.campusAccountStore.importCurrentTimetableInto(graph.timetableStore)
                     result.onSuccess { imported ->
-                        Toast.makeText(context, "已自动导入课表：${imported.courses.size} 门课", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "已自动导入课表：${imported.courses.size} 门课（含考试安排自动同步）", Toast.LENGTH_LONG).show()
+                        syncExamsNow()
                     }.onFailure { err ->
                         if (toastOnFailure) {
                             Toast.makeText(context, "登录成功，但课表自动导入失败：${err.message}", Toast.LENGTH_LONG).show()
                         }
+                        syncExamsNow()
                     }
                 }
+            } else {
+                syncExamsNow()
             }
         }
     }
     LaunchedEffect(campusAccount.username, campusAccount.isAuthorized) {
-        if (graph.timetableStore.active.courses.isEmpty()) autoImportTimetable(false, false)
+        if (graph.timetableStore.active.courses.isEmpty()) autoImportTimetable(false, false) else syncExamsNow()
     }
     val campusStatus by graph.announcementStore.campusStatus.collectAsStateWithLifecycle()
     val refreshing by graph.announcementStore.refreshing.collectAsStateWithLifecycle()
@@ -1281,6 +1331,13 @@ fun AppShell(
                     },
                 )
             }
+            if (autoFireworksVisible) {
+                FireworksOverlay(
+                    trigger = autoFireworksTick,
+                    onFinished = { autoFireworksVisible = false },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 
@@ -1707,6 +1764,75 @@ private data class AddCourseOutcome(
     val action: TimetableExamDedup.Action?,
     val message: String,
 )
+
+private val EXAM_TIME_RE = Regex(
+    """(\d{4})-(\d{1,2})-(\d{1,2})\s*[（(]?\s*(\d{1,2})[:：](\d{2})\s*[-—–~～至]\s*(\d{1,2})[:：](\d{2})""",
+)
+
+/** 解析智慧狮山考试 JSON 为可加入课表的 payload；只保留当前学期范围内（若有 semesterStart）。 */
+internal fun examPayloadsFromJson(examsJson: String, semesterStart: String = ""): List<JSONObject> {
+    val arr = runCatching { org.json.JSONArray(examsJson) }.getOrNull() ?: return emptyList()
+    val semStart = runCatching { LocalDate.parse(semesterStart) }.getOrNull()
+    val semEnd = semStart?.plusWeeks(30)
+    val out = mutableListOf<JSONObject>()
+    for (i in 0 until arr.length()) {
+        val o = arr.optJSONObject(i) ?: continue
+        val rawTime = o.optString("kssj").trim()
+        if (rawTime.isBlank()) continue
+        val m = EXAM_TIME_RE.find(rawTime) ?: continue
+        val date = runCatching {
+            LocalDate.of(
+                m.groupValues[1].toInt(),
+                m.groupValues[2].toInt(),
+                m.groupValues[3].toInt(),
+            )
+        }.getOrNull() ?: continue
+        if (semStart != null && semEnd != null && (date.isBefore(semStart) || date.isAfter(semEnd))) continue
+        val start = "%02d:%02d".format(m.groupValues[4].toInt(), m.groupValues[5].toInt())
+        val end = "%02d:%02d".format(m.groupValues[6].toInt(), m.groupValues[7].toInt())
+        val courseName = o.optString("kcmc").trim().ifBlank { "未知考试" }
+        val room = o.optString("cdmc").trim()
+        val seat = o.optString("zwh").trim()
+        out += JSONObject()
+            .put("name", TimetableExamDedup.canonicalExamName(courseName))
+            .put(
+                "location",
+                listOf(room, if (seat.isNotBlank()) "座$seat" else "")
+                    .filter { it.isNotBlank() }
+                    .joinToString(" "),
+            )
+            .put("teacher", o.optString("ksmc").trim().ifBlank { "考试" })
+            .put("note", "考试时间 $rawTime")
+            .put("date", date.toString())
+            .put("startTime", start)
+            .put("endTime", end)
+    }
+    return out
+}
+
+/** 把智慧狮山考试 JSON 自动并进当前课表（按考试名+日期去重），返回新增/更新条数。 */
+internal fun syncExamsIntoTimetable(
+    examsJson: String,
+    store: com.openschedule.core.data.TimetableStore,
+): Int {
+    if (store.active.semesterStart.isBlank()) {
+        val (year, term) = CampusAccountStore.currentAcademicTerm()
+        CampusAccountStore.semesterStartFor(year, term)?.let { start ->
+            store.update { it.copy(semesterStart = start) }
+        }
+    }
+    val table = store.active
+    var changed = 0
+    for (payload in examPayloadsFromJson(examsJson, table.semesterStart)) {
+        val outcome = addCourseFromPlugin(payload.toString(), store)
+        if (outcome.action == TimetableExamDedup.Action.ADDED ||
+            outcome.action == TimetableExamDedup.Action.UPDATED
+        ) {
+            changed += 1
+        }
+    }
+    return changed
+}
 
 private fun addCourseFromPlugin(
     payloadJson: String,
