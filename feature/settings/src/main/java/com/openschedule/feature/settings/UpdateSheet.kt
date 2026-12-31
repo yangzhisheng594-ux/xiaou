@@ -3,6 +3,7 @@ package com.openschedule.feature.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,7 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -47,9 +53,10 @@ import com.openschedule.core.ui.LocalBrandAccent
 import java.util.Locale
 
 /**
- * 小U 更新弹层：居中白卡，一屏说完「标签 + 大小 / 发现新版本 / 旧 → 新 / 更新了哪些内容 / 一个主按钮」。
- * 与岱宗盒子一样多线路下载、SHA-256 校验、失败不关弹层可直接重试；视觉走小U 自己的白底墨黑主按钮，
- * 品牌蓝只做版本号和圆点的小面积强调。
+ * 小U 更新面板：对齐岱宗盒子 AutoUpdateDialog / ElementSheet 的排版和字号。
+ * 底部浮层卡片（38dp 上圆角 + 拖拽条）；标题 20sp 居中，正文 14sp / 行高 22sp，说明 12sp；
+ * 版本号只进标题和一行说明里，不再横排拆成几段导致换行变竖条。
+ * 下载线路、SHA-256 校验、失败重试逻辑保持不变。
  */
 @Composable
 fun UpdateSheet(
@@ -95,104 +102,122 @@ fun UpdateSheet(
             dismissOnBackPress = !forced,
             dismissOnClickOutside = !forced,
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
         ),
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center,
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp),
+            contentAlignment = Alignment.BottomCenter,
         ) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(
+                    topStart = 38.dp,
+                    topEnd = 38.dp,
+                    bottomStart = 24.dp,
+                    bottomEnd = 24.dp,
+                ),
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 24.dp,
-                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight * 0.9f),
             ) {
-                Column(
-                    modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 14.dp),
-                ) {
-                    when (state) {
-                        UpdateState.Idle -> IdleCard(
-                            currentVersion = currentVersion,
-                            onCheck = onCheck,
-                            onDismiss = onDismiss,
-                        )
+                Column(Modifier.fillMaxWidth()) {
+                    SheetHandle()
+                    SheetTitle(stateTitle(state, info, currentVersion))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 20.dp),
+                    ) {
+                        when (state) {
+                            UpdateState.Idle -> IdleBody(
+                                currentVersion = currentVersion,
+                                onCheck = onCheck,
+                                onDismiss = onDismiss,
+                            )
 
-                        UpdateState.Checking -> CheckingCard(currentVersion)
+                            UpdateState.Checking -> CheckingBody(currentVersion)
 
-                        is UpdateState.UpToDate -> UpToDateCard(
-                            currentVersion = currentVersion,
-                            onCheck = onCheck,
-                            onDismiss = onDismiss,
-                        )
+                            is UpdateState.UpToDate -> UpToDateBody(
+                                currentVersion = currentVersion,
+                                onCheck = onCheck,
+                                onDismiss = onDismiss,
+                            )
 
-                        is UpdateState.Available -> UpdateCard(
-                            info = state.info,
-                            currentVersion = currentVersion,
-                            errorMessage = null,
-                            busy = false,
-                            busyText = null,
-                            onPrimary = {
-                                pendingInstall = true
-                                onDownload()
-                            },
-                            primaryText = "下载并安装",
-                            onOpenRelease = onOpenRelease,
-                            onDismiss = onDismiss,
-                        )
+                            is UpdateState.Available -> UpdateBody(
+                                info = state.info,
+                                currentVersion = currentVersion,
+                                errorMessage = null,
+                                busy = false,
+                                busyText = null,
+                                onPrimary = {
+                                    pendingInstall = true
+                                    onDownload()
+                                },
+                                primaryText = "下载并安装",
+                                showDownloadIcon = true,
+                                onOpenRelease = onOpenRelease,
+                                onDismiss = onDismiss,
+                            )
 
-                        is UpdateState.DownloadFailed -> UpdateCard(
-                            info = state.info,
-                            currentVersion = currentVersion,
-                            errorMessage = state.message,
-                            busy = false,
-                            busyText = null,
-                            onPrimary = {
-                                pendingInstall = true
-                                onDownload()
-                            },
-                            primaryText = "重试下载",
-                            onOpenRelease = onOpenRelease,
-                            onDismiss = onDismiss,
-                        )
+                            is UpdateState.DownloadFailed -> UpdateBody(
+                                info = state.info,
+                                currentVersion = currentVersion,
+                                errorMessage = state.message,
+                                busy = false,
+                                busyText = null,
+                                onPrimary = {
+                                    pendingInstall = true
+                                    onDownload()
+                                },
+                                primaryText = "重试下载",
+                                showDownloadIcon = true,
+                                onOpenRelease = onOpenRelease,
+                                onDismiss = onDismiss,
+                            )
 
-                        is UpdateState.Downloading -> {
-                            val downloading = state.info
-                            if (downloading != null) {
-                                UpdateCard(
-                                    info = downloading,
-                                    currentVersion = currentVersion,
-                                    errorMessage = null,
-                                    busy = true,
-                                    busyText = "正在下载 ${(state.progress.coerceIn(0f, 1f) * 100).toInt()}%",
-                                    onPrimary = {},
-                                    primaryText = "下载并安装",
-                                    onOpenRelease = onOpenRelease,
-                                    onDismiss = onDismiss,
-                                )
-                            } else {
-                                CheckingCard(currentVersion, title = "正在下载更新", subtitle = "下载完会自动打开安装器，请稍候。")
+                            is UpdateState.Downloading -> {
+                                val downloading = state.info
+                                if (downloading != null) {
+                                    UpdateBody(
+                                        info = downloading,
+                                        currentVersion = currentVersion,
+                                        errorMessage = null,
+                                        busy = true,
+                                        busyText = "正在下载 ${(state.progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                                        onPrimary = {},
+                                        primaryText = "下载并安装",
+                                        showDownloadIcon = false,
+                                        onOpenRelease = onOpenRelease,
+                                        onDismiss = onDismiss,
+                                    )
+                                } else {
+                                    CheckingBody(currentVersion, subtitle = "下载完会自动打开安装器，请稍候。")
+                                }
                             }
+
+                            is UpdateState.Ready -> UpdateBody(
+                                info = state.info,
+                                currentVersion = currentVersion,
+                                errorMessage = null,
+                                busy = pendingInstall,
+                                busyText = "正在调起安装器…",
+                                onPrimary = { pendingInstall = true },
+                                primaryText = "继续安装",
+                                showDownloadIcon = false,
+                                onOpenRelease = onOpenRelease,
+                                onDismiss = onDismiss,
+                            )
+
+                            is UpdateState.Failed -> FailedBody(
+                                message = state.message,
+                                onCheck = onCheck,
+                                onOpenRelease = onOpenRelease,
+                                onDismiss = onDismiss,
+                            )
                         }
-
-                        is UpdateState.Ready -> UpdateCard(
-                            info = state.info,
-                            currentVersion = currentVersion,
-                            errorMessage = null,
-                            busy = pendingInstall,
-                            busyText = "正在调起安装器…",
-                            onPrimary = { pendingInstall = true },
-                            primaryText = "继续安装",
-                            onOpenRelease = onOpenRelease,
-                            onDismiss = onDismiss,
-                        )
-
-                        is UpdateState.Failed -> FailedCard(
-                            message = state.message,
-                            onCheck = onCheck,
-                            onOpenRelease = onOpenRelease,
-                            onDismiss = onDismiss,
-                        )
                     }
                 }
             }
@@ -200,8 +225,70 @@ fun UpdateSheet(
     }
 }
 
+private fun stateTitle(state: UpdateState, info: UpdateInfo?, currentVersion: String): String = when (state) {
+    UpdateState.Idle -> "软件更新"
+    UpdateState.Checking -> "软件更新"
+    is UpdateState.UpToDate -> "已是最新版本"
+    is UpdateState.Available,
+    is UpdateState.DownloadFailed,
+    is UpdateState.Downloading,
+    is UpdateState.Ready -> {
+        val version = versionLabel(info?.version ?: currentVersion)
+        if (info?.forced == true) "必须更新 $version" else "发现新版本 $version"
+    }
+    is UpdateState.Failed -> "检查更新失败"
+}
+
+private fun versionLabel(raw: String): String = "v${raw.removePrefix("v")}"
+
 @Composable
-private fun UpdateCard(
+private fun SheetHandle() {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(22.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(34.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)),
+        )
+    }
+}
+
+@Composable
+private fun SheetTitle(title: String) {
+    Text(
+        text = title,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 6.dp),
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.Medium,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 标题下方一行说清版本和大小；单行显示，放不下就省略，不再拆成竖排版本号。 */
+@Composable
+private fun SheetMeta(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(Modifier.height(14.dp))
+}
+
+@Composable
+private fun UpdateBody(
     info: UpdateInfo,
     currentVersion: String,
     errorMessage: String?,
@@ -209,201 +296,103 @@ private fun UpdateCard(
     busyText: String?,
     onPrimary: () -> Unit,
     primaryText: String,
+    showDownloadIcon: Boolean,
     onOpenRelease: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val accent = LocalBrandAccent.current
     val lines = remember(info.notes) { parseUpdateNotes(info.notes) }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = if (info.forced) {
-                MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
-            } else {
-                accent.copy(alpha = 0.12f)
-            },
-        ) {
-            Text(
-                text = if (info.forced) "必须更新" else "新版本",
-                color = if (info.forced) MaterialTheme.colorScheme.error else accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-        if (info.sizeBytes > 0) {
-            Text(
-                text = formatUpdateSize(info.sizeBytes),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-            )
-        }
-    }
-    Spacer(Modifier.height(14.dp))
-    Text(
-        text = "发现新版本",
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 28.sp,
-    )
-    Spacer(Modifier.height(8.dp))
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(
-            text = "v${currentVersion.removePrefix("v")}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 15.sp,
-            modifier = Modifier.alignByBaseline(),
-        )
-        Text(
-            text = "  →  ",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 15.sp,
-            modifier = Modifier.alignByBaseline(),
-        )
-        Text(
-            text = "v${info.version.removePrefix("v")}",
-            color = accent,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.alignByBaseline(),
-        )
-    }
+    val meta = buildList {
+        add("当前 ${versionLabel(currentVersion)}")
+        if (info.sizeBytes > 0) add("安装包 ${formatUpdateSize(info.sizeBytes)}")
+    }.joinToString(" · ")
+    SheetMeta(meta)
     if (lines.isNotEmpty()) {
-        Spacer(Modifier.height(16.dp))
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Text(
-                    text = "更新了哪些内容",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.4.sp,
-                )
-                Spacer(Modifier.height(10.dp))
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 244.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    lines.forEach { line ->
-                        Row(verticalAlignment = Alignment.Top) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 8.dp)
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(accent),
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Text(
-                                text = line,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
-                                fontSize = 14.sp,
-                                lineHeight = 21.sp,
-                            )
-                        }
-                    }
-                }
-            }
+        Column(Modifier.fillMaxWidth()) {
+            lines.forEach { line -> ChangelogLine(line) }
         }
+        Spacer(Modifier.height(18.dp))
     }
     if (!errorMessage.isNullOrBlank()) {
-        Spacer(Modifier.height(12.dp))
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-            )
-        }
+        Text(
+            text = errorMessage,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            color = MaterialTheme.colorScheme.error,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+        )
     }
-    Spacer(Modifier.height(18.dp))
-    PrimaryButton(
+    PrimaryPillButton(
         text = if (busy) busyText ?: primaryText else primaryText,
         onClick = onPrimary,
         busy = busy,
+        showDownloadIcon = showDownloadIcon && !busy,
     )
     if (!info.forced) {
+        Spacer(Modifier.height(8.dp))
+        SecondaryPillButton(
+            text = if (busy) "后台下载" else "稍后提醒",
+            onClick = onDismiss,
+        )
         Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onOpenRelease) {
-                Text("浏览器打开", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-            }
-            TextButton(onClick = onDismiss) {
-                Text(if (busy) "后台下载" else "稍后提醒", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-            }
-        }
+        CenterLink(text = "浏览器打开", onClick = onOpenRelease)
     }
 }
 
+/** 改动条目：32dp 淡色圆角图标底 + 14sp 正文，行高 22sp，对齐岱宗盒子 ChangelogLine。 */
 @Composable
-private fun IdleCard(currentVersion: String, onCheck: () -> Unit, onDismiss: () -> Unit) {
-    Text(
-        text = "软件更新",
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        text = "当前版本 v${currentVersion.removePrefix("v")}",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 14.sp,
-    )
-    Spacer(Modifier.height(20.dp))
-    PrimaryButton(text = "检查更新", onClick = onCheck, busy = false)
-    CenterTextActions {
-        TextButton(onClick = onDismiss) {
-            Text("稍后提醒", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        }
-    }
-}
-
-@Composable
-private fun CheckingCard(
-    currentVersion: String,
-    title: String = "软件更新",
-    subtitle: String? = null,
-) {
-    Text(
-        text = title,
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        text = subtitle ?: "当前版本 v${currentVersion.removePrefix("v")}",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 14.sp,
-    )
+private fun ChangelogLine(text: String) {
+    val accent = LocalBrandAccent.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.11f), accent.copy(alpha = 0.24f)),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f).padding(top = 5.dp),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            lineHeight = 22.sp,
+        )
+    }
+}
+
+@Composable
+private fun IdleBody(currentVersion: String, onCheck: () -> Unit, onDismiss: () -> Unit) {
+    SheetMeta("当前 ${versionLabel(currentVersion)}")
+    PrimaryPillButton(text = "检查更新", onClick = onCheck, busy = false, showDownloadIcon = false)
+    Spacer(Modifier.height(4.dp))
+    CenterLink(text = "稍后提醒", onClick = onDismiss)
+}
+
+@Composable
+private fun CheckingBody(currentVersion: String, subtitle: String? = null) {
+    SheetMeta(subtitle ?: "当前 ${versionLabel(currentVersion)}")
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
             strokeWidth = 2.2.dp,
             color = LocalBrandAccent.current,
         )
@@ -417,113 +406,148 @@ private fun CheckingCard(
 }
 
 @Composable
-private fun UpToDateCard(currentVersion: String, onCheck: () -> Unit, onDismiss: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun UpToDateBody(currentVersion: String, onCheck: () -> Unit, onDismiss: () -> Unit) {
+    SheetMeta("当前 ${versionLabel(currentVersion)}")
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = null,
-            tint = LocalBrandAccent.current,
-            modifier = Modifier.size(42.dp),
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "已是最新版本",
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "当前版本 v${currentVersion.removePrefix("v")}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-        )
-        Spacer(Modifier.height(20.dp))
-        PrimaryButton(text = "重新检查", onClick = onCheck, busy = false)
-        CenterTextActions {
-            TextButton(onClick = onDismiss) {
-                Text("关闭", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-            }
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            LocalBrandAccent.current.copy(alpha = 0.10f),
+                            LocalBrandAccent.current.copy(alpha = 0.22f),
+                        ),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = LocalBrandAccent.current,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
+    Spacer(Modifier.height(12.dp))
+    PrimaryPillButton(text = "重新检查", onClick = onCheck, busy = false, showDownloadIcon = false)
+    Spacer(Modifier.height(4.dp))
+    CenterLink(text = "关闭", onClick = onDismiss)
 }
 
 @Composable
-private fun FailedCard(
+private fun FailedBody(
     message: String,
     onCheck: () -> Unit,
     onOpenRelease: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Text(
-        text = "检查更新失败",
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
+        text = message,
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp),
+        color = MaterialTheme.colorScheme.error,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
     )
-    Spacer(Modifier.height(12.dp))
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = message,
-            color = MaterialTheme.colorScheme.error,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-        )
-    }
-    Spacer(Modifier.height(18.dp))
-    PrimaryButton(text = "重试", onClick = onCheck, busy = false)
-    CenterTextActions {
-        TextButton(onClick = onOpenRelease) {
-            Text("浏览器打开", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        }
-        TextButton(onClick = onDismiss) {
-            Text("稍后提醒", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        }
-    }
+    PrimaryPillButton(text = "重试", onClick = onCheck, busy = false, showDownloadIcon = false)
+    Spacer(Modifier.height(8.dp))
+    SecondaryPillButton(text = "稍后提醒", onClick = onDismiss)
+    Spacer(Modifier.height(4.dp))
+    CenterLink(text = "浏览器打开", onClick = onOpenRelease)
 }
 
 @Composable
-private fun CenterTextActions(content: @Composable () -> Unit) {
-    Spacer(Modifier.height(4.dp))
+private fun CenterLink(text: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
-    ) { content() }
+    ) {
+        TextButton(
+            onClick = onClick,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = text,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
 }
 
 @Composable
-private fun PrimaryButton(text: String, onClick: () -> Unit, busy: Boolean) {
+private fun PrimaryPillButton(
+    text: String,
+    onClick: () -> Unit,
+    busy: Boolean,
+    showDownloadIcon: Boolean,
+) {
     Button(
         onClick = onClick,
         enabled = !busy,
         modifier = Modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 20.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
         ),
     ) {
         if (busy) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
                 strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
             )
             Spacer(Modifier.width(8.dp))
+        } else if (showDownloadIcon) {
+            Icon(
+                imageVector = Icons.Rounded.Download,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
         }
-        Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = text,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SecondaryPillButton(text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Text(
+            text = text,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
