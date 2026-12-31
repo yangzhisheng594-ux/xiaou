@@ -223,6 +223,15 @@ internal fun XiaouTimetablePage(
     val visibleMonday = baseMonday.plusWeeks((visibleWeek - 1).toLong())
     val selectedDate = visibleMonday.plusDays((selectedDayIso - 1).toLong())
     val isCurrentWeek = visibleWeek == currentWeek
+    val currentWeekHasEvent = remember(table.courses, currentWeek) {
+        table.courses.any { it.hasSlotIn(currentWeek) }
+    }
+    val nextExamWeek = remember(table.courses, currentWeek, maxWeek) {
+        table.courses.asSequence()
+            .filter { TimetableExamDedup.isExamCourse(it) }
+            .flatMap { c -> (currentWeek..maxWeek).asSequence().filter { w -> c.hasSlotIn(w) } }
+            .minOrNull()
+    }
     val periodHint = if (selectedDate == now) periodNow(table.periods, java.time.LocalTime.now()) else 1
 
     var editorOpen by rememberSaveable { mutableStateOf(false) }
@@ -374,6 +383,29 @@ internal fun XiaouTimetablePage(
                                 }
                             }
                         }
+                    }
+                }
+
+                if (isCurrentWeek && !currentWeekHasEvent && nextExamWeek != null) {
+                    Surface(
+                        onClick = {
+                            scope.launch {
+                                pagerState.animateScrollToPage((nextExamWeek - 1).coerceIn(0, maxWeek - 1))
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.BottomStart)
+                            .padding(start = 16.dp, bottom = LocalFloatingNavSpace.current + 4.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 6.dp,
+                    ) {
+                        Text(
+                            "最近考试 · 第${nextExamWeek}周",
+                            Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
 
