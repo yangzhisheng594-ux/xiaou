@@ -92,7 +92,7 @@ class YktSessionStore(context: Context) {
     }
 
     fun clear() = prefs.edit().remove("sessionid").remove("name").remove("uid")
-        .remove("pending_token").remove("pending_region").remove("pending_at")
+        .remove("pending_token").remove("pending_region").remove("pending_qr").remove("pending_at")
         .remove("login_unseen").commit()
 
     /** 后台轮询完成登录后留给前台的一次性提示：回到 App 时自动打开雨课堂展示结果。 */
@@ -100,10 +100,13 @@ class YktSessionStore(context: Context) {
 
     fun clearUnseenLogin() = prefs.edit().remove("login_unseen").apply()
 
-    /** 扫码登录 pending 的 token：切去微信授权时 App 被回收，回来还能接着轮询完成登录。 */
-    fun savePending(region: YktRegion, token: String) =
+    /** 扫码登录 pending 的 token 和二维码内容：切去微信授权时 App 被回收，回来还能接着轮询并继续显示原二维码。 */
+    fun savePending(region: YktRegion, token: String, qrContent: String) =
         prefs.edit().putString("pending_region", region.name).putString("pending_token", token)
+            .putString("pending_qr", qrContent)
             .putLong("pending_at", System.currentTimeMillis()).commit()
+
+    fun pendingQr(): String = prefs.getString("pending_qr", "").orEmpty()
 
     fun pendingLogin(): Pair<YktRegion, String>? {
         val token = prefs.getString("pending_token", "").orEmpty()
@@ -114,7 +117,7 @@ class YktSessionStore(context: Context) {
         return r to token
     }
 
-    fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_at").commit()
+    fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_qr").remove("pending_at").commit()
 }
 
 class YktClient(val region: YktRegion, private val sessionId: String) {
@@ -162,7 +165,7 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                     val idx = first.indexOf('=')
                     if (idx <= 0) continue
                     val name = first.substring(0, idx).trim()
-                    val value = first.substring(idx + 1).trim()
+                    val value = first.substring(idx + 1).trim().removePrefix("\"").removeSuffix("\"")
                     if (name.equals("sessionid", ignoreCase = true) && value.isNotEmpty()) return value
                 }
                 cur = cur.priorResponse
@@ -200,18 +203,47 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                 .header("X-Requested-With", "XMLHttpRequest")
                 .post(form)
                 .build()
-            http.newBuilder().followRedirects(false).build().newCall(req).execute().use { res ->
-                val sid = sessionIdFromCookies(res)
-                val text = runCatching { res.body.string() }.getOrNull().orEmpty()
-                val json = runCatching { JSONObject(text) }.getOrNull()
-                if (!sid.isNullOrEmpty()) return sid to YktUser(userId = userId, name = name)
-                val bodySid = listOf("sessionid", "sessionId", "session_id")
-                    .map { key -> json?.optJSONObject("data")?.optString(key).orEmpty().ifBlank { json?.optString(key).orEmpty() } }
-                    .firstOrNull { it.isNotBlank() }
-                if (bodySid != null) return bodySid.removePrefix("sessionid=").substringBefore(';') to YktUser(userId = userId, name = name)
-                val msg = json?.optString("msg").orEmpty().ifBlank { json?.optString("message").orEmpty() }
-                throw YktException(msg.ifBlank { "已确认登录，但换取雨课堂会话失败，请刷新二维码重试" })
+            try {
+                // 跟随重定向：真实 Set-Cookie 可能挂在 302 或最终 200 上，sessionIdFromCookies 会遍历整条 priorResponse 链。
+                http.newCall(req).execute().use { res ->
+                    val sid = sessionIdFromCookies(res)
+                    val text = runCatching { res.body.string() }.getOrNull().orEmpty()
+                    val json = runCatching { JSONObject(text) }.getOrNull()
+                    if (!sid.isNullOrEmpty()) return sid to YktUser(userId = userId, name = name)
+                    val bodySid = listOf("sessionid", "sessionId", "session_id")
+                        .map { key -> json?.optJSONObject("data")?.optString(key).orEmpty().ifBlank { json?.optString(key).orEmpty() } }
+                        .firstOrNull { it.isNotBlank() }
+                    if (bodySid != null) {
+                        return bodySid.removePrefix("sessionid=").substringBefore(';').trim().removePrefix("\"").removeSuffix("\"") to
+                            YktUser(userId = userId, name = name)
+                    }
+                    val msg = json?.optString("msg").orEmpty().ifBlank { json?.optString("message").orEmpty() }
+                    throw YktException(
+                        msg.ifBlank {
+                            if (res.code != 200) "已确认登录，但换取雨课堂会话失败（HTTP ${res.code}）" else "已确认登录，但未取回雨课堂会话 Cookie"
+                        },
+                    )
+                }
+            } catch (e: YktException) {
+                throw e
+            } catch (e: Exception) {
+                // 已拿到 UserID/Auth 说明扫码确认已经成功，这一步失败必须明确报错，不能被当作长轮询超时吞掉重试。
+                throw YktException("已扫码确认，但换取雨课堂会话失败：${e.message ?: "网络异常"}")
             }
+        }
+
+        /** 拿到 sessionid 后用最轻的已授权接口验一次：成功直接带出昵称/uid，401 说明 Cookie 不是登录态。 */
+        private suspend fun verifyNewSession(region: YktRegion, sid: String, fallback: YktUser): Pair<String, YktUser> {
+            val verified = try {
+                verify(region, sid)
+            } catch (e: YktException) {
+                if (e.needLogin) throw YktException("已扫码确认，但雨课堂会话未生效，请点「刷新登录状态」或刷新二维码重试")
+                null
+            } catch (e: Exception) {
+                null
+            }
+            val user = if (!verified?.name.isNullOrBlank()) verified else fallback
+            return sid to user
         }
 
         /** 申请扫码登录二维码：GET /api/v3/user/login/app-web-pre-info。 */
@@ -236,16 +268,16 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
 
         /**
          * 长轮询等待扫码：POST /api/v3/user/login/app-web-login {token}。
-         * 服务端单次最多挂起约 180 秒；扫完确认后返回 UserID/Auth，再用 /pc/web_login 换 sessionid。
-         * 这一轮超时/网关超时返回 null。
+         * 对齐官方网页版：一条连接最长挂 180 秒（timeout=180000），扫码确认后返回 {code:0,data:{UserID,Auth}}，
+         * 再用表单 POST /pc/web_login 换 sessionid，并立刻用 /api/v3/user/basic-info 校验会话可用。
+         * 纯网络超时/断连返回 null（外层用同一 token 重连）；已拿到确认但换会话失败会抛 YktException，不能吞。
          */
         suspend fun pollLogin(region: YktRegion, token: String, timeoutMs: Long = 180_000L): Pair<String, YktUser>? =
             withContext(Dispatchers.IO) {
                 val waitMs = timeoutMs.coerceIn(5_000L, 180_000L)
                 val client = http.newBuilder()
-                    .followRedirects(false)
-                    .readTimeout(waitMs + 5_000, TimeUnit.MILLISECONDS)
-                    .callTimeout(waitMs + 10_000, TimeUnit.MILLISECONDS)
+                    .readTimeout(waitMs + 10_000, TimeUnit.MILLISECONDS)
+                    .callTimeout(waitMs + 15_000, TimeUnit.MILLISECONDS)
                     .build()
                 val req = Request.Builder().url(region.base + "/api/v3/user/login/app-web-login")
                     .header("Accept", "application/json,text/plain,*/*")
@@ -267,18 +299,22 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                         val codeVal = body?.opt("code")
                         val codeZero = codeVal == 0 || codeVal == "0"
                         val noCode = body == null || !body.has("code") || body.isNull("code")
-                        // 老接口/少数区域会直接带 sessionid Cookie
-                        if (!sidFromCookie.isNullOrEmpty() && (noCode || codeZero)) return@withContext sidFromCookie to user
+                        // 少数区域/旧接口会直接带 sessionid Cookie
+                        if (!sidFromCookie.isNullOrEmpty() && (noCode || codeZero)) {
+                            return@withContext verifyNewSession(region, sidFromCookie, user)
+                        }
                         if (body != null && (codeZero || statusOk(body))) {
-                            // 现在扫码确认只返回 UserID + Auth，必须再换一次 sessionid
+                            // 官方网页版流程：先拿 UserID + Auth，再表单 POST /pc/web_login 换 sessionid
                             if (userId.isNotEmpty() && auth.isNotEmpty()) {
-                                return@withContext exchangeWebLogin(region, userId, auth, name)
+                                val exchanged = exchangeWebLogin(region, userId, auth, name)
+                                return@withContext verifyNewSession(region, exchanged.first, exchanged.second)
                             }
                             val fromBody = listOf("sessionid", "sessionId", "session_id", "cookie")
                                 .map { data?.optString(it).orEmpty().trim() }
                                 .firstOrNull { it.isNotBlank() }
                             if (fromBody != null) {
-                                return@withContext fromBody.removePrefix("sessionid=").substringBefore(';') to user
+                                val sid = fromBody.removePrefix("sessionid=").substringBefore(';').trim()
+                                return@withContext verifyNewSession(region, sid, user)
                             }
                             throw YktException("已确认登录，但服务端未返回登录凭据，请刷新二维码重试")
                         }
