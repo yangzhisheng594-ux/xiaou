@@ -8,9 +8,12 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.json.JSONObject
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -67,22 +70,7 @@ fun YuketangScreen(onBack: () -> Unit) {
     var lesson by remember { mutableStateOf<YktActivity?>(null) }
     val sid = if (logged) store.sessionId else ""
     val client = remember(region, sid, logged) { YktClient(region, sid) }
-    val pollState by YktLoginPoller.state.collectAsState()
     LaunchedEffect(logged) { if (logged) store.clearUnseenLogin() }
-    // 从微信扫码回来：后台轮询可能已经写好 session（或 Activity 重建后状态没同步），
-    // 回前台直接以落盘登录态为准切课程页，不再只等 pollState 这一条路。
-    val screenLifecycle = LocalLifecycleOwner.current
-    DisposableEffect(screenLifecycle, store) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && !logged && store.loggedIn) logged = true
-        }
-        screenLifecycle.lifecycle.addObserver(observer)
-        onDispose { screenLifecycle.lifecycle.removeObserver(observer) }
-    }
-    // 进程级轮询在后台（微信里扫码确认、App 退后台）完成时，回到前台这里必须自己切去课程页。
-    LaunchedEffect(pollState.success, pollState.token) {
-        if (store.loggedIn) logged = true
-    }
 
     BackHandler(enabled = true) {
         when {
@@ -95,7 +83,7 @@ fun YuketangScreen(onBack: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 92.dp)) {
             when {
-                !logged -> LoginPane(store, region, onLogged = { logged = true })
+                !logged -> YktWebLoginPane(region, onBack = onBack, onLogged = { logged = true })
                 lesson != null -> LessonDetailPane(client, lesson!!, onBackPane = { lesson = null })
                 course != null -> CourseDetailPane(client, region, course!!, onBackPane = { course = null }, onOpenLesson = { lesson = it })
                 else -> CourseListPane(client, store, region, onLoginExpired = { logged = false }, onLogout = { logged = false }, onOpenCourse = { course = it })
@@ -304,8 +292,8 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
     }
 }
 
-private const val YKT_DESKTOP_UA =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+private const val YKT_MOBILE_UA =
+    "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 private inline fun <T> yktResult(block: () -> T): Result<T> = try {
     Result.success(block())
@@ -315,21 +303,156 @@ private inline fun <T> yktResult(block: () -> T): Result<T> = try {
     Result.failure(e)
 }
 
-/** 内置网页登录：打开雨课堂官方网页版（账号密码登录），登录后从 WebView 的 Cookie 取回 sessionid。 */
+private val YKT_IN_APP_HOSTS = setOf(
+    "changjiang.yuketang.cn",
+    "open.weixin.qq.com",
+    "login.weixin.qq.com",
+    "mp.weixin.qq.com",
+    "turing.captcha.qcloud.com",
+)
+
+private fun isYktInAppHost(host: String?): Boolean {
+    val h = host?.lowercase().orEmpty()
+    return h == "yuketang.cn" || h.endsWith(".yuketang.cn") || h in YKT_IN_APP_HOSTS
+}
+
+private const val YKT_NARROW_CSS = """
+@media (max-width: 600px) {
+  .J_login.login-wraper { overflow: auto; }
+  .J_login.login-wraper .wrapper-inner { width: 100% !important; height: auto !important; min-height: 100%; padding: 24px 0; box-sizing: border-box; }
+  .J_login.login-wraper .login-box,
+  .J_login.login-wraper .server-wrapper,
+  .J_login.login-wraper .download-box { max-width: calc(100% - 24px); }
+  .J_login.login-wraper .L_title { height: auto; flex-wrap: wrap; row-gap: 8px; font-size: 20px; }
+  .J_login.login-wraper .L_title .download-entry,
+  .J_login.login-wraper .L_title .language { position: static; transform: none; margin: 0 8px; }
+  .J_login.login-wraper .tab-box { flex-wrap: wrap; row-gap: 16px; }
+  .page-footer.J_login { position: relative; height: auto; line-height: 1.6; }
+  .page-footer.J_login .footer-inner { width: 100%; padding: 12px; box-sizing: border-box; }
+  .page-footer.J_login .footer-inner > * { float: none; overflow-wrap: anywhere; }
+}
+"""
+
+/** 官方登录页是 PC 布局；注入窄屏样式并把默认的扫码页切到「账号密码登录」，避免同机微信扫码死路。 */
+private fun yktLoginFitJs(): String {
+    val css = JSONObject.quote(YKT_NARROW_CSS)
+    return "(function(){" +
+        "var id='xiaou-ykt-narrow';" +
+        "if(!document.getElementById(id)){var s=document.createElement('style');s.id=id;s.textContent=$css;(document.head||document.documentElement).appendChild(s);}" +
+        "if(window.__xiaouAccountDefault)return;window.__xiaouAccountDefault=true;" +
+        "if(!document.querySelector('.mabox.toggle-box[data-type=qrcode]'))return;" +
+        "var tries=0;var timer=setInterval(function(){" +
+        "if(tries>25){clearInterval(timer);return;}tries++;" +
+        "var form=document.querySelector('.form-box');" +
+        "if(form&&form.offsetParent!==null){clearInterval(timer);return;}" +
+        "var btn=document.querySelector('.mabox.toggle-box[data-type=qrcode] .changeImg');" +
+        "if(btn&&btn.getBoundingClientRect().width>0){btn.click();}" +
+        "},200);" +
+        "})()"
+}
+
+private object YktWebLogin {
+    private fun cookieText(region: YktRegion): String {
+        val cm = CookieManager.getInstance()
+        return listOf(cm.getCookie(region.base).orEmpty(), cm.getCookie(region.base + "/web").orEmpty())
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(";")
+    }
+
+    /** 只取官方域名的 sessionid；取第一个 '=' 之后全部内容，保留值里自带的 '='。 */
+    fun sessionId(region: YktRegion): String = cookieText(region).split(';').asSequence()
+        .map { it.trim() }
+        .mapNotNull { part ->
+            val idx = part.indexOf('=')
+            if (idx <= 0) return@mapNotNull null
+            if (!part.substring(0, idx).trim().equals("sessionid", ignoreCase = true)) return@mapNotNull null
+            part.substring(idx + 1).trim().trim('"').takeIf { it.isNotEmpty() }
+        }
+        .firstOrNull()
+        .orEmpty()
+
+    fun clearCookies(region: YktRegion) {
+        runCatching {
+            val cm = CookieManager.getInstance()
+            val names = cookieText(region).split(';').map { it.trim() }.mapNotNull { part ->
+                val idx = part.indexOf('=')
+                if (idx <= 0) null else part.substring(0, idx).trim().takeIf { it.isNotEmpty() }
+            }.distinct()
+            val expired = "Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"
+            for (url in listOf(region.base, region.base + "/web")) {
+                for (name in names) {
+                    cm.setCookie(url, "$name=; $expired")
+                    cm.setCookie(url, "$name=; $expired; Domain=.yuketang.cn")
+                }
+            }
+            cm.flush()
+        }
+    }
+}
+
+private fun launchExternal(context: Context, uri: Uri): Boolean = runCatching {
+    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}.isSuccess
+
+/** 主登录入口：App 内 WebView 打开长江雨课堂官方登录页，账号密码/短信验证码/微信授权都走官方页，登录后读取本容器 sessionid 并校验。 */
 @Composable
 private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () -> Unit) {
     val context = LocalContext.current
     val store = remember { YktSessionStore(context) }
-    var status by remember { mutableStateOf("") }
-    var done by remember { mutableStateOf(false) }
+    val loading = remember { mutableStateOf(true) }
+    val pageError = remember { mutableStateOf("") }
+    val webView = remember { mutableStateOf<WebView?>(null) }
+    val fitJs = remember { yktLoginFitJs() }
+    val web = webView.value
     BackHandler { onBack() }
+
+    LaunchedEffect(web, region) {
+        if (web == null) return@LaunchedEffect
+        var invalidSid = ""
+        while (isActive) {
+            delay(600)
+            val sid = YktWebLogin.sessionId(region)
+            if (sid.isBlank() || sid == invalidSid) continue
+            val attempt = try {
+                Result.success(YktClient.verify(region, sid))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            val user = attempt.getOrNull()
+            if (user != null) {
+                CookieManager.getInstance().flush()
+                store.save(region, sid, user.name, user.userId)
+                onLogged()
+                return@LaunchedEffect
+            }
+            val err = attempt.exceptionOrNull()
+            if (err is YktException && err.needLogin) invalidSid = sid else delay(1500)
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
-        YktTop("长江雨课堂 · 网页登录", onBack = onBack)
-        Text(status, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        YktTop(
+            "长江雨课堂",
+            onBack = onBack,
+            action = { TextButton({ pageError.value = ""; webView.value?.reload() }) { Text("刷新") } },
+        )
+        if (loading.value) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        if (pageError.value.isNotBlank()) {
+            Text(
+                pageError.value,
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
+                    setBackgroundColor(android.graphics.Color.WHITE)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.databaseEnabled = true
@@ -338,69 +461,57 @@ private fun YktWebLoginPane(region: YktRegion, onBack: () -> Unit, onLogged: () 
                     settings.setSupportZoom(true)
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
-                    settings.userAgentString = YKT_DESKTOP_UA
+                    settings.userAgentString = YKT_MOBILE_UA
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    webChromeClient = WebChromeClient()
                     webViewClient = object : WebViewClient() {
-                        // 官方网页版是 PC 布局且写死了 device-width 视口，改成 1280 宽让 WebView 整体缩放到屏内
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                            loading.value = true
+                            pageError.value = ""
+                        }
+
                         override fun onPageFinished(view: WebView, url: String?) {
-                            view.evaluateJavascript(
-                                "(function(){var m=document.querySelector('meta[name=viewport]');" +
-                                    "if(m&&m.content.indexOf('1280')<0){m.content='width=1280';}})()",
-                                null,
-                            )
+                            loading.value = false
+                            view.evaluateJavascript(fitJs, null)
+                        }
+
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                            if (request.isForMainFrame) {
+                                loading.value = false
+                                pageError.value = "页面加载失败，点右上角刷新"
+                            }
                         }
 
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            val u = request.url.toString()
-                            if (u.startsWith("weixin://")) {
-                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            val uri = request.url
+                            val scheme = uri.scheme.orEmpty().lowercase()
+                            if (scheme == "weixin") {
+                                val current = view.url?.let { Uri.parse(it).host }
+                                val ok = isYktInAppHost(current) && launchExternal(ctx, uri)
+                                if (!ok) pageError.value = "未安装微信"
                                 return true
                             }
-                            val scheme = request.url.scheme.orEmpty().lowercase()
-                            if (scheme == "https" || scheme == "http") return false
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            if (!request.isForMainFrame) return false
+                            if (scheme == "http" || scheme == "https") {
+                                if (isYktInAppHost(uri.host)) return false
+                                if (!launchExternal(ctx, uri)) pageError.value = "打开链接失败"
+                                return true
+                            }
+                            if (scheme == "about" || scheme == "javascript" || scheme == "data") return false
+                            launchExternal(ctx, uri)
                             return true
                         }
                     }
                     loadUrl(region.base + "/web")
-                }
+                }.also { webView.value = it }
             },
-            onRelease = { webView ->
-                webView.stopLoading()
-                webView.destroy()
+            onRelease = { view ->
+                webView.value = null
+                view.stopLoading()
+                view.destroy()
             },
         )
-    }
-    LaunchedEffect(region) {
-        while (isActive && !done) {
-            delay(700)
-            val cm = CookieManager.getInstance()
-            val cookies = buildList {
-                add(cm.getCookie(region.base + "/web").orEmpty())
-                add(cm.getCookie(region.base).orEmpty())
-            }.joinToString(";")
-            val sid = cookies.split(";").map { it.trim() }
-                .mapNotNull { part ->
-                    val idx = part.indexOf('=')
-                    if (idx <= 0) null else part.substring(0, idx).trim().takeIf { it == "sessionid" }
-                        ?.let { part.substring(idx + 1).trim() }
-                }
-                .firstOrNull { it.isNotEmpty() }
-                .orEmpty()
-            if (sid.isEmpty()) continue
-            var user: YktUser? = null
-            for (i in 0 until 2) {
-                user = yktResult { YktClient.verify(region, sid) }.getOrNull()
-                if (user != null) break
-                delay(400)
-            }
-            done = true
-            // 只要页面已经写入 sessionid 就先进课程页；verify 失败时由课程接口再判定，不再卡在登录页
-            store.save(region, sid, user?.name.orEmpty(), user?.userId.orEmpty())
-            status = "登录成功"
-            onLogged()
-        }
     }
 }
 
@@ -469,13 +580,13 @@ private fun CourseListPane(
     YktTop(
         "长江雨课堂 · ${store.userName.ifBlank { "已登录" }}",
         action = {
-            TextButton({ store.clear(); onLogout() }) { Text("退出登录") }
+            TextButton({ YktWebLogin.clearCookies(region); store.clear(); onLogout() }) { Text("退出登录") }
         },
     )
     when {
         needLogin -> Column(Modifier.padding(20.dp)) {
             Text("登录已失效，请重新登录。")
-            Button({ store.clear(); onLoginExpired() }, Modifier.padding(top = 12.dp)) { Text("重新登录") }
+            Button({ YktWebLogin.clearCookies(region); store.clear(); onLoginExpired() }, Modifier.padding(top = 12.dp)) { Text("重新登录") }
         }
         courses == null && error.isBlank() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         error.isNotBlank() -> Column(Modifier.padding(20.dp)) {
