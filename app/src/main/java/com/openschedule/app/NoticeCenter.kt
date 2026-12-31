@@ -138,19 +138,9 @@ internal fun NoticeCenter(
     refreshing: Boolean,
     campusStatus: String,
     tasks: List<String>,
-    onSaveTasks: (List<String>) -> Unit,
-    todo: Boolean,
-    onTodoChange: (Boolean) -> Unit,
+    onOpenTodo: () -> Unit,
     onBack: () -> Unit,
 ) {
-    if (todo) {
-        NoticeTodoPage(
-            tasks = tasks,
-            onSaveTasks = onSaveTasks,
-            onBack = { onTodoChange(false) },
-        )
-        return
-    }
     var query by rememberSaveable { mutableStateOf("") }
     var source by rememberSaveable { mutableStateOf(SOURCE_ALL) }
     var tag by rememberSaveable { mutableStateOf("全部") }
@@ -211,7 +201,7 @@ internal fun NoticeCenter(
                             leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(20.dp)) },
                             onClick = {
                                 menuOpen = false
-                                onTodoChange(true)
+                                onOpenTodo()
                             },
                         )
                     }
@@ -289,7 +279,7 @@ internal fun NoticeCenter(
 }
 
 @Composable
-private fun NoticeTodoPage(
+internal fun NoticeTodoPage(
     tasks: List<String>,
     onSaveTasks: (List<String>) -> Unit,
     onBack: () -> Unit,
@@ -298,8 +288,8 @@ private fun NoticeTodoPage(
     var draft by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(NoticePageBg)) {
         NoticeTopBar(
-            title = "待办清单",
-            subtitle = if (tasks.isEmpty()) "通知里要办的事记在这里" else "共 ${tasks.size} 项 · 来自通知公告",
+            title = "待办与提醒",
+            subtitle = if (tasks.isEmpty()) "记下要做的事" else "共 ${tasks.size} 项",
             onBack = onBack,
         )
         LazyColumn(
