@@ -1,6 +1,7 @@
 package com.openschedule.yuketang
 
 import android.content.Context
+import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -13,14 +14,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import kotlin.coroutines.coroutineContext
 
 /**
  * 雨课堂扫码登录的长轮询跑在进程级作用域，不跟页面生命周期绑定：
  * 切去微信后即使 Activity 被回收，只要进程还在就继续等结果；进程被杀则靠已保存的 pending token 回来后重跑。
  *
- * 关键约束：服务端一条长轮询会挂起最多 180 秒，确认结果只投递给当时存活的等待连接。
- * 因此回前台/点刷新只能「另起一条探测请求」，绝不能取消正在等待的原连接，否则确认结果会丢失、页面永远停在等待中。
+ * 对齐官方网页版：同一 token 只保持一条 /app-web-login 长连接（最长 180 秒），超时/断线再用同一 token 重连。
+ * 绝不并发第二条探测请求——服务端确认结果只投递一次，两条连接互相抢或某条吞掉异常，页面就永远停在「正在确认登录结果」。
+ * 用户回前台/点刷新时，先取消旧连接（可能已被系统掐断），再用同一 token 重新建立唯一一条长连接。
  */
 object YktLoginPoller {
     data class State(
@@ -36,46 +39,55 @@ object YktLoginPoller {
     private var job: Job? = null
     private var activeToken: String? = null
     private var startedAt = 0L
-    private var lastProbeAt = 0L
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+
+    /** 解析 token（JWT）里的 exp，精确到二维码真正失效的时间。 */
+    private fun tokenExpireAt(token: String, now: Long): Long {
+        val expMs = runCatching {
+            val payload = token.split('.').getOrNull(1) ?: return@runCatching 0L
+            val bytes = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            val exp = JSONObject(String(bytes)).optLong("exp", 0L)
+            if (exp > 0L) exp * 1000L else 0L
+        }.getOrDefault(0L)
+        return if (expMs in (now + 3_000L)..(now + 300_000L)) expMs else now + 295_000L
+    }
 
     fun start(context: Context, region: YktRegion, token: String) {
         val app = context.applicationContext
         var created: Job? = null
         val begin = System.currentTimeMillis()
+        val deadline = tokenExpireAt(token, begin)
         synchronized(lock) {
             if (activeToken == token && job?.isActive == true) return
             job?.cancel()
             activeToken = token
             startedAt = begin
-            lastProbeAt = 0L
             _state.value = State(token = token, running = true)
-            created = scope.launch(start = CoroutineStart.LAZY) { runLoop(app, region, token, begin) }
+            created = scope.launch(start = CoroutineStart.LAZY) { runLoop(app, region, token, deadline) }
             job = created
         }
         created?.start()
     }
 
-    private suspend fun runLoop(app: Context, region: YktRegion, token: String, begin: Long) {
+    private suspend fun runLoop(app: Context, region: YktRegion, token: String, deadline: Long) {
         val self = coroutineContext[Job]
         val store = YktSessionStore(app)
-        val deadline = begin + 280_000L
         try {
-            while (self?.isActive == true && System.currentTimeMillis() < deadline) {
+            while (self?.isActive == true) {
                 if (_state.value.success) return
                 val remaining = deadline - System.currentTimeMillis()
-                // 和官方网页版 login.ts 的 POLL_TIMEOUT_MS=35s 对齐：长轮询按 35 秒一轮重连，
-                // 不把连接挂 180 秒（退后台再回来时旧 socket 可能已被系统掐断却迟迟不返回，页面看着像没扫）。
-                val timeout = remaining.coerceAtMost(35_000L).coerceAtLeast(3_000L)
+                if (remaining <= 0L) break
+                // 和官方网页版 login.ts 一致：一条长连接挂 180 秒，不主动 35 秒一轮断开重连。
+                val timeout = remaining.coerceAtMost(180_000L)
                 val result = YktClient.pollLogin(region, token, timeout)
                 if (result != null) {
                     completeSuccess(app, region, token, result, self)
                     return
                 }
                 if (_state.value.success) return
-                // 服务端异常快速返回时也留一点间隔，避免空转打爆接口。
-                delay(200L)
+                // 纯网络超时/抖动：用同一 token 立刻重连；服务端异常快速返回时也留一点间隔，避免空转打爆接口。
+                delay(250L)
             }
             synchronized(lock) {
                 if (activeToken == token && !_state.value.success) {
@@ -129,30 +141,22 @@ object YktLoginPoller {
     }
 
     /**
-     * 回到小U或点「刷新登录状态」时调用：
-     * 原长轮询仍在跑就保持不动，只并发补一条 25 秒的探测请求（3 秒内不重复）；
-     * 原轮询已结束（如切后台被系统掐断）才重新启动完整轮询。
+     * 回到小U或点「刷新登录状态」时调用，始终只保留一条长连接：
+     * force=true（回前台/用户点刷新）先取消可能已被系统掐断的旧连接，再用同一 token 重连；
+     * force=false 时已有连接在跑就不重复开。
      */
     fun recheck(context: Context, region: YktRegion, token: String, force: Boolean = false) {
         val st = _state.value
-        // 成功/已过期是终态不重开；报错（多为切后台时网络被掐断）允许重试。
+        // 成功/已过期是终态不重开；报错（多为换会话/网络异常）允许重试。
         if (st.token == token && (st.success || st.expired)) return
-        val app = context.applicationContext
-        val now = System.currentTimeMillis()
-        var launchProbe = false
-        synchronized(lock) {
-            if (activeToken == token && job?.isActive == true) {
-                if (!force && now - lastProbeAt < 3_000L) return
-                lastProbeAt = now
-                launchProbe = true
+        if (force) {
+            synchronized(lock) {
+                if (activeToken == token && job?.isActive == true) {
+                    job?.cancel()
+                    job = null
+                    activeToken = null
+                }
             }
-        }
-        if (launchProbe) {
-            scope.launch {
-                val result = runCatching { YktClient.pollLogin(region, token, 15_000L) }.getOrNull()
-                if (result != null) completeSuccess(app, region, token, result, coroutineContext[Job])
-            }
-            return
         }
         start(context, region, token)
     }
@@ -163,7 +167,6 @@ object YktLoginPoller {
             job = null
             activeToken = null
             startedAt = 0L
-            lastProbeAt = 0L
             _state.value = State()
         }
     }
