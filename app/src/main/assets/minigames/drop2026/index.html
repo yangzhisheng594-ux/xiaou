@@ -62,22 +62,60 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   .ico:active{transform:scale(.92);opacity:1}
   #pauseBtn{top:8px;right:8px;opacity:.32}
 
-/* 暴走按钮 */
+/* 暴走按钮（无双式：充能满金光外圈，暴走中赤金跳动） */
+  #rageHalo{
+    position:absolute;z-index:8;right:7px;bottom:15px;width:88px;height:88px;border-radius:50%;
+    pointer-events:none;opacity:0;transition:opacity .28s ease;border:2px solid transparent
+  }
+  #rageHalo.ready{
+    opacity:1;border-color:rgba(255,214,110,.8);
+    box-shadow:0 0 26px rgba(255,190,60,.8),inset 0 0 20px rgba(255,190,60,.5);
+    animation:haloSpin 2.4s linear infinite
+  }
+  #rageHalo.on{
+    opacity:1;border-color:rgba(255,244,205,.95);
+    box-shadow:0 0 44px rgba(255,150,40,1),inset 0 0 26px rgba(255,205,95,.75);
+    animation:haloSpin .9s linear infinite
+  }
+  @keyframes haloSpin{
+    0%{transform:rotate(0) scale(1)}
+    50%{transform:rotate(180deg) scale(1.085)}
+    100%{transform:rotate(360deg) scale(1)}
+  }
   #rageBtn{
     position:absolute;z-index:9;right:14px;bottom:22px;width:74px;height:74px;border-radius:50%;
-    border:2px solid rgba(90,200,255,.35);background:radial-gradient(circle at 50% 35%,#1a2350,#0b1030);
-    color:#5f7099;font-size:14px;font-weight:800;letter-spacing:1px;
+    border:2px solid rgba(90,200,255,.32);background:radial-gradient(circle at 50% 35%,#1a2350,#0b1030);
+    color:#6d7ea8;font-size:13px;font-weight:800;letter-spacing:1px;
     display:flex;align-items:center;justify-content:center;
-    overflow:hidden;cursor:pointer;opacity:.5;transition:opacity .2s,transform .1s;
+    overflow:visible;cursor:pointer;opacity:.66;transition:opacity .2s,background .25s,border-color .25s;
     box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 0 18px rgba(0,0,0,.6)
   }
-  #rageBtn .fill{position:absolute;left:0;right:0;bottom:0;height:0%;background:linear-gradient(#5ef0ff,#2b8bff);opacity:.35}
-  #rageBtn .lab{position:relative;z-index:2}
-  #rageBtn.ready{opacity:1;color:#0a0420;border-color:#7ef4ff;
-    background:radial-gradient(circle at 50% 35%,#9bf7ff,#3ba9ff);
-    box-shadow:0 0 26px rgba(90,230,255,.6),inset 0 0 12px rgba(255,255,255,.5);
-    animation:ragePulse 1.1s ease-in-out infinite}
-  @keyframes ragePulse{50%{box-shadow:0 0 42px rgba(90,230,255,.95),inset 0 0 16px rgba(255,255,255,.7)}}
+  #rageBtn.lvOn{background:radial-gradient(circle at 50% 42%,#2a1a05,#150c02)!important;border-color:#ffd166!important;color:#ffe9a8!important}
+  #rageLv{position:absolute;left:-25%;top:-25%;width:150%;height:150%;pointer-events:none}
+  #rageBtn .lab{position:relative;z-index:3;color:#eaf6ff;text-shadow:0 1px 4px rgba(0,0,0,.92),0 0 10px rgba(0,10,30,.9)}
+  #rageBtn.on .lab{font-size:15px;letter-spacing:0;color:#fff6dd}
+  #rageBtn.ready{
+    opacity:1;color:#ffe9a8;border-color:#ffe9a8;
+    background:radial-gradient(circle at 50% 42%,#2a1a05,#150c02);
+    box-shadow:0 0 30px rgba(255,190,60,.85),inset 0 0 14px rgba(255,255,255,.75);
+    animation:ragePulse .9s ease-in-out infinite
+  }
+  @keyframes ragePulse{
+    50%{box-shadow:0 0 46px rgba(255,205,80,1),inset 0 0 18px rgba(255,255,255,.9)}
+  }
+  #rageBtn.on{
+    opacity:1;color:#fff1c8;border-color:#ffd166;
+    background:radial-gradient(circle at 50% 42%,#2b1004,#170602);
+    box-shadow:0 0 40px rgba(255,140,40,.95),inset 0 0 16px rgba(255,240,200,.85);
+    animation:rageShake .26s linear infinite
+  }
+  #rageBtn.on .lab{font-size:20px;letter-spacing:0}
+  @keyframes rageShake{
+    0%,100%{transform:translate(0,0) scale(1.03)}
+    25%{transform:translate(-1.5px,1px) scale(1.06)}
+    50%{transform:translate(1.5px,-1px) scale(1.03)}
+    75%{transform:translate(-1px,-1.5px) scale(1.06)}
+  }
   #rageBtn:active{transform:scale(.94)}
 
   /* 覆盖层 */
@@ -162,7 +200,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
 <div id="diag" style="position:fixed;left:0;right:0;bottom:0;z-index:999999;background:#fff;color:#c00;font:12px/1.5 monospace;padding:6px 8px;white-space:pre-wrap;pointer-events:none"></div>
 <div id="app">
   <div id="stage">
-    <div id="boot" style="display:none">BOOT 5.1.1</div>
+    <div id="boot" style="display:none">BOOT 5.3.0</div>
     <canvas id="cv"></canvas>
     <canvas id="ui"></canvas>
     <div id="dmgFlash"></div>
@@ -170,7 +208,8 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     <div id="scan"></div>
 
     <div class="ico" id="pauseBtn">❚❚</div>
-<button id="rageBtn"><span class="fill"></span><span class="lab">暴走</span></button>
+<div id="rageHalo"></div>
+<button id="rageBtn"><canvas id="rageLv"></canvas><span class="lab">暴走</span></button>
 
     <div id="banner"><div class="k" id="bnK">第一关</div><div class="t" id="bnT">早八突围</div><div class="s" id="bnS"></div></div>
 
@@ -753,6 +792,59 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     for (const sx of [10, 127]) { pod(G, sx, sx + 8, 62, 92); barrel(G, sx + 4, 88, 95, 2); }
   });
 
+  // —— 侧视离场战机（机头朝右，F-22 侧影）——
+  ART.playerSide = grid(52, 22, G => {
+    const put = G.put;
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const atLine = (pts, x) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const x0 = pts[i][0], y0 = pts[i][1], x1 = pts[i + 1][0], y1 = pts[i + 1][1];
+        if (x >= x0 && x <= x1) return lerp(y0, y1, (x - x0) / Math.max(1, x1 - x0));
+      }
+      return pts[pts.length - 1][1];
+    };
+    const UP = [[4, 11.6], [9, 10.2], [16, 9.7], [24, 9.7], [31, 10.1], [37, 10.7], [43, 11.5], [47, 11.9], [50, 12.5]];
+    const DN = [[4, 16.2], [9, 16.5], [16, 16.5], [24, 16.3], [31, 16.1], [37, 15.3], [43, 14.3], [47, 13.7], [50, 12.9]];
+    for (let x = 4; x <= 50; x++) {
+      const y0 = atLine(UP, x), y1 = atLine(DN, x);
+      for (let y = Math.round(y0); y <= Math.round(y1); y++) {
+        const q = (y - y0) / Math.max(1, y1 - y0);
+        put(x, y, q < 0.12 ? '6' : q < 0.42 ? '5' : q < 0.80 ? '4' : '3');
+      }
+    }
+    for (let y = 1; y <= 10; y++) {
+      const t = (y - 1) / 9;
+      const xf = lerp(18, 24, t), xb = lerp(15, 17, t);
+      put(Math.round(xb) + 2, y, '2');
+      for (let x = Math.round(xb); x <= Math.round(xf); x++) {
+        put(x, y, y <= 2 ? '6' : (x >= xf - 1.2 ? '5' : (x <= xb + 0.9 ? '3' : '4')));
+      }
+    }
+    for (let x = 10; x <= 32; x++) {
+      const t = (32 - x) / 22;
+      const yy = 16.0 + t * 2.6;
+      put(x, yy, '4'); put(x, yy + 1, t > 0.5 ? '2' : '3');
+    }
+    for (let x = 20; x <= 30; x++) put(x, 17, '2');
+    G.box(3, 11, 8, 16, '1');
+    G.box(5, 12, 8, 15, '2');
+    put(7, 13, 'y'); put(7, 14, 'o');
+    const HALF = [1.6, 3.4, 4.6, 5.4, 6.0, 6.0];
+    for (let y = 6; y <= 11; y++) {
+      const half = HALF[y - 6];
+      const ccx = 37 + (y - 6) * 0.25;
+      for (let x = Math.round(ccx - half); x <= Math.round(ccx + half); x++) {
+        put(x, y, y <= 7 ? 'c' : y <= 9 ? 'b' : '4');
+      }
+    }
+    put(34, 8, 'W'); put(35, 8, 'W'); put(33, 9, 'W'); put(36, 7, 'W');
+    for (let x = 0; x <= 3; x++) {
+      const t = (3 - x) / 3;
+      const half = 2.6 - t * 1.2;
+      for (let y = Math.round(13.6 - half); y <= Math.round(13.6 + half); y++) put(x, y, x <= 1 ? 'e' : 'y');
+    }
+  });
+
   // 烘焙：自动 1px 描边，让每个像素都有清晰轮廓
   function bake(rows, opt) {
     opt = opt || {};
@@ -928,6 +1020,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
       noise(0.6, 0.07, 260);
     },
     charge() { tone(190, 0.85, 'sawtooth', 0.022, 1500); },
+    charge2() { [660, 990, 1320, 1560].forEach((f, i) => setTimeout(() => tone(f, 0.15, 'triangle', 0.055), i * 78)); },
     phase() {
       [660, 520, 380].forEach((f, i) => setTimeout(() => tone(f, 0.19, 'square', 0.055, f * 0.62), i * 95));
       noise(0.45, 0.13, 620);
@@ -980,7 +1073,8 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
 
   stage.addEventListener('pointerdown', e => {
     const el = e.target;
-    if (el.closest && el.closest('.ico,.ov')) return;   // 暂停/面板不吞指针
+    if (el.closest && el.closest('.ico,.ov')) return;
+    if (S.mode === 'fly') { endFly(); return; }   // 暂停/面板不吞指针
     ac();
     if (el.closest && el.closest('#rageBtn')) tryRage(); // 点暴走同时接管指针，之后照样能拖
     // 无条件接管：无论上一次指针是否已清理，新按下的手指一定生效
@@ -1072,7 +1166,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     mode: 'menu', stage: 0, score: 0, stageScore: 0, best: 0, lives: 3,
     rage: 0, rageT: 0, combo: 0, maxCombo: 0, comboT: 0,
     shake: 0, flash: 0, time: 0, stageT: 0, spawnT: 0, popT: 0, slow: 0, alarm: 0,
-    transT: 0, nextStage: 0, rageGain: 1,
+    transT: 0, nextStage: 0, rageGain: 1, rageNotice: 0,
     boss: null, beams: [], blackout: 0, hitStop: 0
   };
   let bullets = [], ebullets = [], enemies = [], pickups = [], parts = [], pops = [], rings = [];
@@ -1375,6 +1469,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
 
   function resetRun() {
     S.score = 0; S.stage = 0; S.lives = 3; S.rage = 0; S.rageT = 0; S.combo = 0; S.maxCombo = 0;
+    S.rageNotice = 0;
     S.shake = 0; S.flash = 0; S.blackout = 0; S.boss = null; S.beams = [];
     S.transT = 0; S.nextStage = 0;
     bullets = []; ebullets = []; enemies = []; pickups = []; parts = []; pops = []; rings = [];
@@ -1398,7 +1493,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   }
 
   function stageClear() {
-    if (S.stage >= STAGES.length - 1) { endRun(true); return; }
+    if (S.stage >= STAGES.length - 1) { startFlyaway(); return; }
     // 无缝接关：自动给一个强化，1.5 秒后直接进下一关（不再弹面板等点击）
     const pool = [
       { t: '火力 +1', fn: () => { P.power = Math.min(5, P.power + 1); } },
@@ -1436,6 +1531,162 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
       b.onclick = () => { p.fn(); hide('clear'); startStage(S.stage + 1); };
       box.appendChild(b);
     });
+  }
+
+  // ---------- 战机离场动画（通关演出 5~7 秒，点屏跳过） ----------
+  const FLY_BAD = ['挂科', '补考', '重修', '延毕', '查重', '清考', '绩点垫底', '实验报告', '点名', '早八', '占座', '抢课', '断网', '停水', '查寝', '突击考试'];
+  const FLY_GOOD = ['上岸', '高分', '奖学金', '奖金', '满绩', 'A+', '顺利', '保研', 'offer', '绩点4.0', '评优', '直博', '国奖', '转正', '论文过', '脱非入欧'];
+  let fly = null;
+
+  function startFlyaway() {
+    S.mode = 'fly';
+    S.boss = null; S.alarm = 0;
+    enemies = []; ebullets = []; bullets = []; pickups = [];
+    fly = { t: 0, x: P.x, y: P.y, sc: 2.2, ang: 0, badT: 0.4, goodT: 0, words: [], done: false };
+    setRage(false);
+    document.getElementById('pauseBtn').style.display = 'none';
+    setMusic('stage');
+    SFX.stage();
+  }
+
+  function flyWord(good) {
+    const F = fly; if (!F) return;
+    if (!F.pool || !F.pool.length) {
+      F.pool = (good ? FLY_GOOD : FLY_BAD).slice();
+      for (let i = F.pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = F.pool[i]; F.pool[i] = F.pool[j]; F.pool[j] = t;
+      }
+    }
+    const txt = F.pool.pop();
+    F.n = (F.n || 0) + 1;
+    const CH = good ? [-2.75, -2.32, -1.89, -1.46, -1.03, -0.60] : [1.02, 1.45, 1.88, 2.31, 2.74, 3.05];
+    const a = CH[F.n % 6] + (Math.random() - 0.5) * 0.12;
+    const r = 44 + (F.n % 3) * 16;
+    const sp = good ? (1.3 + Math.random() * 0.9) : (2.5 + Math.random() * 1.6);
+    F.words.push({
+      txt, good,
+      x: F.x + Math.cos(a) * r, y: F.y + Math.sin(a) * r,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: 1, max: good ? 2.3 : 1.45,
+      size: good ? (12 + Math.random() * 4) : (9.5 + Math.random() * 3.5)
+    });
+    if (good) SFX.pick(); else SFX.hit();
+  }
+
+  function endFly() {
+    if (!fly || fly.done) return;
+    fly.done = true; fly = null;
+    document.getElementById('pauseBtn').style.display = '';
+    endRun(true);
+  }
+
+  function updateFly(dt) {
+    const F = fly; if (!F) return;
+    F.t += dt;
+    const k = Math.min(1, F.t / 1.5), ease = 1 - Math.pow(1 - k, 3);
+    F.x = P.x + (W * 0.62 - P.x) * ease;
+    F.y = P.y + (H * 0.34 - P.y) * ease;
+    F.ang = -0.28 + Math.sin(F.t * 1.7) * 0.02;
+    F.sc = 2.2 + 0.6 * ease;
+    if (F.t > 0.35 && F.t < 3.4) {
+      F.badT -= dt;
+      if (F.badT <= 0) { F.badT = 0.13; flyWord(false); S.shake = Math.min(16, S.shake + 3); vibrate(14); }
+    }
+    if (F.t > 3.5 && F.t < 5.4) {
+      F.goodT -= dt;
+      if (F.goodT <= 0) { F.goodT = 0.11; flyWord(true); }
+    }
+    const k60 = dt * 60;
+    for (const w of F.words) {
+      w.life -= dt / w.max;
+      w.x += w.vx * k60; w.y += w.vy * k60;
+      w.vx *= Math.pow(0.982, k60);
+    }
+    F.words = F.words.filter(w => w.life > 0);
+    if (F.t > 7.0) endFly();
+  }
+
+  function drawFly(dt) {
+    const F = fly; if (!F) return;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#04020e'; g.fillRect(0, 0, W, H);
+    const span = W + 260;
+    for (let i = 0; i < 72; i++) {
+      const len = 90 + (i % 6) * 58;
+      const v = 900 + (i % 7) * 130;
+      const x = W + len - (((F.t * v + i * 151) % span) + span) % span;
+      if (x > W) continue;
+      const y = (i * 37.7 + 9) % H;
+      g.fillStyle = 'rgba(160,200,255,' + (0.10 + (i % 4) * 0.06).toFixed(3) + ')';
+      g.fillRect(Math.round(x), Math.round(y), len, (i % 7 === 0) ? 3 : 2);
+    }
+    const fx = F.x - 74 * (F.sc / 2.8), fy = F.y + 9 * (F.sc / 2.8);
+    const jit = 4 + Math.random() * 6;
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const gr = g.createRadialGradient(fx, fy, 0, fx, fy, 15 + jit);
+    gr.addColorStop(0, 'rgba(255,244,200,.75)');
+    gr.addColorStop(0.4, 'rgba(255,140,40,.4)');
+    gr.addColorStop(1, 'rgba(255,60,10,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(fx, fy, 15 + jit, 0, Math.PI * 2); g.fill();
+    g.restore();
+
+    const spr = SPR.playerSide;
+    const dw = (spr.artW + spr.pad * 2) * F.sc, dh = (spr.artH + spr.pad * 2) * F.sc;
+    g.save();
+    g.translate(Math.round(F.x), Math.round(F.y));
+    g.rotate(F.ang);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
+    g.restore();
+
+    u.clearRect(0, 0, ui.width, ui.height);
+    for (const w of F.words) {
+      const a = Math.min(1, w.life * 1.9);
+      const fs = Math.round(w.size * uiScale);
+      u.globalAlpha = a;
+      u.textAlign = 'center'; u.textBaseline = 'middle';
+      u.font = '800 ' + fs + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+      u.lineJoin = 'round'; u.lineWidth = Math.max(2, fs * 0.26);
+      u.strokeStyle = w.good ? 'rgba(80,44,0,.85)' : 'rgba(8,4,16,.88)';
+      u.strokeText(w.txt, w.x * uiScale, w.y * uiScale);
+      u.fillStyle = w.good ? '#ffd166' : '#8d7f92';
+      u.fillText(w.txt, w.x * uiScale, w.y * uiScale);
+      if (w.good) {
+        u.globalAlpha = a * 0.4;
+        u.fillStyle = '#fff3c4';
+        u.fillText(w.txt, w.x * uiScale, (w.y - 1.2) * uiScale);
+      }
+    }
+    u.globalAlpha = 1;
+
+    if (F.t > 5.5) {
+      const a = Math.min(1, (F.t - 5.5) / 0.45);
+      const fs1 = Math.round(20 * uiScale);
+      u.globalAlpha = a;
+      u.textAlign = 'center'; u.textBaseline = 'middle';
+      u.font = '900 ' + fs1 + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+      u.lineJoin = 'round'; u.lineWidth = fs1 * 0.3; u.strokeStyle = 'rgba(64,24,0,.9)';
+      u.strokeText('祝你2027奖金拿到手软！', W * 0.5 * uiScale, H * 0.72 * uiScale);
+      const lg = u.createLinearGradient(0, H * 0.66 * uiScale, 0, H * 0.79 * uiScale);
+      lg.addColorStop(0, '#fff8d8'); lg.addColorStop(0.52, '#ffc44d'); lg.addColorStop(1, '#ff8a1f');
+      u.fillStyle = lg;
+      u.fillText('祝你2027奖金拿到手软！', W * 0.5 * uiScale, H * 0.72 * uiScale);
+      u.globalAlpha = a * 0.9;
+      u.font = '700 ' + Math.round(10 * uiScale) + 'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+      u.lineWidth = 0;
+      u.fillStyle = '#9fb2dc';
+      u.fillText('2027 · 一路顺风', W * 0.5 * uiScale, H * 0.785 * uiScale);
+      u.globalAlpha = 1;
+    }
+    if (!F.done) {
+      u.globalAlpha = 0.42 + 0.22 * Math.sin(F.t * 4.2);
+      u.font = '600 ' + Math.round(9 * uiScale) + 'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+      u.fillStyle = '#b9c6ff'; u.textAlign = 'right'; u.textBaseline = 'middle';
+      u.fillText('轻触跳过', (W - 12) * uiScale, (H - 16) * uiScale);
+      u.globalAlpha = 1;
+    }
   }
 
   function endRun(win) {
@@ -1496,13 +1747,177 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     pop(P.x, P.y - 40, '暴走！', '#5ef0ff', 16);
   }
 
+  let rageRefs = null, rageCache = '';
   function refreshRageBtn() {
+    if (!rageRefs) {
+      const b = document.getElementById('rageBtn'), h = document.getElementById('rageHalo');
+      if (!b || !h) return;
+      rageRefs = { btn: b, halo: h, lab: b.querySelector('.lab') };
+    }
+    const R = rageRefs;
+    const full = S.rage >= 100 && S.rageT <= 0 && S.mode === 'play';
+    const on = S.rageT > 0;
+    // 只在状态变化时动 DOM，避免每帧重排
+    const sig = (on ? 'O' : full ? 'F' : '-') + '|' + Math.round(S.rage) + '|' + Math.ceil(S.rageT * 4);
+    if (sig !== rageCache) {
+      rageCache = sig;
+      R.btn.classList.toggle('ready', full && !on);
+      R.btn.classList.toggle('on', on);
+      R.halo.classList.toggle('ready', full && !on);
+      R.halo.classList.toggle('on', on);
+      R.lab.textContent = on ? Math.ceil(S.rageT) : full ? '暴走！' : '暴走';
+    }
+    // 第一次充满：金光一响 + 飘字提示，之前完全没有反馈
+    if (full && !S.rageNotice) {
+      S.rageNotice = 1;
+      pop(P.x, P.y - 46, '暴走充能完毕', '#ffd166', 14);
+      ring(P.x, P.y, '#ffd166', 16);
+      SFX.charge2();
+    } else if (!full) S.rageNotice = 0;
+  }
+
+  // ---------- 暴走按钮：液体波浪 + 满能转火 ----------
+  let lvCv = null, lvCtx = null, lvT = 0, lvBurst = -1;
+  const LV_R = 33, LV_C = 50;
+  function initLv() {
+    if (lvCv) return;
+    const b = document.getElementById('rageBtn'); if (!b) return;
+    const c = document.getElementById('rageLv'); if (!c) return;
+    const px = Math.max(60, Math.round((b.clientWidth || 74) * 1.5 * Math.min(2, window.devicePixelRatio || 1)));
+    c.width = px; c.height = px;
+    lvCtx = c.getContext('2d');
+    lvCtx.setTransform(px / 100, 0, 0, px / 100, 0, 0);
+    lvCv = c;
+  }
+
+  // 像素火焰：自底向上按行填色块，行内同色批量绘制
+  function pxFire(ctx, cx, baseY, w, hMax, t, heat) {
+    const cell = 2.4;
+    const cols = Math.max(8, Math.round(w / cell));
+    const rows = Math.max(10, Math.round(hMax / cell));
+    const x0 = cx - (cols * cell) / 2;
+    const pal = ['#ffeeb4', '#ffd75e', '#ff9c23', '#ea4709', '#7f1402'];
+    for (let j = 0; j < rows; j++) {
+      const f = 1 - j / rows;
+      ctx.fillStyle = f > 0.88 ? pal[0] : f > 0.66 ? pal[1] : f > 0.42 ? pal[2] : f > 0.2 ? pal[3] : pal[4];
+      for (let i = 0; i < cols; i++) {
+        const n = Math.sin(i * 0.67 + t * 5.2) * 0.52 + Math.sin(i * 1.57 - t * 3.6) * 0.3 + Math.sin(i * 0.29 + t * 2.3) * 0.34;
+        const edge = 1 - Math.pow(Math.abs(i - cols / 2) / (cols / 2), 1.7) * 0.82;
+        const hh = rows * heat * edge * Math.max(0, 0.42 + n * 0.62);
+        if (j < hh) ctx.fillRect(x0 + i * cell, baseY - (j + 1) * cell, cell + 0.5, cell + 0.5);
+      }
+    }
+  }
+
+  function drawRageLv(dt) {
+    initLv(); if (!lvCtx) return;
     const btn = document.getElementById('rageBtn');
-    const fill = btn.querySelector('.fill');
-    const ready = S.rage >= 100 && S.rageT <= 0 && S.mode === 'play';
-    btn.classList.toggle('ready', ready);
-    btn.querySelector('.lab').textContent = S.rageT > 0 ? Math.ceil(S.rageT) : '暴走';
-    fill.style.height = (S.rageT > 0 ? 100 : S.rage) + '%';
+    if (!btn || btn.style.display === 'none') return;
+    if (S.mode !== 'play' && S.mode !== 'pause') return;
+    const ctx = lvCtx, T = (lvT += (dt || 0.016));
+    const lvl = Math.max(0, Math.min(1, S.rage / 100));
+    const on = S.rageT > 0;
+    const full = lvl >= 1 && !on;
+    const hot = on || full;
+    ctx.clearRect(0, 0, 100, 100);
+    const lvBottom = LV_C + LV_R;
+    const lvTop = hot ? lvBottom - LV_R * 2 : lvBottom - LV_R * 2 * lvl;
+    if (!hot) {
+
+    // ===== 液体 =====
+    ctx.save();
+    ctx.beginPath(); ctx.arc(LV_C, LV_C, LV_R, 0, Math.PI * 2); ctx.clip();
+    const bottom = lvBottom;
+    const top = lvTop;
+    const amp = 3.2 + lvl * 3.4;
+    const spd = 2.8 + lvl * 3.6;
+    const wave = x => top
+      + Math.sin(x * 0.105 + T * spd) * amp * 0.58
+      + Math.sin(x * 0.215 - T * spd * 1.5) * amp * 0.32
+      + Math.sin(x * 0.052 + T * spd * 0.68) * amp * 0.40;
+
+    const lg = ctx.createLinearGradient(0, top - 4, 0, bottom);
+    lg.addColorStop(0, '#d6fdff'); lg.addColorStop(0.36, '#6fe3ff');
+    lg.addColorStop(0.74, '#2a9bff'); lg.addColorStop(1, '#17418f');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.moveTo(0, bottom);
+    for (let x = 0; x <= 100; x += 2) ctx.lineTo(x, wave(x));
+    ctx.lineTo(100, bottom); ctx.closePath(); ctx.fill();
+
+    // 液面亮边（波浪轮廓）
+    ctx.strokeStyle = 'rgba(222,252,255,.92)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let x = 0; x <= 100; x += 2) { const y = wave(x); if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    ctx.stroke();
+
+    // 气泡（充能中，越多越快）
+    for (let i = 0; i < 5; i++) {
+      const ph = (T * (0.32 + lvl * 0.5) + i * 0.21) % 1;
+      const bx = LV_C + Math.sin(i * 2.1 + T * 1.3) * (LV_R * 0.68);
+      const by = bottom - ph * (bottom - top);
+      if (by < top + 2) continue;
+      ctx.globalAlpha = 0.5 * (1 - ph);
+      ctx.fillStyle = '#e8fdff';
+      ctx.beginPath(); ctx.arc(bx, by, 0.9 + (i % 2) * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    }
+
+    // ===== 满能 / 暴走：像素烈火，猛的一放往上炸 =====
+    if (hot) {
+      if (lvBurst < 0) lvBurst = T;
+      const bt = T - lvBurst;
+      const burst = Math.max(0, 1 - bt / (on ? 0.45 : 0.55));
+      // 球内炽红底
+      const bg = ctx.createRadialGradient(LV_C, LV_C + 6, 2, LV_C, LV_C + 6, LV_R * 1.25);
+      bg.addColorStop(0, 'rgba(255,205,110,.95)');
+      bg.addColorStop(0.45, 'rgba(226,84,14,.95)');
+      bg.addColorStop(1, 'rgba(80,12,0,.97)');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(LV_C, LV_C, LV_R, 0, Math.PI * 2); ctx.fill();
+      // 像素烈火：中高侧低，向上窜出球顶
+      const heat = (on ? 1.14 : 1.02) + burst * 0.6;
+      pxFire(ctx, LV_C, lvBottom, LV_R * 1.9, (on ? 86 : 74) + burst * 30, T, heat);
+      pxFire(ctx, LV_C - LV_R * 0.62, lvBottom - 4, LV_R * 1.0, (on ? 62 : 50) + burst * 20, T * 1.18 + 3, heat * 0.82);
+      pxFire(ctx, LV_C + LV_R * 0.62, lvBottom - 4, LV_R * 1.0, (on ? 62 : 50) + burst * 20, T * 1.31 + 7, heat * 0.82);
+      // 火星上窜
+      for (let i = 0; i < 20; i++) {
+        const ph = (T * (1.25 + (i % 5) * 0.22) + i * 0.41) % 1;
+        const sx = LV_C + Math.sin(i * 12.9898) * LV_R * (0.45 + ph * 0.85);
+        const sy = lvBottom - ph * (LV_R * 1.9 + 14 + burst * 26);
+        const sz = (1 - ph) * 3 + 1.2;
+        ctx.globalAlpha = (1 - ph) * 0.85;
+        ctx.fillStyle = ph < 0.3 ? '#fffbe2' : ph < 0.62 ? '#ffcb45' : '#ff6a14';
+        ctx.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
+      }
+      ctx.globalAlpha = 1;
+      // 爆发白闪
+      if (burst > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = burst * 0.5;
+        ctx.fillStyle = '#fff3c4';
+        ctx.beginPath(); ctx.arc(LV_C, LV_C, LV_R * (1 + (1 - burst) * 0.7), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+      // 高光闪点
+      for (let i = 0; i < 6; i++) {
+        const tw = 0.5 + 0.5 * Math.sin(T * 6.5 + i * 2.1);
+        if (tw < 0.62) continue;
+        const hx = LV_C + Math.sin(i * 5.7 + T * 0.9) * LV_R * 0.72;
+        const hy = LV_C + Math.cos(i * 3.1 + T * 1.1) * LV_R * 0.62;
+        ctx.globalAlpha = (tw - 0.62) * 2.4;
+        ctx.fillStyle = '#fffdf2';
+        ctx.fillRect(hx - 1.4, hy - 1.4, 2.8, 2.8);
+      }
+      ctx.globalAlpha = 1;
+    } else { lvBurst = -1; }
+
+    btn.classList.toggle('lvOn', full);
   }
 
   function gainRage(n) {
@@ -1744,9 +2159,11 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     S.time += dt;
     S.shake *= Math.pow(0.86, k); if (S.shake < 0.4) S.shake = 0;
     if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 2.2);
+    if (S.mode === 'fly') { updateFly(dt); return; }
     if (S.mode !== 'play') return;
 
     musicTick(dt);
+    refreshRageBtn();   // 每帧同步充能条，否则攒满了也不显示
     if (S.rageT > 0) { S.rageT -= dt; if (S.rageT <= 0) { S.rageT = 0; refreshRageBtn(); } }
     if (S.blackout > 0) S.blackout -= dt;
     if (S.comboT > 0) { S.comboT -= dt; if (S.comboT <= 0) S.combo = 0; }
@@ -1868,14 +2285,22 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
       g.fillStyle = t.life > 0.55 ? '#ffd166' : '#ff7a29';
       g.fillRect(Math.round(t.x - 2), Math.round(t.y + (1 - t.life) * 16), 3, 3);
     }
-    glowAt(P.x, P.y + 4, 34, '#5ef0ff', 0.15 + (S.rageT > 0 ? 0.12 : 0));
+    // 暴走时整个人裹一层金光，不暴走是青色机身光
+    if (S.rageT > 0) {
+      const rg = 0.55 + 0.25 * Math.sin(S.time * 11);
+      glowAt(P.x, P.y + 4, 62, '#ffc44d', rg * 0.42);
+      glowAt(P.x, P.y + 4, 30, '#fff0bc', rg * 0.5);
+    } else {
+      glowAt(P.x, P.y + 4, 34, '#5ef0ff', 0.15);
+    }
     blit(SPR.player, P.x, P.y, 2);
     glowAt(P.x, P.y + 40 + f * 3, 30 + f * 7, '#ff7a29', 0.6);
-    // 尾焰
-    rect(P.x - 9, P.y + 34, 7, 8 + f * 8, '#ffd166');
-    rect(P.x + 2, P.y + 34, 7, 8 + f * 8, '#ffd166');
-    rect(P.x - 8, P.y + 40, 5, 5 + f * 6, '#ff7a29');
-    rect(P.x + 3, P.y + 40, 5, 5 + f * 6, '#ff7a29');
+    // 尾焰（暴走时更旺更长）
+    const fl = S.rageT > 0 ? 1.6 : 1;
+    rect(P.x - 9, P.y + 34, 7, (8 + f * 8) * fl, S.rageT > 0 ? '#fff0bc' : '#ffd166');
+    rect(P.x + 2, P.y + 34, 7, (8 + f * 8) * fl, S.rageT > 0 ? '#fff0bc' : '#ffd166');
+    rect(P.x - 8, P.y + 40, 5, (5 + f * 6) * fl, '#ff7a29');
+    rect(P.x + 3, P.y + 40, 5, (5 + f * 6) * fl, '#ff7a29');
     // 判定点
     g.fillStyle = '#ffffff'; g.fillRect(Math.round(P.x) - 1, Math.round(P.y) - 1, 2, 2);
     g.fillStyle = 'rgba(94,240,255,.75)'; g.fillRect(Math.round(P.x) - 2, Math.round(P.y) - 2, 1, 1);
@@ -1898,6 +2323,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   }
 
   function draw(dt) {
+    if (S.mode === 'fly') { drawFly(dt); return; }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#04020e';
     g.fillRect(0, 0, W, H);
@@ -1984,11 +2410,24 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
       g.fillStyle = rg; g.fillRect(0, 0, W, H);
     }
 
-    // 暴走速度线
+    // 暴走（无双）状态：四边金光 + 下扫流光 + 金色速度线
     if (S.rageT > 0) {
+      const pulse = 0.42 + 0.26 * Math.sin(S.time * 9);
+      const gd = g.createLinearGradient(0, 0, W, 0);
+      gd.addColorStop(0, 'rgba(255,196,77,0)');
+      gd.addColorStop(0.5, 'rgba(255,214,110,' + pulse + ')');
+      gd.addColorStop(1, 'rgba(255,140,40,0)');
+      g.fillStyle = gd;
+      g.fillRect(0, 0, W, 5); g.fillRect(0, H - 5, W, 5);
+      const sy = ((S.time * 620) % (H + 200)) - 100;
+      const gv = g.createLinearGradient(0, sy - 60, 0, sy + 60);
+      gv.addColorStop(0, 'rgba(255,200,80,0)');
+      gv.addColorStop(0.5, 'rgba(255,236,175,0.16)');
+      gv.addColorStop(1, 'rgba(255,200,80,0)');
+      g.fillStyle = gv; g.fillRect(0, sy - 60, W, 120);
       for (let i = 0; i < 14; i++) {
         const x = (i * 37 + (S.time * 900) % W) % W;
-        g.fillStyle = 'rgba(120,220,255,' + (0.05 + (i % 3) * 0.03) + ')';
+        g.fillStyle = 'rgba(255,212,125,' + (0.04 + (i % 3) * 0.025) + ')';
         g.fillRect(Math.round(x), 0, 1, H);
       }
     }
@@ -2179,11 +2618,19 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   }
 
   function drawUI() {
+    if (S.mode === 'fly') return;
     u.clearRect(0, 0, ui.width, ui.height);
     if (S.mode !== 'play' && S.mode !== 'pause') return;
 
     u.fillStyle = 'rgba(4,3,14,.42)';
     u.fillRect(0, 0, ui.width, Math.round(62 * uiScale));
+    // 顶栏底边流光分隔线
+    const hl = u.createLinearGradient(0, 0, W * uiScale, 0);
+    hl.addColorStop(0, 'rgba(94,240,255,0)');
+    hl.addColorStop(0.5, 'rgba(94,240,255,.32)');
+    hl.addColorStop(1, 'rgba(255,59,123,0)');
+    u.fillStyle = hl;
+    u.fillRect(0, Math.round(62 * uiScale), ui.width, Math.max(1, uiScale));
 
     uiText('分数', 14, 15, 9, '#8494bd', 'left', 600);
     uiText(String(S.score), 14, 33, 19, '#eaf4ff', 'left', 800);
@@ -2205,8 +2652,13 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
       uiText(b.bs.name, W / 2, 11, 11, '#ffd166', 'center', 800);
       const bw = 196, bx = (W - bw) / 2, by = 21, bh = 7;
       u.fillStyle = 'rgba(40,6,24,.9)'; u.fillRect(bx * uiScale, by * uiScale, bw * uiScale, bh * uiScale);
-      u.fillStyle = frac > 0.33 ? '#ff3b7b' : '#ff8a3d';
+      const bg = u.createLinearGradient(0, by * uiScale, 0, (by + bh) * uiScale);
+      if (frac > 0.33) { bg.addColorStop(0, '#ff7ba6'); bg.addColorStop(1, '#d61b56'); }
+      else { bg.addColorStop(0, '#ffc07a'); bg.addColorStop(1, '#c9540f'); }
+      u.fillStyle = bg;
       u.fillRect(bx * uiScale, by * uiScale, bw * frac * uiScale, bh * uiScale);
+      u.fillStyle = 'rgba(255,255,255,.34)';
+      u.fillRect(bx * uiScale, by * uiScale, bw * frac * uiScale, Math.max(1, uiScale));
       b.bs.phases.forEach(p2 => {
         if (p2.at < 1) { const x = bx + bw * p2.at; u.fillStyle = 'rgba(255,255,255,.8)'; u.fillRect(x * uiScale, by * uiScale, 1.5 * uiScale, bh * uiScale); }
       });
@@ -2283,6 +2735,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     update(dt);
     draw(dt);
     drawUI();
+    drawRageLv(dt);
     requestAnimationFrame(frame);
   }
 
@@ -2300,6 +2753,21 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   resetRun();
   S.mode = 'menu';
   window.__art = SPR;
+  if (/[?&]rage=1/.test(location.search)) {
+    startGame();
+    const v = parseFloat((location.search.match(/[?&]v=([\d.]+)/) || [])[1] || '0.64');
+    S.rage = Math.max(0, Math.min(1, v)) * 100;
+    if (/[?&]on=1/.test(location.search)) S.rageT = 4.2;
+    const mv0 = document.getElementById('menu'); if (mv0) mv0.style.display = 'none';
+    const bn0 = document.getElementById('banner'); if (bn0) bn0.style.display = 'none';
+  }
+  if (/[?&]fly=1/.test(location.search)) {
+    startGame(); startFlyaway();
+    const mv = document.getElementById('menu'); if (mv) mv.style.display = 'none';
+    const bn = document.getElementById('banner'); if (bn) bn.style.display = 'none';
+    const tm = parseFloat((location.search.match(/[?&]t=([\d.]+)/) || [])[1]);
+    if (tm > 0) { const st = 1 / 60; for (let i = 0, n = Math.round(tm * 60); i < n; i++) updateFly(st); }
+  }
   requestAnimationFrame(frame);
 })();
 
