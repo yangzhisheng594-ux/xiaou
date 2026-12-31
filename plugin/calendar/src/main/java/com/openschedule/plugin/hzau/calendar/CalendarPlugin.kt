@@ -245,8 +245,8 @@ class CalendarPlugin : HostPlugin {
         titleCol.addView(text(context, CalendarData.SUBTITLE, 12f, textSecondary(context)))
         val statusLabel = when {
             week != null -> "第 $week 周"
-            today.isBefore(LocalDate.parse(CalendarData.SEMESTER_START)) -> "学期未开始"
             !today.isBefore(LocalDate.of(2027, 1, 16)) && !today.isAfter(LocalDate.of(2027, 2, 20)) -> "寒假期间"
+            today.isBefore(LocalDate.parse(CalendarData.SEMESTER_START)) -> "学期未开始"
             else -> CalendarData.TITLE
         }
         titleCol.addView(
@@ -884,6 +884,7 @@ class CalendarPlugin : HostPlugin {
         val milestone = CalendarData.nextMilestone(today, loadPersonalExamEvents())
         val status = when {
             current != null -> "第 $current 周"
+            !today.isBefore(LocalDate.of(2027, 1, 16)) && !today.isAfter(LocalDate.of(2027, 2, 20)) -> "寒假中"
             today.isBefore(LocalDate.parse(CalendarData.SEMESTER_START)) -> "未开学"
             else -> "假期中"
         }
