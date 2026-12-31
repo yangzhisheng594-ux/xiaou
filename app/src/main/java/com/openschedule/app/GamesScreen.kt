@@ -106,6 +106,8 @@ internal fun GamesScreen(onBack: () -> Unit) {
         com.openschedule.app.hop.GameSound.prepare()
     }
     var game by rememberSaveable { mutableStateOf("") }
+    var routeReveal by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(game) { routeReveal += 1 }
     val playingGame = game.isNotEmpty() && game != "minigames"
     val exitGuard = rememberDoubleBackExitState(game)
     BackHandler(game.isNotEmpty()) {
@@ -134,9 +136,9 @@ internal fun GamesScreen(onBack: () -> Unit) {
                 "go" -> GoGameScreen(onBack = { game = "" })
                 "memory" -> MemoryGame(onBack = { game = "" })
                 "reaction" -> ReactionGame(onBack = { game = "" })
-                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id -> game = if (id == "hop") "mall/hop" else id })
+                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id -> game = if (id == "hop") "mall/hop" else id }, revealKey = routeReveal)
                 "drop2026" -> NewYearGameScreen(onBack = { game = "" })
-                else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
+                else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll, revealKey = routeReveal)
             }
         }
         DoubleBackExitHint(
@@ -150,60 +152,60 @@ private data class GameItem(
     val id: String,
     val title: String,
     val subtitle: String,
-    val icon: ImageVector,
+    val art: GameArt,
     val color: Color,
     val record: String,
 )
 
 @Composable
-private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState) {
+private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState, revealKey: Int) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val arcade = listOf(
         GameItem(
-            "minigames", "小游戏商城", "官方模板 · 作者作品", Icons.Rounded.Extension, Color(0xFF0EA5E9),
-            "跳一跳模板 · 作者入驻",
+            "minigames", "小游戏商城", "官方模板 · 作者作品", GameArt.MALL, Color(0xFF2F6FEF),
+            "跳一跳模板",
         ),
         GameItem(
-            "hop", "跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, Color(0xFF1E8FD8),
+            "hop", "跳一跳", "华农地标 · 蓄力起跳", GameArt.HOP, Color(0xFF1E8FD8),
             prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过",
         ),
         GameItem(
-            "slide", "数字华容道", "3×3 / 4×4 滑块拼图", Icons.Rounded.Dashboard, Color(0xFF7C3AED),
+            "slide", "数字华容道", "3×3 / 4×4 滑块拼图", GameArt.SLIDE, Color(0xFF7C3AED),
             prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过",
         ),
         GameItem(
-            "sokoban", "推箱子", "经典仓库益智关卡", Icons.Rounded.Widgets, Color(0xFFEA580C),
+            "sokoban", "推箱子", "经典仓库益智关卡", GameArt.SOKOBAN, Color(0xFFEA580C),
             prefs.getInt("sokoban_cleared", 0).takeIf { it > 0 }?.let { "已通关 $it 关" } ?: "还没玩过",
         ),
         GameItem(
-            "minesweeper", "扫雷", "8×8 / 10×10 · 首格安全", Icons.Rounded.BugReport, Color(0xFF0F766E),
+            "minesweeper", "扫雷", "8×8 / 10×10 · 首格安全", GameArt.MINES, Color(0xFF0F766E),
             prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过",
         ),
         GameItem(
-            "memory", "记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, Color(0xFFDB2777),
+            "memory", "记忆翻牌", "校园 emoji 配对", GameArt.MEMORY, Color(0xFFDB2777),
             prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过",
         ),
         GameItem(
-            "reaction", "反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, Color(0xFF16A34A),
+            "reaction", "反应挑战", "看准变绿立刻点", GameArt.REACTION, Color(0xFF16A34A),
             prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过",
         ),
     )
     val boards = listOf(
         GameItem(
-            "gomoku", "五子棋", "15 路 · 人机 / 双人", Icons.Rounded.BlurOn, Color(0xFF0D9488),
+            "gomoku", "五子棋", "15 路 · 人机 / 双人", GameArt.GOMOKU, Color(0xFF0D9488),
             prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过",
         ),
         GameItem(
-            "go", "围棋", "9 路 · 人机 / 双人", Icons.Rounded.Circle, Color(0xFF4F46E5),
+            "go", "围棋", "9 路 · 人机 / 双人", GameArt.GO, Color(0xFF4F46E5),
             prefs.getInt("go_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "中国规则",
         ),
         GameItem(
-            "xiangqi", "中国象棋", "人机 / 双人同屏", Icons.Rounded.SportsEsports, Color(0xFFB91C1C),
+            "xiangqi", "中国象棋", "人机 / 双人同屏", GameArt.XIANGQI, Color(0xFFB91C1C),
             prefs.getInt("xiangqi_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "红先黑后",
         ),
         GameItem(
-            "tic", "井字棋", "人机 / 双人三连", Icons.Rounded.Apps, Color(0xFFC2410C),
+            "tic", "井字棋", "人机 / 双人三连", GameArt.TIC, Color(0xFFC2410C),
             prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过",
         ),
     )
@@ -215,28 +217,34 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         CampusTitle("小游戏", onBack, trailing = { GameSoundHubToggle() })
         // 元旦限定：点掉 2026（内置 H5 小游戏，15 秒一局）
         val drop2026Best = prefs.getInt("minigame_best_${com.openschedule.app.games.MinigameStore.DROP2026_ID}", 0)
-        GameFeatureCard(
-            title = "点掉 2026",
-            subtitle = "元旦限定 · 15 秒一局",
-            icon = Icons.Rounded.Celebration,
-            color = Color(0xFFE11D48),
-            record = drop2026Best.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
-            onClick = { open("drop2026") },
-        )
-        // 2048 主推大卡：岱宗盒子游戏合集同款整卡彩色渐变 + 右下角放大水印图标
+        GameFadeIn(0, Modifier.fillMaxWidth(), revealKey) {
+            GameFeatureCard(
+                title = "点掉 2026",
+                subtitle = "元旦限定 · 15 秒一局",
+                art = GameArt.DROP2026,
+                color = Color(0xFFE11D48),
+                record = drop2026Best.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
+                onClick = { open("drop2026") },
+            )
+        }
+        // 2048 主推大卡：整卡彩色渐变 + 右下角游戏专属图标
         val best2048 = prefs.getInt("best_2048", 0)
-        GameFeatureCard(
-            title = "合成华农",
-            subtitle = "2048 · 华农风物",
-            icon = Icons.Rounded.GridView,
-            color = Color(0xFFD97706),
-            record = best2048.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
-            onClick = { open("2048") },
-        )
-        arcade.chunked(2).forEach { row ->
+        GameFadeIn(1, Modifier.fillMaxWidth(), revealKey) {
+            GameFeatureCard(
+                title = "合成华农",
+                subtitle = "2048 · 华农风物",
+                art = GameArt.HZAU2048,
+                color = Color(0xFFD97706),
+                record = best2048.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
+                onClick = { open("2048") },
+            )
+        }
+        arcade.chunked(2).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { item ->
-                    GameColorCard(item, Modifier.weight(1f)) { open(item.id) }
+                row.forEachIndexed { colIndex, item ->
+                    GameFadeIn(2 + rowIndex * 2 + colIndex, Modifier.weight(1f), revealKey) {
+                        GameColorCard(item, Modifier.fillMaxWidth()) { open(item.id) }
+                    }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -251,10 +259,12 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(start = 2.dp),
         )
-        boards.chunked(2).forEach { row ->
+        boards.chunked(2).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { item ->
-                    GameColorCard(item, Modifier.weight(1f)) { open(item.id) }
+                row.forEachIndexed { colIndex, item ->
+                    GameFadeIn(2 + arcade.size + rowIndex * 2 + colIndex, Modifier.weight(1f), revealKey) {
+                        GameColorCard(item, Modifier.fillMaxWidth()) { open(item.id) }
+                    }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -279,7 +289,7 @@ internal fun rememberGameCardPress(interaction: MutableInteractionSource) = anim
 private fun GameFeatureCard(
     title: String,
     subtitle: String,
-    icon: ImageVector,
+    art: GameArt,
     color: Color,
     record: String,
     onClick: () -> Unit,
@@ -288,6 +298,7 @@ private fun GameFeatureCard(
     val shape = RoundedCornerShape(26.dp)
     val interaction = remember { MutableInteractionSource() }
     val press = rememberGameCardPress(interaction)
+    val pressFade = rememberCardPressFade(interaction)
     val top = gameCardTop(color, dark)
     val bottom = gameCardBottom(color, dark)
     var bounds by remember { mutableStateOf<Rect?>(null) }
@@ -302,7 +313,7 @@ private fun GameFeatureCard(
             .graphicsLayer {
                 scaleX = press.value
                 scaleY = press.value
-                alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else 1f
+                alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else pressFade
             }
             .shadow(
                 5.dp, shape, clip = false,
@@ -323,7 +334,7 @@ private fun GameFeatureCard(
                         CardZoomOrigins.arm(
                             bounds, cornerPx, 0.02f,
                             face = ZoomFace { m ->
-                                GameFeatureFaceBox(icon, title, subtitle, record, top, color, bottom, contentWidth, contentHeight, m)
+                                GameFeatureFaceBox(art, title, subtitle, record, top, color, bottom, contentWidth, contentHeight, m)
                             },
                             key = zoomKey,
                         )
@@ -332,56 +343,41 @@ private fun GameFeatureCard(
                 },
             ),
     ) {
-        GameFeatureCardContent(icon, title, subtitle, record)
+        GameFeatureCardContent(art, title, subtitle, record)
     }
 }
 
 @Composable
-private fun BoxScope.GameFeatureCardContent(icon: ImageVector, title: String, subtitle: String, record: String) {
-    Icon(
-        icon,
-        contentDescription = null,
-        tint = Color.White.copy(alpha = 0.18f),
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .offset(x = 20.dp, y = 18.dp)
-            .size(124.dp),
-    )
-    Row(
-        Modifier.fillMaxWidth().padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun BoxScope.GameFeatureCardContent(art: GameArt, title: String, subtitle: String, record: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 18.dp, top = 18.dp, end = 96.dp, bottom = 18.dp),
     ) {
-        Box(
-            Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, null, Modifier.size(25.dp), tint = Color.White)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
-            Spacer(Modifier.height(2.dp))
-            Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = Color.White)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                record,
-                Modifier
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(Color.White.copy(alpha = 0.20f))
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-            )
-        }
-        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(24.dp), tint = Color.White.copy(alpha = 0.88f))
+        Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
+        Spacer(Modifier.height(2.dp))
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = Color.White)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            record,
+            Modifier
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color.White.copy(alpha = 0.20f))
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Box(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) {
+        GameAppIcon(art, size = 62.dp)
     }
 }
 
 /** 转场自绘卡面：渐变材质铺满窗口，文字和图标固定按原卡尺寸排在左上。 */
 @Composable
 private fun GameFeatureFaceBox(
-    icon: ImageVector,
+    art: GameArt,
     title: String,
     subtitle: String,
     record: String,
@@ -398,7 +394,7 @@ private fun GameFeatureFaceBox(
                 .width(contentWidth.coerceAtLeast(1.dp))
                 .height(contentHeight.coerceAtLeast(1.dp)),
         ) {
-            GameFeatureCardContent(icon, title, subtitle, record)
+            GameFeatureCardContent(art, title, subtitle, record)
         }
     }
 }
@@ -409,6 +405,7 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
     val shape = RoundedCornerShape(22.dp)
     val interaction = remember { MutableInteractionSource() }
     val press = rememberGameCardPress(interaction)
+    val pressFade = rememberCardPressFade(interaction)
     val top = gameCardTop(item.color, dark)
     val bottom = gameCardBottom(item.color, dark)
     var bounds by remember { mutableStateOf<Rect?>(null) }
@@ -422,7 +419,7 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
             .graphicsLayer {
                 scaleX = press.value
                 scaleY = press.value
-                alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else 1f
+                alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else pressFade
             }
             .shadow(
                 4.dp, shape, clip = false,
@@ -458,27 +455,11 @@ private fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick
 
 @Composable
 private fun BoxScope.GameColorCardContent(item: GameItem) {
-    Icon(
-        item.icon,
-        contentDescription = null,
-        tint = Color.White.copy(alpha = 0.16f),
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .offset(x = 16.dp, y = 14.dp)
-            .size(94.dp),
-    )
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(item.icon, null, Modifier.size(20.dp), tint = Color.White)
-        }
-        Spacer(Modifier.weight(1f))
         Text(
             item.title,
-            fontSize = 17.sp,
-            lineHeight = 21.sp,
+            fontSize = 18.sp,
+            lineHeight = 22.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = (-0.1).sp,
             color = Color.White,
@@ -494,20 +475,24 @@ private fun BoxScope.GameColorCardContent(item: GameItem) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.weight(1f))
         Text(
             item.record,
             Modifier
+                .padding(end = 40.dp)
                 .clip(RoundedCornerShape(7.dp))
                 .background(Color.White.copy(alpha = 0.19f))
                 .padding(horizontal = 7.dp, vertical = 3.dp),
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)) {
+        GameAppIcon(item.art, size = 44.dp)
     }
 }
 
@@ -531,6 +516,8 @@ private fun GameColorFaceBox(
         }
     }
 }
+
+
 
 @Composable
 internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String = "", trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
