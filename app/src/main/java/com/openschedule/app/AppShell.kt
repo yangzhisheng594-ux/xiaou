@@ -605,7 +605,7 @@ fun AppShell(
         }
     }
 
-    /** 所有华农域名入口先探测连通性：校外直连不通就弹 aTrust 教程浮层，连通才放行。 */
+    /** 仅少数确实只允许校内网直连的入口先探测；其余校内网站直接打开，登录/打不开由页面与浏览器兜底。 */
     fun openCampusGate(url: String, onReachable: () -> Unit) {
         campusNetGateUrl = url
         campusNetChecking = true
@@ -656,16 +656,12 @@ fun AppShell(
     }
     val launchTool: (String) -> Unit = { key ->
         when {
-            key in campusNativeProbes -> openCampusGate(campusNativeProbes.getValue(key)) {
-                nativeInitialScreen = null
-                openNativeId = key
-            }
             key.startsWith("hzau.") -> {
                 nativeInitialScreen = null
                 openNativeId = key
             }
             key == "enroll" -> enrollOpen = true
-            key == "courseQuery" -> openCampusGate(STUDY_URL) {
+            key == "courseQuery" -> {
                 nativeInitialScreen = "rub"
                 openNativeId = "hzau.exams"
             }
@@ -2059,25 +2055,22 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-/** 原生插件入口的校内网探测地址：没连校园网/aTrust 时先弹统一提示，不把空列表或报错页甩给用户。 */
-private val campusNativeProbes = mapOf(
-    "hzau.exams" to STUDY_URL,
-    "hzau.freeroom" to "https://lion.hzau.edu.cn/app/v2",
-    "hzau.library" to "https://libseat.hzau.edu.cn/",
-    "hzau.mobility" to "https://car.hzau.edu.cn/",
-    "hzau.venues" to "https://zhcg.hzau.edu.cn/",
-    "hzau.utilities" to "https://zizhu.hzau.edu.cn/",
-    "hzau.affairs" to "https://bx.hzau.edu.cn/wxweb/",
-    "hzau.health" to "https://tygl.hzau.edu.cn/",
+/**
+ * 只对校外直连会超时的少数内网系统做前置提示。
+ * 教育教学在线、门户、选课、考试、空教室、图书馆、校车、场馆、缴费、请假报修、健康运动等均可校外直接访问。
+ */
+private val campusIntranetOnlyHosts = setOf(
+    "ykt.hzau.edu.cn",     // 校园卡
+    "libroom.hzau.edu.cn", // 研讨间预约
+    "zhsa.hzau.edu.cn",    // 智慧食安
 )
 
-/** 所有华农域名入口统一先探测，避免只有校园卡有 aTrust 校外提示、门户/评教/选课等直接白屏。 */
 private fun needsCampusIntranetUrl(url: String): Boolean {
     val uri = Uri.parse(url)
     val scheme = uri.scheme.orEmpty().lowercase()
     if (scheme != "http" && scheme != "https") return false
     val host = uri.host.orEmpty().lowercase()
-    return host == "hzau.edu.cn" || host.endsWith(".hzau.edu.cn")
+    return host in campusIntranetOnlyHosts
 }
 
 private fun campusGateTitle(url: String): String {
@@ -2097,13 +2090,14 @@ private fun campusGateTitle(url: String): String {
     }
 }
 
-/** 需校内网入口的连通性探测：能收到任意 HTTP 响应就算可达；超时/连不上/403 算不可达（校外直连）。 */
+/** 内网入口连通性探测：能收到 HTTP 响应即视为可达；超时/连不上/403 视为校外不可达。 */
 private fun campusUrlReachable(url: String): Boolean = runCatching {
     val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-        requestMethod = "HEAD"
-        connectTimeout = 4_000
-        readTimeout = 4_000
+        requestMethod = "GET"
+        connectTimeout = 3_000
+        readTimeout = 3_000
         instanceFollowRedirects = false
+        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
     }
     try {
         val code = conn.responseCode
