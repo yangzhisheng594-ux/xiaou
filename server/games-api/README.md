@@ -6,7 +6,7 @@
 |---|---|
 | 排行榜 | `GET /games/board?game=hecheng-huannong&uid=<匿名ID>&limit=100`、`POST /games/score` `{game, uid, name, score}` |
 | 开放投稿小游戏 | `GET /minigames/catalog`、`POST /minigames/submit`、`GET /minigames/file?id=`、`GET /minigames/admin/list?status=pending`、`POST /minigames/admin/review` |
-| 联机房间（五子棋） | `POST /rooms/create`、`POST /rooms/join`、`GET /rooms/state?code=&uid=`、`POST /rooms/move`、`POST /rooms/resign`、`POST /rooms/leave` |
+| 联机房间（大厅 + 多容量） | `GET /rooms/list?game=gomoku&uid=`、`POST /rooms/create` `{game,uid,name,maxPlayers,teamSize,title}`、`POST /rooms/join`、`GET /rooms/state?code=&uid=`、`POST /rooms/move`、`POST /rooms/resign`、`POST /rooms/leave` |
 
 免费额度：Workers 10 万请求/天；D1 读 500 万行/天、写 10 万行/天、5GB；R2 10GB、出网免费。`*.workers.dev` 默认域名国内常被污染，**上线前绑自有域名并实测校园网/移动/联通/电信**。
 
@@ -17,6 +17,8 @@
 ```powershell
 npx wrangler d1 create xiaou-games          # 输出 database_id 填进 wrangler.toml
 npx wrangler d1 execute xiaou-games --remote --file=schema.sql
+# 如果这个 D1 之前建过旧版 rooms 表（没有 title/max_players/team_size/players），再执行一次升级脚本：
+# npx wrangler d1 execute xiaou-games --remote --file=migrate_rooms_v2.sql
 npx wrangler r2 bucket create xiaou-minigames
 npx wrangler secret put ADMIN_TOKEN         # 自己设一个强口令，审核接口用 Bearer 带它
 npx wrangler deploy                         # 输出形如 https://xiaou-games.<子域>.workers.dev
@@ -53,11 +55,12 @@ curl.exe -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" -H "content-type: appl
 - 每 IP 每分钟 90 次软限流（单 isolate 内存计数，仅兜底）。
 - 投稿只收单包 ≤ 5MB 的 H5 zip、禁止 `network:true`；内容审核靠人工。
 - 房间 30 分钟无活动自动作废；走子带 `seq` 乐观锁，服务端判回合与五子连珠。
+- 房间容量通用化：五子棋开 2 人（1V1）和 6 人（3V3，按座位 0/2/4 与 1/3/5 分黑/白队，同队按 1→2→3 号位轮流出子）；其他游戏可传任意 `maxPlayers` 2~8 与 `teamSize`（0 为混战，如以后 5 人赛车），房间大厅/加入/缺人显示都按通用容量工作。
 
 ## 本地测试
 
 ```powershell
 cd server/games-api
-node --test test/           # 纯函数单测（无需 wrangler）
-npx wrangler dev            # 本地起 Worker（本地 D1/R2 需先执行 schema.sql）
+npm test                     # 纯函数 + 内存 SQLite 房间全流程测试（无需 wrangler）
+npx wrangler dev             # 本地起 Worker（本地 D1/R2 需先执行 schema.sql）
 ```

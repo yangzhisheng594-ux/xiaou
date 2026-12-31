@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -28,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -64,13 +68,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-// 退房/认输请求不跟随时页面销毁而取消，否则用户退出瞬间对手会被晾在房间里等超时。
+// 退房/认输请求不跟随时页面销毁而取消，否则退出瞬间队友/对手会被晾在房间里等超时。
 private val onlineCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /**
- * 五子棋联机：云端 6 位房间号（Worker + D1）。
- * 房主创建房间 → 把房间号告诉同学 → 对方输入房间号加入 → 双方每秒轮询房间状态同步落子。
- * 服务端校验回合、落子合法性并判五子连珠；客户端只负责展示与提交着法。
+ * 五子棋联机：CF 式房间大厅（6 位房间号 + 房间列表）。
+ * 房主选 1V1（2 人）或 3V3（6 人，黑队/白队按入座顺序轮流出子）创建房间；
+ * 大厅每 2 秒刷新未满房间，显示人数/缺几人，点击卡片或“加入”直接进房；
+ * 满员自动开局，服务端校验当前座位、落子合法性并判五子连珠。
  */
 @Composable
 internal fun GomokuOnlineScreen(onBack: () -> Unit) {
@@ -82,11 +87,18 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     var nick by remember { mutableStateOf(GameCloud.nick(context).ifBlank { "匿名玩家" }) }
     var editNick by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var lobbyError by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var joiningCode by remember { mutableStateOf("") }
     var codeInput by remember { mutableStateOf("") }
     var roomCode by remember { mutableStateOf<String?>(null) }
     var room by remember { mutableStateOf<GamesApi.RoomState?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var creatingMode by rememberSaveable { mutableIntStateOf(2) }
+    var roomTitle by rememberSaveable { mutableStateOf("") }
+    var rooms by remember { mutableStateOf<List<GamesApi.RoomSummary>>(emptyList()) }
+    var roomsLoaded by remember { mutableStateOf(false) }
+    var refreshTick by remember { mutableIntStateOf(0) }
 
     val board = remember { GomokuBoard() }
     var version by remember { mutableIntStateOf(0) }
@@ -111,6 +123,25 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     }
 
     BackHandler { if (roomCode != null) leaveRoom() else onBack() }
+
+    // 大厅轮询：页面可见时每 2 秒刷新未满房间
+    LaunchedEffect(roomCode, refreshTick, lifecycleOwner) {
+        if (roomCode != null) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (roomCode == null) {
+                val res = withContext(Dispatchers.IO) { GamesApi.listRooms(uid, "gomoku") }
+                res.onSuccess {
+                    rooms = it
+                    roomsLoaded = true
+                    lobbyError = ""
+                }.onFailure {
+                    roomsLoaded = true
+                    if (lobbyError.isBlank()) lobbyError = "大厅刷新失败，稍后自动重试"
+                }
+                delay(2000)
+            }
+        }
+    }
 
     // 房间轮询：只在页面可见时每秒拉一次状态，退到后台/离开房间自动停，省电省流量
     LaunchedEffect(roomCode, lifecycleOwner) {
@@ -148,7 +179,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
         board.clear()
         outcome = GomokuOutcome.ONGOING
         for (m in r.moves) {
-            val player = if (m.side == r.hostSide) GOMOKU_XJTU else GOMOKU_SJTU
+            val player = if (m.side == 1) GOMOKU_XJTU else GOMOKU_SJTU
             board.place(m.y, m.x, player)
         }
         appliedMoves = r.moves.size
@@ -180,64 +211,65 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
         }
     }
 
+    fun enterRoom(st: GamesApi.RoomState) {
+        appliedMoves = 0
+        soundSeq = -1
+        outcome = GomokuOutcome.ONGOING
+        board.clear()
+        version++
+        room = st
+        roomCode = st.code
+        error = ""
+        lobbyError = ""
+    }
+
     fun createRoom() {
         if (busy) return
         busy = true
         error = ""
         scope.launch {
-            val res = withContext(Dispatchers.IO) { GamesApi.createRoom(uid, nick) }
-            busy = false
-            res.onSuccess { (code, side) ->
-                appliedMoves = 0
-                soundSeq = -1
-                outcome = GomokuOutcome.ONGOING
-                board.clear()
-                version++
-                room = GamesApi.RoomState(
-                    code = code,
-                    status = "waiting",
-                    hostName = nick,
-                    guestName = "",
-                    hostSide = 1,
-                    yourSide = side,
-                    turn = 1,
-                    seq = 0,
-                    moves = emptyList(),
-                    winner = null,
+            val res = withContext(Dispatchers.IO) {
+                GamesApi.createRoom(
+                    uid = uid,
+                    name = nick,
+                    maxPlayers = creatingMode,
+                    title = roomTitle.trim().ifBlank { "${nick}的房间" },
                 )
-                roomCode = code
-            }.onFailure { error = "创建失败：${roomError(it.message)}" }
+            }
+            busy = false
+            res.onSuccess { enterRoom(it) }.onFailure { error = "创建失败：${roomError(it.message)}" }
         }
     }
 
-    fun joinRoom() {
-        if (busy || codeInput.length != 6) return
+    fun joinRoom(code: String) {
+        if (busy || joiningCode.isNotBlank()) return
+        if (code.length != 6) {
+            error = roomError("bad_code")
+            return
+        }
+        joiningCode = code
         busy = true
         error = ""
         scope.launch {
-            val res = withContext(Dispatchers.IO) { GamesApi.joinRoom(codeInput, uid, nick) }
+            val res = withContext(Dispatchers.IO) { GamesApi.joinRoom(code, uid, nick) }
             busy = false
-            res.onSuccess { st ->
-                appliedMoves = 0
-                soundSeq = -1
-                outcome = GomokuOutcome.ONGOING
-                board.clear()
-                version++
-                room = st
-                roomCode = st.code
-            }.onFailure { error = roomError(it.message) }
+            joiningCode = ""
+            res.onSuccess { enterRoom(it) }.onFailure {
+                error = roomError(it.message)
+                refreshTick++
+            }
         }
     }
 
     if (roomCode == null) {
         GameShell(
-            "五子棋 · 联机对战",
+            "五子棋 · 联机大厅",
             onBack,
-            "创建 6 位房间号，同学输入房间号即可开局；双方轮流落子，服务端判定胜负",
+            "创建 1V1 或 3V3 房间，或点大厅里的房间直接加入；满员自动开局",
         ) {
             if (!GameCloud.enabled) {
                 Text(
-                    "联机服务暂未开通：小U 小游戏云服务地址配置好之后会自动出现在这里，本地人机 / 双人同屏照常能玩。",
+                    "联机服务暂未开通：小游戏云服务地址配置好之后会自动出现在这里，本地人机 / 双人同屏照常能玩。",
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -252,30 +284,95 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                 Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("我的昵称", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(nick, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(nick, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     TextButton({ editNick = true }) { Text("改昵称") }
                 }
             }
-            Button(
-                onClick = { createRoom() },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text(if (busy) "请稍候…" else "创建房间（我拿房间号）", fontSize = 16.sp) }
-            Text("已经有房间号？", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-            OutlinedTextField(
-                value = codeInput,
-                onValueChange = { raw -> codeInput = raw.filter { it.isDigit() }.take(6) },
-                label = { Text("输入 6 位房间号") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                onClick = { joinRoom() },
-                enabled = !busy && codeInput.length == 6,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text("加入房间", fontSize = 16.sp) }
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("创建房间", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        FilterChip(creatingMode == 2, { creatingMode = 2 }, { Text("1V1") })
+                        Spacer(Modifier.padding(horizontal = 2.dp))
+                        FilterChip(creatingMode == 6, { creatingMode = 6 }, { Text("3V3") })
+                    }
+                    Text(
+                        if (creatingMode == 2) "1V1 · 2 人 · 黑方先手" else "3V3 · 6 人 · 黑队/白队轮流落子",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = roomTitle,
+                        onValueChange = { roomTitle = it.take(16) },
+                        label = { Text("房间名（可不填）") },
+                        placeholder = { Text("${nick}的房间") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = { createRoom() },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    ) { Text(if (busy) "请稍候…" else "创建房间", fontSize = 16.sp) }
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("房间大厅", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                TextButton({ refreshTick++ }, enabled = !busy) { Text("刷新") }
+            }
+            if (rooms.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (!roomsLoaded) "正在加载房间…" else "还没有未满的房间，创建一个等人来吧",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 14.dp),
+                    )
+                }
+            } else {
+                rooms.forEach { item ->
+                    LobbyRoomCard(
+                        room = item,
+                        joining = joiningCode == item.code,
+                        enabled = joiningCode.isBlank() && !busy,
+                        onJoin = { joinRoom(item.code) },
+                    )
+                }
+            }
+            if (lobbyError.isNotBlank()) {
+                Text(lobbyError, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+            }
+
+            Text("有房间号？直接加入", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = codeInput,
+                    onValueChange = { raw -> codeInput = raw.filter { it.isDigit() }.take(6) },
+                    placeholder = { Text("6 位房间号") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = { joinRoom(codeInput) },
+                    enabled = !busy && codeInput.length == 6,
+                    modifier = Modifier.height(52.dp),
+                ) { Text("加入") }
+            }
             if (error.isNotBlank()) {
                 Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
             }
@@ -296,12 +393,16 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
 
     val statusText = when {
         cur == null -> "正在连接房间…"
-        cur.status == "waiting" -> "等待对方加入…"
-        cur.status == "playing" -> if (cur.turn == cur.yourSide) "轮到你落子（${if (cur.yourSide == 1) "黑" else "白"}）" else "等待对方落子…"
+        cur.status == "waiting" -> "等待加入 · 还缺 ${cur.missing} 人"
+        cur.status == "playing" -> when {
+            cur.isMyTurn -> "轮到你落子（${if (cur.yourSide == 1) "黑队" else "白队"}）"
+            cur.yourSide == cur.turn -> "队友 ${cur.turnName.ifBlank { "队友" }} 落子中…"
+            else -> "等待 ${cur.turnName.ifBlank { "对方" }} 落子…"
+        }
         cur.status == "finished" -> when (outcome) {
             GomokuOutcome.DRAW -> "棋盘下满，平局"
-            GomokuOutcome.XJTU_WIN -> "你赢了！五子连珠"
-            GomokuOutcome.SJTU_WIN -> "对方赢了，再来一局"
+            GomokuOutcome.XJTU_WIN -> if (cur.teamSize > 1) "我方获胜！五子连珠" else "你赢了！五子连珠"
+            GomokuOutcome.SJTU_WIN -> if (cur.teamSize > 1) "对方获胜，再来一局" else "对方赢了，再来一局"
             else -> "对局结束"
         }
         cur.status == "cancelled" -> "房间已关闭"
@@ -311,7 +412,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     GameShell(
         "五子棋 · 房间 ${roomCode.orEmpty()}",
         { leaveRoom() },
-        "落子由服务端校验，双方每秒同步；中途退出视为认输",
+        if (cur?.status == "waiting") "满员自动开局；房间 30 分钟无活动会自动失效" else "落子由服务端校验，当前座位每秒同步；中途退出视为认输",
         trailing = {
             val r = cur
             if (r != null && r.status == "playing") {
@@ -331,7 +432,8 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(vertical = 18.dp, horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("房间号", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(r?.title ?: "房间", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         roomCode.orEmpty(),
                         fontSize = 38.sp,
@@ -339,18 +441,26 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                         letterSpacing = 6.sp,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(2.dp))
+                    val maxPlayers = r?.maxPlayers ?: 2
+                    val playerCount = r?.playerCount ?: 1
                     Text(
-                        "把 6 位房间号告诉同学，让 TA 在「五子棋 → 联机对战 → 加入房间」输入；房间 30 分钟无活动会自动失效",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                        "五子棋 · ${modeLabel(maxPlayers)} · $playerCount/$maxPlayers 人 · 还缺 ${(maxPlayers - playerCount).coerceAtLeast(0)} 人",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
+            if (r != null) WaitingRoster(r)
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatChip("我执", if (r.yourSide == 1) "黑（先手）" else "白（后手）", Modifier.weight(1f))
+                StatChip(
+                    "我执",
+                    if (r.teamSize > 1) "${if (r.yourSide == 1) "黑队" else "白队"} · 座位 ${r.yourSeat + 1}/${r.maxPlayers}"
+                    else if (r.yourSide == 1) "黑（先手）" else "白（后手）",
+                    Modifier.weight(1f),
+                )
                 StatChip("手数", r.moves.size.toString(), Modifier.weight(1f))
             }
             Text(
@@ -366,7 +476,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                     .pointerInput(Unit) {
                         detectTapGestures { offset ->
                             val now = room ?: return@detectTapGestures
-                            if (now.status != "playing" || sending || now.turn != now.yourSide) return@detectTapGestures
+                            if (now.status != "playing" || sending || !now.isMyTurn) return@detectTapGestures
                             val cell = size.width / GOMOKU_BOARD_SIZE.toFloat()
                             val pad = cell / 2f
                             val col = ((offset.x - pad) / cell).roundToInt()
@@ -442,11 +552,153 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     }
 }
 
+private fun modeLabel(maxPlayers: Int): String = if (maxPlayers >= 6) "3V3" else "1V1"
+
+@Composable
+private fun LobbyRoomCard(
+    room: GamesApi.RoomSummary,
+    joining: Boolean,
+    enabled: Boolean,
+    onJoin: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onJoin),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    room.title.ifBlank { "${room.hostName}的房间" },
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                ) {
+                    Text(
+                        "缺 ${room.missing} 人",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "五子棋 · ${modeLabel(room.maxPlayers)} · ${room.playerCount}/${room.maxPlayers} 人 · 房主 ${room.hostName}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "房间 ${room.code}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (room.players.isNotEmpty()) {
+                Text(
+                    room.players.joinToString(" · ") { p -> p.name + if (p.host) "（房主）" else "" },
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "已有 ${room.playerCount} 人，满员自动开局",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = onJoin, enabled = enabled, modifier = Modifier.height(38.dp)) {
+                    Text(
+                        when {
+                            joining -> "加入中…"
+                            room.joined -> "回到房间"
+                            else -> "加入"
+                        },
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WaitingRoster(room: GamesApi.RoomState) {
+    val teams = if (room.teamSize > 1) 2 else 1
+    if (teams == 1) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RosterSlot("黑方（先手）", room.players.firstOrNull { it.seat == 0 }?.name, room.players.firstOrNull { it.seat == 0 }?.you == true)
+                RosterSlot("白方（后手）", room.players.firstOrNull { it.seat == 1 }?.name, room.players.firstOrNull { it.seat == 1 }?.you == true)
+            }
+        }
+        return
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("黑队（先手）", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            listOf(0, 2, 4).forEach { seat ->
+                val p = room.players.firstOrNull { it.seat == seat }
+                RosterSlot("黑队 ${seat / 2 + 1} 号位", p?.name, p?.you == true, p?.host == true)
+            }
+            Spacer(Modifier.height(2.dp))
+            Text("白队（后手）", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            listOf(1, 3, 5).forEach { seat ->
+                val p = room.players.firstOrNull { it.seat == seat }
+                RosterSlot("白队 ${(seat + 1) / 2} 号位", p?.name, p?.you == true, p?.host == true)
+            }
+            Text("同队按 1→2→3 号位轮流出子", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun RosterSlot(label: String, name: String?, you: Boolean, host: Boolean = false) {
+    val suffix = buildString {
+        if (host) append(" · 房主")
+        if (you) append(" · 我")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(
+            if (name.isNullOrBlank()) "等待加入" else name + suffix,
+            fontSize = 13.sp,
+            fontWeight = if (name.isNullOrBlank()) FontWeight.Normal else FontWeight.SemiBold,
+            color = if (name.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
 private fun roomError(code: String?): String = when (code) {
     "room_not_found" -> "房间号不存在，核对一下"
     "room_full" -> "房间已满或对局已开始"
     "room_expired" -> "房间已过期"
     "bad_code" -> "房间号需为 6 位数字"
+    "bad_room_size" -> "房间人数不支持"
     "not_your_turn" -> "还没轮到你"
     "seq_conflict" -> "局面已更新，请按最新棋盘落子"
     "not_playing" -> "对局未开始或已结束"

@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 /**
  * 小游戏云服务（排行榜 / 开放投稿 / 联机房间）的客户端配置与匿名身份。
  * BuildConfig.GAME_API_BASE 由 gradle.properties 的 xiaou.gameApiBase 注入；留空时 [enabled] 为 false，相关入口隐藏、其余玩法不联网。
+ * 正式环境只认 https；本机局域网 http（192.168/10/172.16-31/localhost）仅用于宿舍同 WiFi 联调。
  */
 object GameCloud {
     const val GAME_2048 = "hecheng-huannong"
@@ -24,7 +25,8 @@ object GameCloud {
     private const val KEY_NICK = "leaderboard_name"
 
     val baseUrl: String get() = BuildConfig.GAME_API_BASE.trim().trimEnd('/')
-    val enabled: Boolean get() = baseUrl.startsWith("https://")
+    private val localHttp = Regex("^http://(localhost|127\\.0\\.0\\.1|10\\.\\d+\\.\\d+\\.\\d+|192\\.168\\.\\d+\\.\\d+|172\\.(1[6-9]|2\\d|3[01])\\.\\d+\\.\\d+)(:\\d+)?$")
+    val enabled: Boolean get() = baseUrl.startsWith("https://") || localHttp.matches(baseUrl)
 
     /** 设备级匿名 UUID，不含学号/姓名/手机号。 */
     @Synchronized
@@ -194,17 +196,35 @@ object GamesApi {
         Unit
     }
 
-    /* ---------- 联机房 ---------- */
+    /* ---------- 联机房（CF 式房间大厅 + 多容量） ---------- */
 
     data class RoomMove(val x: Int, val y: Int, val side: Int)
+    data class RoomPlayer(
+        val name: String,
+        val seat: Int,
+        val team: Int,
+        val host: Boolean,
+        val you: Boolean,
+    )
+
     data class RoomState(
         val code: String,
+        val game: String = "gomoku",
+        val title: String = "",
         val status: String,
         val hostName: String,
         val guestName: String,
         val hostSide: Int,
         val yourSide: Int,
+        val yourSeat: Int = -1,
+        val yourTeam: Int = 0,
         val turn: Int,
+        val currentSeat: Int = 0,
+        val turnName: String = "",
+        val maxPlayers: Int = 2,
+        val teamSize: Int = 1,
+        val playerCount: Int = 0,
+        val players: List<RoomPlayer> = emptyList(),
         val seq: Int,
         val moves: List<RoomMove>,
         val winner: Int?,
@@ -212,6 +232,37 @@ object GamesApi {
         val waiting: Boolean get() = status == "waiting"
         val playing: Boolean get() = status == "playing"
         val finished: Boolean get() = status == "finished"
+        val missing: Int get() = (maxPlayers - playerCount).coerceAtLeast(0)
+        val isMyTurn: Boolean get() = currentSeat == yourSeat && yourSeat >= 0
+    }
+
+    data class RoomSummary(
+        val code: String,
+        val game: String,
+        val title: String,
+        val hostName: String,
+        val maxPlayers: Int,
+        val teamSize: Int,
+        val playerCount: Int,
+        val missing: Int,
+        val players: List<RoomPlayer>,
+        val createdAt: Long,
+        val isHost: Boolean,
+        val joined: Boolean,
+    )
+
+    private fun parseRoomPlayers(arr: JSONArray?): List<RoomPlayer> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val p = arr.optJSONObject(i) ?: return@mapNotNull null
+            RoomPlayer(
+                name = p.optString("name"),
+                seat = p.optInt("seat", i),
+                team = p.optInt("team", 1),
+                host = p.optBoolean("host"),
+                you = p.optBoolean("you"),
+            )
+        }
     }
 
     private fun parseRoom(obj: JSONObject): RoomState {
@@ -222,24 +273,76 @@ object GamesApi {
             RoomMove(m.optInt(0), m.optInt(1), m.optInt(2))
         }
         val winner = if (obj.isNull("winner")) null else obj.optInt("winner")
+        val yourSide = obj.optInt("yourSide")
+        val maxPlayers = obj.optInt("maxPlayers", 2).coerceAtLeast(2)
+        val turn = obj.optInt("turn", 1)
+        val fallbackSeat = if (yourSide > 0) (if (yourSide == obj.optInt("hostSide", 1)) 0 else 1) else -1
         return RoomState(
             code = obj.optString("code"),
+            game = obj.optString("game", "gomoku"),
+            title = obj.optString("title"),
             status = obj.optString("status"),
             hostName = obj.optString("hostName"),
             guestName = obj.optString("guestName"),
             hostSide = obj.optInt("hostSide", 1),
-            yourSide = obj.optInt("yourSide"),
-            turn = obj.optInt("turn", 1),
+            yourSide = yourSide,
+            yourSeat = obj.optInt("yourSeat", fallbackSeat),
+            yourTeam = obj.optInt("yourTeam", yourSide),
+            turn = turn,
+            currentSeat = obj.optInt("currentSeat", (turn - 1).coerceIn(0, maxPlayers - 1)),
+            turnName = obj.optString("turnName"),
+            maxPlayers = maxPlayers,
+            teamSize = obj.optInt("teamSize", maxPlayers / 2),
+            playerCount = obj.optInt("playerCount", 1),
+            players = parseRoomPlayers(obj.optJSONArray("players")),
             seq = obj.optInt("seq"),
             moves = moves,
             winner = winner,
         )
     }
 
-    /** 创建房间：返回（6 位房间号, 我方执子 1黑/2白）。 */
-    fun createRoom(uid: String, name: String): Result<Pair<String, Int>> = runCatching {
-        val obj = post("/rooms/create", JSONObject().put("game", "gomoku").put("uid", uid).put("name", name))
-        obj.optString("code") to obj.optInt("side", 1)
+    /**
+     * 创建房间：五子棋传 maxPlayers=2(1V1) 或 6(3V3)；以后赛车 5 人混战传
+     * game="racing", maxPlayers=5, teamSize=0 即可，服务端返回完整房间状态。
+     */
+    fun createRoom(
+        uid: String,
+        name: String,
+        maxPlayers: Int = 2,
+        title: String = "",
+        game: String = "gomoku",
+        teamSize: Int = maxPlayers / 2,
+    ): Result<RoomState> = runCatching {
+        val body = JSONObject()
+            .put("game", game)
+            .put("uid", uid)
+            .put("name", name)
+            .put("maxPlayers", maxPlayers)
+            .put("teamSize", teamSize)
+            .put("title", title)
+        parseRoom(post("/rooms/create", body))
+    }
+
+    fun listRooms(uid: String, game: String = "gomoku"): Result<List<RoomSummary>> = runCatching {
+        val obj = get("/rooms/list?game=${enc(game)}&uid=${enc(uid)}")
+        val arr = obj.optJSONArray("rooms") ?: JSONArray()
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            RoomSummary(
+                code = o.optString("code"),
+                game = o.optString("game", game),
+                title = o.optString("title"),
+                hostName = o.optString("hostName"),
+                maxPlayers = o.optInt("maxPlayers", 2),
+                teamSize = o.optInt("teamSize", 1),
+                playerCount = o.optInt("playerCount", 1),
+                missing = o.optInt("missing", 0),
+                players = parseRoomPlayers(o.optJSONArray("players")),
+                createdAt = o.optLong("createdAt"),
+                isHost = o.optBoolean("isHost"),
+                joined = o.optBoolean("joined"),
+            )
+        }
     }
 
     fun joinRoom(code: String, uid: String, name: String): Result<RoomState> = runCatching {

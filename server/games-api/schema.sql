@@ -36,15 +36,20 @@ CREATE TABLE IF NOT EXISTS minigames (
 );
 CREATE INDEX IF NOT EXISTS idx_minigames_status ON minigames(status, updated_at DESC);
 
--- 3) 联机房间（五子棋）：6 位房间号，双方轮询同步
+-- 3) 联机房间：6 位房间号，支持多容量（五子棋 1V1=2 人 / 3V3=6 人，其他游戏 2~8 人）
+--    旧库升级请额外执行 migrate_rooms_v2.sql 补齐后 4 列
 CREATE TABLE IF NOT EXISTS rooms (
   code TEXT PRIMARY KEY,
   game TEXT NOT NULL DEFAULT 'gomoku',
+  title TEXT NOT NULL DEFAULT '',
   host_uid TEXT NOT NULL,
   host_name TEXT NOT NULL,
   guest_uid TEXT,
   guest_name TEXT,
   host_side INTEGER NOT NULL DEFAULT 1,
+  max_players INTEGER NOT NULL DEFAULT 2,
+  team_size INTEGER NOT NULL DEFAULT 1,
+  players TEXT NOT NULL DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'waiting',
   moves TEXT NOT NULL DEFAULT '[]',
   turn INTEGER NOT NULL DEFAULT 1,
@@ -54,3 +59,4 @@ CREATE TABLE IF NOT EXISTS rooms (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_rooms_updated ON rooms(updated_at);
+CREATE INDEX IF NOT EXISTS idx_rooms_lobby ON rooms(game, status, updated_at DESC);

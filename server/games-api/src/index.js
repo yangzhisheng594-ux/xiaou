@@ -3,7 +3,7 @@
  * 一个 Worker 管三件事：
  *   1) 小游戏排行榜   GET /games/board, POST /games/score
  *   2) 开放小游戏投稿 GET /minigames/catalog, POST /minigames/submit, GET /minigames/file, /minigames/admin/*
- *   3) 联机房间(五子棋) POST /rooms/create, /rooms/join, /rooms/move, /rooms/resign, /rooms/leave, GET /rooms/state
+ *   3) 联机房间(通用容量，五子棋 1V1/3V3) GET /rooms/list, POST /rooms/create, /rooms/join, /rooms/move, /rooms/resign, /rooms/leave, GET /rooms/state
  *
  * 绑定见 wrangler.toml；建表见 schema.sql；部署见 README.md。
  */
@@ -338,26 +338,120 @@ async function handleMinigameAdminReview(request, env) {
   return json({ ok: true, id, status: nextStatus });
 }
 
-/* ------------------------------ 联机房间（五子棋） ------------------------------ */
+/* ------------------------------ 联机房间（通用容量，五子棋 1V1 / 3V3） ------------------------------ */
+
+const ROOM_GAME_RE = /^[a-z0-9][a-z0-9._-]{1,32}$/;
+
+/**
+ * 校验房间容量。五子棋只开放 1V1(2人) / 3V3(6人)，两队按入座顺序奇偶分边；
+ * 其他游戏可传任意 2~8 人容量，teamSize=0 表示混战（如以后 5 人赛车）。
+ */
+export function normalizeRoomConfig(game, maxPlayersRaw, teamSizeRaw) {
+  if (typeof game !== 'string' || !ROOM_GAME_RE.test(game)) return { error: 'unknown_game' };
+  let maxPlayers = maxPlayersRaw === undefined || maxPlayersRaw === null || maxPlayersRaw === ''
+    ? 2
+    : Number(maxPlayersRaw);
+  if (!Number.isInteger(maxPlayers)) return { error: 'bad_room_size' };
+  if (game === 'gomoku') {
+    if (maxPlayers !== 2 && maxPlayers !== 6) return { error: 'bad_room_size' };
+    return { maxPlayers, teamSize: maxPlayers / 2 };
+  }
+  if (maxPlayers < 2 || maxPlayers > 8) return { error: 'bad_room_size' };
+  let teamSize = teamSizeRaw === undefined || teamSizeRaw === null || teamSizeRaw === ''
+    ? 0
+    : Number(teamSizeRaw);
+  if (!Number.isInteger(teamSize) || teamSize < 0) return { error: 'bad_room_size' };
+  if (teamSize > 0 && maxPlayers !== teamSize * 2) return { error: 'bad_room_size' };
+  return { maxPlayers, teamSize };
+}
+
+function sanitizeTitle(raw, hostName) {
+  const fallback = `${hostName}的房间`;
+  if (typeof raw !== 'string') return fallback;
+  const clean = raw.replace(/[<>\\\u0000-\u001f\u007f]/g, '').trim();
+  return ([...clean].slice(0, 16).join('')) || fallback;
+}
+
+function parseMoves(raw) {
+  try {
+    const moves = JSON.parse(raw || '[]');
+    return Array.isArray(moves) ? moves : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 房间成员与容量。旧版房间没有 players 字段时，用 host/guest 兜底成 1V1。 */
+export function roomMembers(row) {
+  const maxPlayers = Number.isInteger(Number(row.max_players)) && Number(row.max_players) >= 2
+    ? Number(row.max_players)
+    : 2;
+  const teamSize = row.team_size === null || row.team_size === undefined
+    ? Math.max(1, Math.floor(maxPlayers / 2))
+    : Number(row.team_size);
+  let players = [];
+  if (typeof row.players === 'string' && row.players.trim()) {
+    try {
+      const parsed = JSON.parse(row.players);
+      if (Array.isArray(parsed)) {
+        players = parsed
+          .filter((p) => p && typeof p.uid === 'string')
+          .map((p, i) => ({
+            uid: p.uid,
+            name: sanitizeName(p.name),
+            seat: Number.isInteger(Number(p.seat)) ? Number(p.seat) : i,
+          }))
+          .filter((p) => p.seat >= 0 && p.seat < maxPlayers);
+      }
+    } catch {
+      players = [];
+    }
+  }
+  if (!players.length) {
+    players.push({ uid: row.host_uid, name: sanitizeName(row.host_name), seat: 0 });
+    if (row.guest_uid) players.push({ uid: row.guest_uid, name: sanitizeName(row.guest_name), seat: 1 });
+  }
+  players.sort((a, b) => a.seat - b.seat);
+  return { maxPlayers, teamSize, players };
+}
+
+function teamOfSeat(seat) {
+  return (seat % 2) + 1;
+}
 
 function roomView(row, uid) {
-  let moves = [];
-  try {
-    moves = JSON.parse(row.moves || '[]');
-  } catch {
-    moves = [];
-  }
-  const yourSide = uid === row.host_uid ? row.host_side : uid === row.guest_uid ? 3 - row.host_side : 0;
+  const moves = parseMoves(row.moves);
+  const { maxPlayers, teamSize, players } = roomMembers(row);
+  const me = players.find((p) => p.uid === uid);
+  const yourSeat = me ? me.seat : -1;
+  const yourTeam = me ? teamOfSeat(me.seat) : 0;
+  const currentSeat = moves.length % maxPlayers;
+  const current = players.find((p) => p.seat === currentSeat);
   return {
     ok: true,
     code: row.code,
     game: row.game,
+    title: row.title || `${row.host_name}的房间`,
     status: row.status,
     hostName: row.host_name,
     guestName: row.guest_name || '',
-    hostSide: row.host_side,
-    yourSide,
-    turn: row.turn,
+    hostSide: 1,
+    yourSide: yourTeam,
+    yourSeat,
+    yourTeam,
+    turn: teamOfSeat(currentSeat),
+    currentSeat,
+    turnName: current ? current.name : '',
+    maxPlayers,
+    teamSize,
+    playerCount: players.length,
+    players: players.map((p) => ({
+      name: p.name,
+      seat: p.seat,
+      team: teamOfSeat(p.seat),
+      host: p.seat === 0,
+      you: p.uid === uid,
+    })),
     seq: row.seq,
     moves,
     winner: row.winner,
@@ -369,6 +463,36 @@ async function findRoom(env, code) {
   return env.DB.prepare('SELECT * FROM rooms WHERE code = ?').bind(code).first();
 }
 
+async function handleRoomList(url, env) {
+  const game = url.searchParams.get('game') || '';
+  if (game && !ROOM_GAME_RE.test(game)) return json({ ok: false, error: 'unknown_game' }, 400);
+  const uid = url.searchParams.get('uid') || '';
+  if (uid && !validUid(uid)) return json({ ok: false, error: 'bad_uid' }, 400);
+  const freshAfter = Date.now() - ROOM_TTL_MS;
+  const res = game
+    ? await env.DB.prepare("SELECT * FROM rooms WHERE status = 'waiting' AND updated_at >= ? AND game = ? ORDER BY created_at DESC LIMIT 50").bind(freshAfter, game).all()
+    : await env.DB.prepare("SELECT * FROM rooms WHERE status = 'waiting' AND updated_at >= ? ORDER BY created_at DESC LIMIT 50").bind(freshAfter).all();
+  const rooms = (res.results || []).map((row) => {
+    const { maxPlayers, teamSize, players } = roomMembers(row);
+    const mySeat = players.find((p) => p.uid === uid)?.seat ?? -1;
+    return {
+      code: row.code,
+      game: row.game,
+      title: row.title || `${row.host_name}的房间`,
+      hostName: row.host_name,
+      maxPlayers,
+      teamSize,
+      playerCount: players.length,
+      missing: Math.max(0, maxPlayers - players.length),
+      players: players.map((p) => ({ name: p.name, seat: p.seat, team: teamOfSeat(p.seat), host: p.seat === 0 })),
+      createdAt: row.created_at,
+      isHost: mySeat === 0,
+      joined: mySeat >= 0,
+    };
+  });
+  return json({ ok: true, rooms });
+}
+
 async function handleRoomCreate(request, env) {
   let body;
   try {
@@ -378,8 +502,12 @@ async function handleRoomCreate(request, env) {
   }
   const uid = body?.uid;
   if (!validUid(uid)) return json({ ok: false, error: 'bad_uid' }, 400);
-  if ((body?.game || 'gomoku') !== 'gomoku') return json({ ok: false, error: 'unknown_game' }, 400);
+  const game = typeof body?.game === 'string' && body.game ? body.game : 'gomoku';
+  const cfg = normalizeRoomConfig(game, body?.maxPlayers, body?.teamSize);
+  if (cfg.error) return json({ ok: false, error: cfg.error }, 400);
   const name = sanitizeName(body?.name);
+  const title = sanitizeTitle(body?.title, name);
+  const players = [{ uid, name, seat: 0 }];
   const now = Date.now();
   await env.DB.prepare('DELETE FROM rooms WHERE updated_at < ?').bind(now - ROOM_TTL_MS).run();
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -387,10 +515,13 @@ async function handleRoomCreate(request, env) {
     const exists = await findRoom(env, code);
     if (exists) continue;
     const inserted = await env.DB.prepare(
-      `INSERT INTO rooms (code, game, host_uid, host_name, host_side, status, moves, turn, seq, winner, created_at, updated_at)
-       VALUES (?, 'gomoku', ?, ?, 1, 'waiting', '[]', 1, 0, NULL, ?, ?) ON CONFLICT(code) DO NOTHING`,
-    ).bind(code, uid, name, now, now).run();
-    if (inserted.meta?.changes) return json({ ok: true, code, side: 1 });
+      `INSERT INTO rooms (code, game, title, host_uid, host_name, host_side, max_players, team_size, players, status, moves, turn, seq, winner, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, 'waiting', '[]', 1, 0, NULL, ?, ?) ON CONFLICT(code) DO NOTHING`,
+    ).bind(code, game, title, uid, name, cfg.maxPlayers, cfg.teamSize, JSON.stringify(players), now, now).run();
+    if (inserted.meta?.changes) {
+      const row = await findRoom(env, code);
+      return json(roomView(row, uid));
+    }
   }
   return json({ ok: false, error: 'code_exhausted' }, 503);
 }
@@ -410,13 +541,20 @@ async function handleRoomJoin(request, env) {
   if (!row) return json({ ok: false, error: 'room_not_found' }, 404);
   const now = Date.now();
   if (now - row.updated_at > ROOM_TTL_MS || row.status === 'cancelled') return json({ ok: false, error: 'room_expired' }, 410);
-  if (row.host_uid === uid) return json(roomView(row, uid));
-  if (row.guest_uid === uid) return json(roomView(row, uid));
-  if (row.status !== 'waiting' || row.guest_uid) return json({ ok: false, error: 'room_full' }, 409);
+  const { maxPlayers, players } = roomMembers(row);
+  if (players.some((p) => p.uid === uid)) return json(roomView(row, uid));
+  if (row.status !== 'waiting' || players.length >= maxPlayers) return json({ ok: false, error: 'room_full' }, 409);
   const name = sanitizeName(body?.name);
+  const used = new Set(players.map((p) => p.seat));
+  let seat = 0;
+  while (used.has(seat)) seat++;
+  const nextPlayers = [...players, { uid, name, seat }].sort((a, b) => a.seat - b.seat);
+  const nextStatus = nextPlayers.length >= maxPlayers ? 'playing' : 'waiting';
+  const guestUid = seat === 1 ? uid : (row.guest_uid || null);
+  const guestName = seat === 1 ? name : (row.guest_name || null);
   const res = await env.DB.prepare(
-    "UPDATE rooms SET guest_uid = ?, guest_name = ?, status = 'playing', updated_at = ? WHERE code = ? AND status = 'waiting' AND guest_uid IS NULL",
-  ).bind(uid, name, now, code).run();
+    "UPDATE rooms SET players = ?, guest_uid = ?, guest_name = ?, status = ?, updated_at = ? WHERE code = ? AND status = 'waiting'",
+  ).bind(JSON.stringify(nextPlayers), guestUid, guestName, nextStatus, now, code).run();
   if (!res.meta?.changes) return json({ ok: false, error: 'room_full' }, 409);
   const updated = await findRoom(env, code);
   return json(roomView(updated, uid));
@@ -429,7 +567,8 @@ async function handleRoomState(url, env) {
   if (!validUid(uid)) return json({ ok: false, error: 'bad_uid' }, 400);
   const row = await findRoom(env, code);
   if (!row) return json({ ok: false, error: 'room_not_found' }, 404);
-  if (row.host_uid !== uid && row.guest_uid !== uid) return json({ ok: false, error: 'not_in_room' }, 403);
+  const { players } = roomMembers(row);
+  if (!players.some((p) => p.uid === uid)) return json({ ok: false, error: 'not_in_room' }, 403);
   if (row.status !== 'finished' && row.status !== 'cancelled' && Date.now() - row.updated_at > ROOM_TTL_MS) {
     await env.DB.prepare("UPDATE rooms SET status = 'cancelled', updated_at = ? WHERE code = ?").bind(Date.now(), code).run();
     row.status = 'cancelled';
@@ -453,27 +592,26 @@ async function handleRoomMove(request, env) {
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= 15 || y < 0 || y >= 15) return json({ ok: false, error: 'bad_point' }, 400);
   const row = await findRoom(env, code);
   if (!row) return json({ ok: false, error: 'room_not_found' }, 404);
-  const side = uid === row.host_uid ? row.host_side : uid === row.guest_uid ? 3 - row.host_side : 0;
-  if (!side) return json({ ok: false, error: 'not_in_room' }, 403);
+  const { maxPlayers, players } = roomMembers(row);
+  const me = players.find((p) => p.uid === uid);
+  if (!me) return json({ ok: false, error: 'not_in_room' }, 403);
   if (row.status !== 'playing') return json({ ok: false, error: 'not_playing' }, 409);
-  if (row.turn !== side) return json({ ok: false, error: 'not_your_turn' }, 409);
+  const moves = parseMoves(row.moves);
+  const currentSeat = moves.length % maxPlayers;
+  if (me.seat !== currentSeat) return json({ ok: false, error: 'not_your_turn' }, 409);
   if (seq !== row.seq) return json({ ok: false, error: 'seq_conflict', seq: row.seq }, 409);
-  let moves = [];
-  try {
-    moves = JSON.parse(row.moves || '[]');
-  } catch {
-    moves = [];
-  }
+  const side = teamOfSeat(me.seat);
   if (moves.some(([mx, my]) => mx === x && my === y)) return json({ ok: false, error: 'cell_taken' }, 409);
   moves.push([x, y, side]);
   const won = gomokuWin(moves, x, y, side);
   const draw = !won && moves.length >= 15 * 15;
   const status = won || draw ? 'finished' : 'playing';
   const winner = won ? side : draw ? 0 : null;
+  const nextTurn = teamOfSeat(moves.length % maxPlayers);
   const now = Date.now();
   const res = await env.DB.prepare(
     'UPDATE rooms SET moves = ?, turn = ?, seq = seq + 1, status = ?, winner = ?, updated_at = ? WHERE code = ? AND seq = ?',
-  ).bind(JSON.stringify(moves), 3 - row.turn, status, winner, now, code, seq).run();
+  ).bind(JSON.stringify(moves), nextTurn, status, winner, now, code, seq).run();
   if (!res.meta?.changes) return json({ ok: false, error: 'seq_conflict' }, 409);
   return json({ ok: true, seq: seq + 1, status, winner });
 }
@@ -490,8 +628,10 @@ async function handleRoomResign(request, env) {
   if (!validUid(uid) || !validCode(code)) return json({ ok: false, error: 'bad_request' }, 400);
   const row = await findRoom(env, code);
   if (!row) return json({ ok: false, error: 'room_not_found' }, 404);
-  const side = uid === row.host_uid ? row.host_side : uid === row.guest_uid ? 3 - row.host_side : 0;
-  if (!side) return json({ ok: false, error: 'not_in_room' }, 403);
+  const { players } = roomMembers(row);
+  const me = players.find((p) => p.uid === uid);
+  if (!me) return json({ ok: false, error: 'not_in_room' }, 403);
+  const side = teamOfSeat(me.seat);
   if (row.status === 'finished' || row.status === 'cancelled') return json({ ok: true, status: row.status, winner: row.winner });
   await env.DB.prepare("UPDATE rooms SET status = 'finished', winner = ?, updated_at = ? WHERE code = ?").bind(3 - side, Date.now(), code).run();
   return json({ ok: true, status: 'finished', winner: 3 - side });
@@ -509,8 +649,19 @@ async function handleRoomLeave(request, env) {
   if (!validUid(uid) || !validCode(code)) return json({ ok: false, error: 'bad_request' }, 400);
   const row = await findRoom(env, code);
   if (!row) return json({ ok: true });
-  if (row.host_uid === uid && row.status === 'waiting') {
-    await env.DB.prepare('DELETE FROM rooms WHERE code = ?').bind(code).run();
+  if (row.status === 'waiting') {
+    const { players } = roomMembers(row);
+    const me = players.find((p) => p.uid === uid);
+    if (!me) return json({ ok: true });
+    if (me.seat === 0) {
+      await env.DB.prepare('DELETE FROM rooms WHERE code = ?').bind(code).run();
+      return json({ ok: true });
+    }
+    const nextPlayers = players.filter((p) => p.uid !== uid);
+    const guestUid = me.seat === 1 ? null : (row.guest_uid || null);
+    const guestName = me.seat === 1 ? null : (row.guest_name || null);
+    await env.DB.prepare('UPDATE rooms SET players = ?, guest_uid = ?, guest_name = ?, updated_at = ? WHERE code = ? AND status = ?')
+      .bind(JSON.stringify(nextPlayers), guestUid, guestName, Date.now(), code, 'waiting').run();
   }
   return json({ ok: true });
 }
@@ -538,6 +689,7 @@ export default {
       if (request.method === 'GET' && path === '/minigames/admin/list') return await handleMinigameAdminList(url, request, env);
       if (request.method === 'POST' && path === '/minigames/admin/review') return await handleMinigameAdminReview(request, env);
       // 联机房间
+      if (request.method === 'GET' && path === '/rooms/list') return await handleRoomList(url, env);
       if (request.method === 'POST' && path === '/rooms/create') return await handleRoomCreate(request, env);
       if (request.method === 'POST' && path === '/rooms/join') return await handleRoomJoin(request, env);
       if (request.method === 'GET' && path === '/rooms/state') return await handleRoomState(url, env);

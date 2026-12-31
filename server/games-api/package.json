@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/logic.test.mjs",
+    "test": "node --test test/logic.test.mjs test/rooms.test.mjs",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 execute xiaou-games --local --file=schema.sql",
     "db:remote": "wrangler d1 execute xiaou-games --remote --file=schema.sql"
