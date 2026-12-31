@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 internal const val STUDY_URL = "https://jyjx.hzau.edu.cn/personal-center"
-internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/main.html"
+internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/"
 internal const val CARD_URL = "https://ykt.hzau.edu.cn/"
 internal const val PHONE_URL = "https://www.hzau.edu.cn/info/1036/11994.htm"
 

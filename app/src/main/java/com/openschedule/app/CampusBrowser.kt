@@ -378,6 +378,19 @@ private const val CAS_COOKIE_URL = "https://cas-paas.hzau.edu.cn/cas/"
 private const val CAS_COOKIE_FALLBACK_URL = "https://cas-paas.hzau.edu.cn/"
 private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+/**
+ * 先走学校统一认证（CAS）再回跳目标系统。
+ * 门户是静态 SPA，直接打开 main.html 没有 CAS ticket，服务端下发的配置是未授权的空模板，页面会一直白屏；
+ * 必须先带着 service 经 CAS 换票，回跳后服务端才下发完整门户配置。带 ticket 的回跳地址原样放行。
+ */
+internal fun campusEntryUrl(url: String): String {
+    val lower = url.lowercase()
+    val isPortal = lower == "https://portal-paas.hzau.edu.cn" || lower.startsWith("https://portal-paas.hzau.edu.cn/")
+    if (!isPortal || lower.contains("ticket=")) return url
+    val service = java.net.URLEncoder.encode("https://portal-paas.hzau.edu.cn/", "UTF-8")
+    return "https://cas-paas.hzau.edu.cn/cas/login?service=$service"
+}
+
 /** 弹窗窗口只接管真实网页地址：about:blank、weixin:// 等由原页面继续处理，不能占掉 handedOff。 */
 internal fun isCampusHandoffUrl(url: String): Boolean =
     url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
