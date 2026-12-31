@@ -62,7 +62,6 @@ import com.openschedule.app.games.packSingleHtmlGame
 import com.openschedule.app.games.sha256Hex
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.MorphingLoader
-import com.openschedule.core.ui.MorphingLoading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,19 +75,18 @@ private sealed interface PickedGame {
     data class Html(val name: String, val bytes: ByteArray) : PickedGame
 }
 
-/** 商城沿用大厅的高饱和品牌色卡，每个作品按顺序取不同颜色。 */
+/** 商城作品用的明快品牌色卡，避开灰暗色调，按作品轮换。 */
 private val GameColors = listOf(
-    Color(0xFF2F6FEF),
-    Color(0xFFEA580C),
-    Color(0xFF0D9488),
-    Color(0xFFDB2777),
-    Color(0xFF16A34A),
-    Color(0xFFD97706),
-    Color(0xFFB91C1C),
-    Color(0xFF4F46E5),
+    Color(0xFFF97316),
+    Color(0xFFEC4899),
     Color(0xFF0EA5E9),
+    Color(0xFFF59E0B),
+    Color(0xFF22C55E),
+    Color(0xFF6366F1),
+    Color(0xFFEF4444),
+    Color(0xFF14B8A6),
 )
-private val CreatorColor = Color(0xFF7C3AED)
+private val CreatorColor = Color(0xFF8B5CF6)
 private fun entryColor(index: Int): Color = GameColors[index % GameColors.size]
 
 private data class MallGridEntry(
@@ -125,7 +123,6 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
     var installed by remember { mutableStateOf<List<InstalledGame>>(emptyList()) }
     var catalog by remember { mutableStateOf<List<GamesApi.CatalogGame>>(emptyList()) }
     var catalogFailed by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(true) }
     var downloading by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Pair<MinigameManifest, ByteArray>?>(null) }
@@ -138,7 +135,7 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
     suspend fun reload() {
         val list = withContext(Dispatchers.IO) {
             store.listInstalled()
-                .filter { it.id != MinigameStore.BUILTIN_ID }
+                .filter { it.id != MinigameStore.BUILTIN_ID && it.id != MinigameStore.DROP2026_ID }
                 .map { InstalledGame(it, store.dirOf(it.id, it.version)) }
         }
         installed = list
@@ -153,7 +150,6 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
             }.onFailure { catalogFailed = true }
         }
         reload()
-        loading = false
     }
 
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -290,92 +286,80 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
                 ) {
                     CampusTitle("小游戏商城", back = onBack)
 
-                    if (loading && installed.isEmpty() && catalog.isEmpty()) {
-                        MorphingLoading("正在加载…", Modifier.fillMaxWidth().padding(top = 36.dp))
-                    } else {
-                        val catalogOnly = catalog.filter { c ->
-                            installed.find { it.manifest.id == c.id }?.manifest?.version != c.version
+                    val catalogOnly = catalog.filter { c ->
+                        installed.find { it.manifest.id == c.id }?.manifest?.version != c.version
+                    }
+                    val hopItem = hopGameItem(prefs)
+                    // 官方模板直接沿用大厅原卡片：点掉 2026 用红色主推大卡，跳一跳用蓝色色卡。
+                    GameFadeIn(0, Modifier.fillMaxWidth()) {
+                        GameFeatureCard(
+                            title = "点掉 2026",
+                            subtitle = "元旦限定 · 15 秒一局",
+                            art = GameArt.DROP2026,
+                            color = Color(0xFFE11D48),
+                            record = drop2026Record(prefs),
+                            onClick = { onOpenOfficial("drop2026") },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        GameFadeIn(1, Modifier.weight(1f)) {
+                            GameColorCard(hopItem, Modifier.fillMaxWidth(), onClick = { onOpenOfficial("hop") })
                         }
-                        val hopItem = hopGameItem(prefs)
-                        val entries = buildList {
-                            add(
-                                MallGridEntry(
-                                    key = "official_hop",
-                                    title = hopItem.title,
-                                    subtitle = hopItem.subtitle,
-                                    action = "打开",
-                                    color = hopItem.color,
-                                    art = GameArt.HOP,
-                                    loading = false,
-                                    onClick = { onOpenOfficial("hop") },
-                                )
-                            )
-                            add(
-                                MallGridEntry(
-                                    key = "creator",
-                                    title = "作者作品入驻",
-                                    subtitle = "上传作品 · 审核上架",
-                                    action = "入驻",
-                                    color = CreatorColor,
-                                    art = GameArt.CREATOR,
-                                    badge = "创作者",
-                                    loading = false,
-                                    onClick = { authorMode = true },
-                                )
-                            )
-                            installed.forEachIndexed { index, game ->
-                                add(
-                                    MallGridEntry(
-                                        key = game.manifest.id,
-                                        title = game.manifest.name,
-                                        subtitle = "作者：${game.manifest.author}",
-                                        action = "开始",
-                                        color = entryColor(index),
-                                        loading = false,
-                                        onClick = { running = game },
-                                    )
-                                )
-                            }
-                            catalogOnly.forEachIndexed { index, c ->
-                                val installedVersion = installed.find { it.manifest.id == c.id }?.manifest?.version
-                                add(
-                                    MallGridEntry(
-                                        key = c.id,
-                                        title = c.name,
-                                        subtitle = buildString {
-                                            append("作者：${c.author}")
-                                            if (installedVersion != null) append(" · 已装 v$installedVersion")
-                                        },
-                                        action = when {
-                                            downloading == c.id -> "下载中…"
-                                            installedVersion != null -> "更新"
-                                            else -> "下载"
-                                        },
-                                        color = entryColor(installed.size + index),
-                                        loading = downloading == c.id,
-                                        onClick = { runRemote(c) },
-                                    )
-                                )
-                            }
+                        GameFadeIn(2, Modifier.weight(1f)) {
+                            MallCreatorCard(Modifier.fillMaxWidth(), onClick = { authorMode = true })
                         }
+                    }
 
+                    val entries = buildList {
+                        installed.forEachIndexed { index, game ->
+                            add(
+                                MallGridEntry(
+                                    key = game.manifest.id,
+                                    title = game.manifest.name,
+                                    subtitle = "作者：${game.manifest.author}",
+                                    action = "开始",
+                                    color = entryColor(index),
+                                    loading = false,
+                                    onClick = { running = game },
+                                )
+                            )
+                        }
+                        catalogOnly.forEachIndexed { index, c ->
+                            val installedVersion = installed.find { it.manifest.id == c.id }?.manifest?.version
+                            add(
+                                MallGridEntry(
+                                    key = c.id,
+                                    title = c.name,
+                                    subtitle = buildString {
+                                        append("作者：${c.author}")
+                                        if (installedVersion != null) append(" · 已装 v$installedVersion")
+                                    },
+                                    action = when {
+                                        downloading == c.id -> "下载中…"
+                                        installedVersion != null -> "更新"
+                                        else -> "下载"
+                                    },
+                                    color = entryColor(installed.size + index),
+                                    loading = downloading == c.id,
+                                    onClick = { runRemote(c) },
+                                )
+                            )
+                        }
+                    }
+                    if (entries.isNotEmpty()) {
                         entries.chunked(2).forEachIndexed { rowIndex, row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 row.forEachIndexed { colIndex, entry ->
-                                    GameFadeIn(rowIndex * 2 + colIndex, Modifier.weight(1f)) {
-                                        if (entry.key == "official_hop") {
-                                            GameColorCard(hopItem, Modifier.fillMaxWidth()) { entry.onClick() }
-                                        } else {
-                                            MallGameCard(entry, Modifier.fillMaxWidth())
-                                        }
+                                    GameFadeIn(3 + rowIndex * 2 + colIndex, Modifier.weight(1f)) {
+                                        MallGameCard(entry, Modifier.fillMaxWidth())
                                     }
                                 }
                                 if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
-                        if (catalogFailed && catalog.isEmpty() && GameCloud.enabled) {
-                            HintText("在线商城暂时连不上", secondary)
-                        }
+                    }
+                    if (catalogFailed && catalog.isEmpty() && GameCloud.enabled) {
+                        HintText("在线商城暂时连不上", secondary)
                     }
                 }
             }
@@ -442,6 +426,51 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
 
     if (noticeOpen) {
         SubmissionNoticeDialog(onDismiss = { noticeOpen = false })
+    }
+}
+
+@Composable
+private fun MallCreatorCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberGameCardPress(interaction)
+    val pressFade = rememberCardPressFade(interaction)
+    val dark = LocalIsDarkTheme.current
+    Box(
+        modifier.height(148.dp)
+            .graphicsLayer { scaleX = press.value; scaleY = press.value; alpha = pressFade }
+            .shadow(
+                4.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.07f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.11f),
+            )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFFC084FC), Color(0xFF8B5CF6), Color(0xFF6D28D9))))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "作者作品入驻",
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            GameAppIcon(GameArt.CREATOR, size = 42.dp, shadow = false)
+            Spacer(Modifier.height(8.dp))
+            Text("作者作品入驻", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "上传作品 · 审核上架",
+                fontSize = 11.sp,
+                color = Color.White.copy(alpha = 0.84f),
+                maxLines = 1,
+            )
+        }
     }
 }
 

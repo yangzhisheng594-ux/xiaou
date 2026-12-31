@@ -109,7 +109,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
     val playingGame = game.isNotEmpty() && game != "minigames"
     val exitGuard = rememberDoubleBackExitState(game)
     BackHandler(game.isNotEmpty()) {
-        if (playingGame) exitGuard.back { game = if (game == "mall/hop") "minigames" else "" } else game = ""
+        if (playingGame) exitGuard.back { game = if (game.startsWith("mall/")) "minigames" else "" } else game = ""
     }
     // 小游戏页滚动位置放到内层 CardZoomHost 外面，进出单个游戏返回时不丢滚动位置/不闪回顶部。
     val hubScroll = rememberScrollState()
@@ -134,8 +134,15 @@ internal fun GamesScreen(onBack: () -> Unit) {
                 "go" -> GoGameScreen(onBack = { game = "" })
                 "memory" -> MemoryGame(onBack = { game = "" })
                 "reaction" -> ReactionGame(onBack = { game = "" })
-                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id -> game = if (id == "hop") "mall/hop" else id })
+                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id ->
+                    game = when (id) {
+                        "hop" -> "mall/hop"
+                        "drop2026" -> "mall/drop2026"
+                        else -> id
+                    }
+                })
                 "drop2026" -> NewYearGameScreen(onBack = { game = "" })
+                "mall/drop2026" -> NewYearGameScreen(onBack = { game = "minigames" })
                 else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
             }
         }
@@ -159,6 +166,10 @@ internal fun hopGameItem(prefs: android.content.SharedPreferences): GameItem = G
     "hop", "跳一跳", "华农地标 · 蓄力起跳", GameArt.HOP, Color(0xFF1E8FD8),
     prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过",
 )
+
+internal fun drop2026Record(prefs: android.content.SharedPreferences): String =
+    prefs.getInt("minigame_best_${com.openschedule.app.games.MinigameStore.DROP2026_ID}", 0)
+        .takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局"
 
 @Composable
 private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState) {
@@ -216,14 +227,13 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
     ) {
         CampusTitle("小游戏", onBack, trailing = { GameSoundHubToggle() })
         // 元旦限定：点掉 2026（内置 H5 小游戏，15 秒一局）
-        val drop2026Best = prefs.getInt("minigame_best_${com.openschedule.app.games.MinigameStore.DROP2026_ID}", 0)
         GameFadeIn(0, Modifier.fillMaxWidth()) {
             GameFeatureCard(
                 title = "点掉 2026",
                 subtitle = "元旦限定 · 15 秒一局",
                 art = GameArt.DROP2026,
                 color = Color(0xFFE11D48),
-                record = drop2026Best.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
+                record = drop2026Record(prefs),
                 onClick = { open("drop2026") },
             )
         }
@@ -286,7 +296,7 @@ internal fun rememberGameCardPress(interaction: MutableInteractionSource) = anim
 )
 
 @Composable
-private fun GameFeatureCard(
+internal fun GameFeatureCard(
     title: String,
     subtitle: String,
     art: GameArt,
