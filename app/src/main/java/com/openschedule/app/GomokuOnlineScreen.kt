@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,12 +15,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -61,7 +64,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -74,15 +79,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.openschedule.app.games.GameCloud
 import com.openschedule.app.games.GamesApi
+import com.openschedule.app.go.GoBoard
+import com.openschedule.app.go.Stone
 import com.openschedule.app.gomoku.GOMOKU_BOARD_SIZE
 import com.openschedule.app.gomoku.GOMOKU_EMPTY
 import com.openschedule.app.gomoku.GOMOKU_SJTU
 import com.openschedule.app.gomoku.GOMOKU_XJTU
 import com.openschedule.app.gomoku.GomokuBoard
-import com.openschedule.app.gomoku.GomokuOutcome
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
+import com.openschedule.app.xiangqi.rules.Board
+import com.openschedule.app.xiangqi.rules.Move
+import com.openschedule.app.xiangqi.rules.Piece
+import com.openschedule.app.xiangqi.rules.Position
+import com.openschedule.app.xiangqi.rules.Rule
 import com.openschedule.core.ui.LocalIsDarkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +101,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 // 退房/认输请求不跟随时页面销毁而取消，否则退出瞬间队友/对手会被晾在房间里等超时。
@@ -108,19 +120,47 @@ private val SeatGradients = listOf(
     listOf(Color(0xFF4ADE80), Color(0xFF16A34A)),
 )
 
-/**
- * 五子棋联机：CF 式房间大厅（6 位房间号 + 房间列表）。
- * 房主选 1V1（2 人）或 3V3（6 人，黑队/白队按入座顺序轮流出子）创建房间；
- * 大厅每 2 秒刷新未满房间，显示人数/缺几人，点击卡片或“加入”直接进房；
- * 满员自动开局，服务端校验当前座位、落子合法性并判五子连珠。
- */
+internal enum class BoardOnlineGame(
+    val id: String,
+    val label: String,
+    val art: GameArt,
+    val accent: Color,
+    val help: String,
+    val firstSide: String,
+    val secondSide: String,
+    val action: String,
+) {
+    GOMOKU("gomoku", "五子棋", GameArt.GOMOKU, Color(0xFF1E8FD8), "五子连珠获胜 · 退出视为认输", "黑", "白", "落子"),
+    GO("go", "围棋", GameArt.GO, Color(0xFF14B8A6), "9 路围棋 · 连续两次虚手自动数子 · 退出视为认输", "黑", "白", "落子"),
+    XIANGQI("xiangqi", "中国象棋", GameArt.XIANGQI, Color(0xFFC81E1E), "红先黑后 · 将死或困毙判负 · 退出视为认输", "红", "黑", "走棋"),
+    TIC("tic", "井字棋", GameArt.TIC, Color(0xFF0EA5E9), "三子连线获胜 · 退出视为认输", "X", "O", "落子");
+
+    fun sideName(side: Int): String = if (side == 1) firstSide else secondSide
+
+    companion object {
+        fun fromId(id: String?): BoardOnlineGame? = entries.firstOrNull { it.id == id }
+    }
+}
+
 @Composable
 internal fun GomokuOnlineScreen(onBack: () -> Unit) {
+    BoardOnlineScreen(BoardOnlineGame.GOMOKU, onBack)
+}
+
+/**
+ * 棋类联机：统一房间大厅（五子棋 / 围棋 / 中国象棋 / 井字棋），6 位房间号 + 房间列表。
+ * 房主选 1V1（2 人）或 3V3（6 人，两队按入座顺序轮流出子）创建房间；
+ * 满员自动开局，服务端按对应棋种校验落子/走棋并判胜负。
+ */
+@Composable
+internal fun BoardOnlineScreen(game: BoardOnlineGame, onBack: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = rememberGameHaptics()
     val scope = rememberCoroutineScope()
     val uid = remember { GameCloud.uid(context) }
+    var selectedGameId by rememberSaveable { mutableStateOf(game.id) }
+    val selectedGame = remember(selectedGameId) { BoardOnlineGame.fromId(selectedGameId) ?: game }
     var nick by remember { mutableStateOf(GameCloud.nick(context).ifBlank { "匿名玩家" }) }
     var editNick by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -137,22 +177,34 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     var roomsLoaded by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
-    val board = remember { GomokuBoard() }
+    val gomokuBoard = remember { GomokuBoard() }
+    var goBoard by remember { mutableStateOf(GoBoard(9)) }
+    var xqBoard by remember { mutableStateOf(Board()) }
+    var ticCells by remember { mutableStateOf(List(9) { 0 }) }
+    var xqSelected by remember { mutableStateOf<Position?>(null) }
+    var xqTargets by remember { mutableStateOf<List<Position>>(emptyList()) }
     var version by remember { mutableIntStateOf(0) }
     var appliedMoves by remember { mutableIntStateOf(0) }
-    var outcome by remember { mutableStateOf(GomokuOutcome.ONGOING) }
     var soundSeq by remember { mutableIntStateOf(-1) }
+
+    fun resetBoards() {
+        gomokuBoard.clear()
+        goBoard = GoBoard(9)
+        xqBoard = Board()
+        ticCells = List(9) { 0 }
+        xqSelected = null
+        xqTargets = emptyList()
+        appliedMoves = 0
+        soundSeq = -1
+        version++
+    }
 
     fun leaveRoom() {
         val code = roomCode ?: return
         val status = room?.status
         roomCode = null
         room = null
-        appliedMoves = 0
-        soundSeq = -1
-        outcome = GomokuOutcome.ONGOING
-        board.clear()
-        version++
+        resetBoards()
         error = ""
         onlineCleanupScope.launch {
             if (status == "playing") GamesApi.roomResign(code, uid) else GamesApi.roomLeave(code, uid)
@@ -161,12 +213,12 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
 
     BackHandler { if (roomCode != null) leaveRoom() else onBack() }
 
-    // 大厅轮询：页面可见时每 2 秒刷新未满房间
-    LaunchedEffect(roomCode, refreshTick, lifecycleOwner) {
+    // 大厅轮询：页面可见时每 2 秒刷新当前棋种的未满房间
+    LaunchedEffect(roomCode, refreshTick, lifecycleOwner, selectedGameId) {
         if (roomCode != null) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (roomCode == null) {
-                val res = withContext(Dispatchers.IO) { GamesApi.listRooms(uid, "gomoku") }
+                val res = withContext(Dispatchers.IO) { GamesApi.listRooms(uid, selectedGame.id) }
                 res.onSuccess {
                     rooms = it
                     roomsLoaded = true
@@ -208,52 +260,65 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
         }
     }
 
-    // 房间着法 → 本地棋盘（每次从房间的 moves 重放，保证和服务端一致）
+    // 房间着法 → 本地棋盘（按棋种从房间的 moves 重放，保证和服务端一致）
     val cur = room
-    LaunchedEffect(cur?.seq, cur?.status) {
+    LaunchedEffect(cur?.seq, cur?.status, cur?.game) {
         val r = cur ?: return@LaunchedEffect
+        val g = BoardOnlineGame.fromId(r.game) ?: BoardOnlineGame.GOMOKU
         val grew = r.moves.size > appliedMoves
-        board.clear()
-        outcome = GomokuOutcome.ONGOING
+        gomokuBoard.clear()
+        val nextGo = GoBoard(9)
+        val nextXq = Board()
+        val nextTic = MutableList(9) { 0 }
         for (m in r.moves) {
-            val player = if (m.side == 1) GOMOKU_XJTU else GOMOKU_SJTU
-            board.place(m.y, m.x, player)
+            when (g) {
+                BoardOnlineGame.GOMOKU -> {
+                    if (m.x in 0 until GOMOKU_BOARD_SIZE && m.y in 0 until GOMOKU_BOARD_SIZE) {
+                        gomokuBoard.place(m.y, m.x, if (m.side == 1) GOMOKU_XJTU else GOMOKU_SJTU)
+                    }
+                }
+                BoardOnlineGame.GO -> {
+                    if (m.pass) nextGo.pass()
+                    else nextGo.play(m.x, m.y, if (m.side == 1) Stone.BLACK else Stone.WHITE)
+                }
+                BoardOnlineGame.XIANGQI -> {
+                    val tx = m.toX
+                    val ty = m.toY
+                    if (tx != null && ty != null) nextXq.doMove(Move(Position(m.x, m.y), Position(tx, ty)))
+                }
+                BoardOnlineGame.TIC -> {
+                    if (m.x in 0..2 && m.y in 0..2) nextTic[m.y * 3 + m.x] = m.side
+                }
+            }
+        }
+        when (g) {
+            BoardOnlineGame.GO -> goBoard = nextGo
+            BoardOnlineGame.XIANGQI -> xqBoard = nextXq
+            BoardOnlineGame.TIC -> ticCells = nextTic
+            else -> Unit
         }
         appliedMoves = r.moves.size
+        xqSelected = null
+        xqTargets = emptyList()
         version++
         if (grew && r.moves.isNotEmpty()) {
             haptics.tick()
             GameSound.play(Sfx.KNOCK, 0.75f, if (r.moves.last().side == r.yourSide) 1f else 0.9f)
         }
-        when (r.status) {
-            "finished" -> {
-                outcome = when {
-                    r.winner == 0 -> GomokuOutcome.DRAW
-                    r.winner == r.yourSide -> GomokuOutcome.XJTU_WIN
-                    r.winner == 3 - r.yourSide -> GomokuOutcome.SJTU_WIN
-                    else -> GomokuOutcome.ONGOING
-                }
-                if (soundSeq != r.seq) {
-                    soundSeq = r.seq
-                    when (outcome) {
-                        GomokuOutcome.DRAW -> GameSound.play(Sfx.POP, 0.65f)
-                        GomokuOutcome.XJTU_WIN -> { haptics.success(); GameSound.play(Sfx.TADA, 0.85f) }
-                        GomokuOutcome.SJTU_WIN -> { haptics.error(); GameSound.play(Sfx.SAD_TROMBONE, 0.65f) }
-                        else -> Unit
-                    }
-                }
+        val w = r.winner
+        if (r.status == "finished" && w != null && soundSeq != r.seq) {
+            soundSeq = r.seq
+            when (w) {
+                0 -> GameSound.play(Sfx.POP, 0.65f)
+                r.yourSide -> { haptics.success(); GameSound.play(Sfx.TADA, 0.85f) }
+                else -> { haptics.error(); GameSound.play(Sfx.SAD_TROMBONE, 0.65f) }
             }
-            "cancelled" -> outcome = GomokuOutcome.ONGOING
-            else -> Unit
         }
     }
 
     fun enterRoom(st: GamesApi.RoomState) {
-        appliedMoves = 0
-        soundSeq = -1
-        outcome = GomokuOutcome.ONGOING
-        board.clear()
-        version++
+        BoardOnlineGame.fromId(st.game)?.let { if (it.id != selectedGameId) selectedGameId = it.id }
+        resetBoards()
         room = st
         roomCode = st.code
         error = ""
@@ -271,6 +336,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                     name = nick,
                     maxPlayers = creatingMode,
                     title = roomTitle.trim().ifBlank { "${nick}的房间" },
+                    game = selectedGame.id,
                 )
             }
             busy = false
@@ -300,9 +366,9 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
 
     if (roomCode == null) {
         GameShell(
-            "五子棋 · 联机大厅",
+            "棋类 · 联机大厅",
             onBack,
-            "1V1 / 3V3 · 满员自动开局",
+            "五子棋 / 围棋 / 中国象棋 / 井字棋 · 1V1 / 3V3",
         ) {
             if (!GameCloud.enabled) {
                 Text(
@@ -312,8 +378,22 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                 )
                 return@GameShell
             }
+            GameSelectorRow(
+                selected = selectedGame,
+                onSelect = { g ->
+                    if (g.id != selectedGameId) {
+                        selectedGameId = g.id
+                        rooms = emptyList()
+                        roomsLoaded = false
+                        lobbyError = ""
+                        error = ""
+                        refreshTick++
+                    }
+                },
+            )
             OnlineIdentityCard(nick = nick, onEditNick = { editNick = true })
             JoinRoomCodeCard(
+                game = selectedGame,
                 code = codeInput,
                 onCodeChange = { codeInput = it },
                 joining = joiningCode.isNotBlank(),
@@ -324,6 +404,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                 Text(error, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
             }
             CreateRoomCard(
+                game = selectedGame,
                 nick = nick,
                 mode = creatingMode,
                 onModeChange = { creatingMode = it },
@@ -333,7 +414,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                 onCreate = { createRoom() },
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("房间大厅", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text("${selectedGame.label} · 房间大厅", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 if (rooms.isNotEmpty()) {
                     Box(
                         Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
@@ -346,7 +427,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                 TextButton({ refreshTick++ }, enabled = !busy) { Text("刷新") }
             }
             if (rooms.isEmpty()) {
-                EmptyLobbyCard(loading = !roomsLoaded)
+                EmptyLobbyCard(game = selectedGame, loading = !roomsLoaded)
             } else {
                 rooms.forEach { item ->
                     LobbyRoomCard(
@@ -375,28 +456,50 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
         return
     }
 
+    val roomGame = BoardOnlineGame.fromId(cur?.game) ?: selectedGame
     val statusText = when {
         cur == null -> "正在连接房间…"
         cur.status == "waiting" -> "等待加入 · 还缺 ${cur.missing} 人"
         cur.status == "playing" -> when {
-            cur.isMyTurn -> "轮到你落子（${if (cur.yourSide == 1) "黑队" else "白队"}）"
-            cur.yourSide == cur.turn -> "队友 ${cur.turnName.ifBlank { "队友" }} 落子中…"
-            else -> "等待 ${cur.turnName.ifBlank { "对方" }} 落子…"
+            cur.isMyTurn -> "轮到你${roomGame.action}（${roomGame.sideName(cur.yourSide)}${if (cur.teamSize > 1) "队" else ""}）"
+            cur.yourSide == cur.turn -> "队友 ${cur.turnName.ifBlank { "队友" }} ${roomGame.action}中…"
+            else -> "等待 ${cur.turnName.ifBlank { "对方" }} ${roomGame.action}…"
         }
-        cur.status == "finished" -> when (outcome) {
-            GomokuOutcome.DRAW -> "棋盘下满，平局"
-            GomokuOutcome.XJTU_WIN -> if (cur.teamSize > 1) "我方获胜！五子连珠" else "你赢了！五子连珠"
-            GomokuOutcome.SJTU_WIN -> if (cur.teamSize > 1) "对方获胜，再来一局" else "对方赢了，再来一局"
-            else -> "对局结束"
+        cur.status == "finished" -> when (cur.winner) {
+            0 -> "平局"
+            cur.yourSide -> if (cur.teamSize > 1) "我方获胜！" else "你赢了！"
+            else -> if (cur.teamSize > 1) "对方获胜，再来一局" else "对方赢了，再来一局"
         }
         cur.status == "cancelled" -> "房间已关闭"
         else -> ""
     }
 
+    fun sendMove(x: Int, y: Int, toX: Int? = null, toY: Int? = null) {
+        val now = room ?: return
+        if (sending) return
+        sending = true
+        error = ""
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                GamesApi.roomMove(now.code, uid, now.seq, x, y, toX, toY)
+            }
+            res.onFailure { e ->
+                val code = e.message.orEmpty()
+                if (code != "seq_conflict" && code != "not_your_turn") {
+                    error = "${roomGame.action}失败：${roomError(code)}"
+                }
+            }
+            withContext(Dispatchers.IO) { GamesApi.roomState(now.code, uid) }.onSuccess { st ->
+                if (roomCode == now.code) room = st
+            }
+            sending = false
+        }
+    }
+
     GameShell(
-        "五子棋 · 房间 ${roomCode.orEmpty()}",
+        "${roomGame.label} · 房间 ${roomCode.orEmpty()}",
         { leaveRoom() },
-        if (cur?.status == "waiting") "满员自动开局 · 30 分钟无活动失效" else "退出视为认输",
+        if (cur?.status == "waiting") "满员自动开局 · 30 分钟无活动失效" else roomGame.help,
         trailing = {
             val r = cur
             if (r != null && r.status == "playing") {
@@ -409,14 +512,14 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
     ) {
         val r = cur
         if (r == null || r.status == "waiting") {
-            RoomHeroCard(room = r, roomCode = roomCode.orEmpty())
-            if (r != null) WaitingRoster(r)
+            RoomHeroCard(game = roomGame, room = r, roomCode = roomCode.orEmpty())
+            if (r != null) WaitingRoster(r, roomGame)
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatChip(
                     "我执",
-                    if (r.teamSize > 1) "${if (r.yourSide == 1) "黑队" else "白队"} · 座位 ${r.yourSeat + 1}/${r.maxPlayers}"
-                    else if (r.yourSide == 1) "黑（先手）" else "白（后手）",
+                    if (r.teamSize > 1) "${roomGame.sideName(r.yourSide)}队 · 座位 ${r.yourSeat + 1}/${r.maxPlayers}"
+                    else "${roomGame.sideName(r.yourSide)}（${if (r.yourSide == 1) "先手" else "后手"}）",
                     Modifier.weight(1f),
                 )
                 StatChip("手数", r.moves.size.toString(), Modifier.weight(1f))
@@ -432,7 +535,7 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    if (!finished) StoneDot(if (r.yourSide == 1) 1 else 2, 18.dp)
+                    if (!finished) OnlineSideDot(roomGame, r.yourSide, 18.dp)
                     Text(
                         statusText,
                         fontWeight = FontWeight.Bold,
@@ -441,77 +544,67 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            Canvas(
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFFE2C88F))
-                    .pointerInput(Unit) {
-                        detectTapGestures { offset ->
-                            val now = room ?: return@detectTapGestures
-                            if (now.status != "playing" || sending || !now.isMyTurn) return@detectTapGestures
-                            val cell = size.width / GOMOKU_BOARD_SIZE.toFloat()
-                            val pad = cell / 2f
-                            val col = ((offset.x - pad) / cell).roundToInt()
-                            val row = ((offset.y - pad) / cell).roundToInt()
-                            if (row in 0 until GOMOKU_BOARD_SIZE && col in 0 until GOMOKU_BOARD_SIZE && board.isEmpty(row, col)) {
-                                sending = true
-                                error = ""
-                                scope.launch {
-                                    val res = withContext(Dispatchers.IO) { GamesApi.roomMove(now.code, uid, now.seq, col, row) }
-                                    res.onFailure { e ->
-                                        val code = e.message.orEmpty()
-                                        if (code != "seq_conflict" && code != "not_your_turn") error = "落子失败：${roomError(code)}"
-                                    }
-                                    withContext(Dispatchers.IO) { GamesApi.roomState(now.code, uid) }.onSuccess { st ->
-                                        if (roomCode == now.code) room = st
-                                    }
-                                    sending = false
+            val playable = r.status == "playing" && !sending && r.isMyTurn
+            if (roomGame == BoardOnlineGame.GO) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton({ sendMove(-1, -1) }, enabled = playable) { Text("虚手") }
+                }
+            }
+            when (roomGame) {
+                BoardOnlineGame.GOMOKU -> OnlineGomokuBoard(
+                    board = gomokuBoard,
+                    enabled = playable,
+                    version = version,
+                    onTap = { row, col ->
+                        if (gomokuBoard.isEmpty(row, col)) sendMove(col, row)
+                    },
+                )
+                BoardOnlineGame.GO -> OnlineGoBoard(
+                    board = goBoard,
+                    enabled = playable,
+                    version = version,
+                    onTap = { x, y -> sendMove(x, y) },
+                )
+                BoardOnlineGame.XIANGQI -> OnlineXiangqiBoard(
+                    board = xqBoard,
+                    selected = xqSelected,
+                    targets = xqTargets,
+                    lastMove = r.moves.lastOrNull(),
+                    enabled = playable,
+                    version = version,
+                    onTap = { x, y ->
+                        if (playable) {
+                            val from = xqSelected
+                            val tapped = Position(x, y)
+                            if (from != null && xqTargets.any { it.x == x && it.y == y }) {
+                                xqSelected = null
+                                xqTargets = emptyList()
+                                sendMove(from.x, from.y, x, y)
+                            } else {
+                                val piece = xqBoard.getPieceByPosition(x, y)
+                                val mine = if (r.yourSide == 1) Piece.isRed(piece) else Piece.isBlack(piece)
+                                if (Piece.isValid(piece) && mine) {
+                                    val sideKing = if (r.yourSide == 1) Piece.WSHUAI else Piece.BJIANG
+                                    xqSelected = tapped
+                                    xqTargets = Rule.PossibleToPositions(piece, x, y, xqBoard)
+                                        .filter { Rule.isLegalMove(sideKing, Move(Position(x, y), it), xqBoard) }
+                                    haptics.tick()
+                                } else {
+                                    xqSelected = null
+                                    xqTargets = emptyList()
                                 }
+                                version++
                             }
                         }
                     },
-            ) {
-                val tick = version
-                val cell = size.width / GOMOKU_BOARD_SIZE.toFloat()
-                val pad = cell / 2f
-                val lineColor = Color(0xFF7A5A2E)
-                for (i in 0 until GOMOKU_BOARD_SIZE) {
-                    val p = pad + i * cell
-                    drawLine(lineColor, Offset(pad, p), Offset(pad + (GOMOKU_BOARD_SIZE - 1) * cell, p), strokeWidth = 1.2.dp.toPx())
-                    drawLine(lineColor, Offset(p, pad), Offset(p, pad + (GOMOKU_BOARD_SIZE - 1) * cell), strokeWidth = 1.2.dp.toPx())
-                }
-                for ((sr, sc) in listOf(3 to 3, 3 to 11, 7 to 7, 11 to 3, 11 to 11)) {
-                    drawCircle(lineColor, radius = cell * 0.11f, center = Offset(pad + sc * cell, pad + sr * cell))
-                }
-                val last = board.lastMove()
-                for (row in 0 until GOMOKU_BOARD_SIZE) for (col in 0 until GOMOKU_BOARD_SIZE) {
-                    val stone = board.stoneAt(row, col)
-                    if (stone == GOMOKU_EMPTY) continue
-                    val center = Offset(pad + col * cell, pad + row * cell)
-                    val radius = cell * 0.42f
-                    val brush = if (stone == GOMOKU_XJTU) {
-                        Brush.radialGradient(
-                            listOf(Color(0xFF606060), Color(0xFF101010)),
-                            center = center - Offset(radius * 0.28f, radius * 0.28f),
-                            radius = radius * 1.6f,
-                        )
-                    } else {
-                        Brush.radialGradient(
-                            listOf(Color.White, Color(0xFFD0D0D0)),
-                            center = center - Offset(radius * 0.28f, radius * 0.28f),
-                            radius = radius * 1.6f,
-                        )
-                    }
-                    drawCircle(brush = brush, radius = radius, center = center)
-                    if (last != null && last.first == row && last.second == col) {
-                        drawCircle(
-                            color = if (stone == GOMOKU_XJTU) Color(0xFF6DAFFD) else Color(0xFFD64545),
-                            radius = cell * 0.1f,
-                            center = center,
-                        )
-                    }
-                }
-                // 让 Canvas 在棋盘版本变化时重绘
-                if (tick < 0) drawCircle(Color.Transparent, 0f, Offset.Zero)
+                )
+                BoardOnlineGame.TIC -> OnlineTicBoard(
+                    cells = ticCells,
+                    enabled = playable,
+                    onTap = { x, y ->
+                        if (ticCells.getOrNull(y * 3 + x) == 0) sendMove(x, y)
+                    },
+                )
             }
             if (r.status == "finished" || r.status == "cancelled") {
                 Button({ leaveRoom() }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("回到大厅") }
@@ -524,6 +617,333 @@ internal fun GomokuOnlineScreen(onBack: () -> Unit) {
 }
 
 private fun modeLabel(maxPlayers: Int): String = if (maxPlayers >= 6) "3V3" else "1V1"
+
+@Composable
+private fun GameSelectorRow(selected: BoardOnlineGame, onSelect: (BoardOnlineGame) -> Unit) {
+    val dark = LocalIsDarkTheme.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BoardOnlineGame.entries.forEach { g ->
+            val isSelected = g == selected
+            val shape = RoundedCornerShape(50)
+            val idleBg = if (dark) Color(0xFF232832) else Color.White
+            Row(
+                Modifier.clip(shape)
+                    .background(
+                        if (isSelected) Brush.linearGradient(listOf(g.accent, g.accent.copy(alpha = 0.82f)))
+                        else Brush.linearGradient(listOf(idleBg, idleBg)),
+                    )
+                    .border(
+                        1.dp,
+                        if (isSelected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        shape,
+                    )
+                    .clickable { onSelect(g) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                GameAppIcon(g.art, size = 22.dp, shadow = false)
+                Text(
+                    g.label,
+                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineSideDot(game: BoardOnlineGame, side: Int, size: Dp = 18.dp) {
+    when (game) {
+        BoardOnlineGame.GOMOKU, BoardOnlineGame.GO -> StoneDot(side, size)
+        BoardOnlineGame.XIANGQI -> Box(
+            Modifier.size(size).clip(CircleShape)
+                .background(if (side == 1) Color(0xFFC81E1E) else Color(0xFF232327)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (side == 1) "帅" else "将",
+                color = Color.White,
+                fontSize = (size.value * 0.48f).sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        BoardOnlineGame.TIC -> Text(
+            if (side == 1) "✕" else "○",
+            color = if (side == 1) OnlineBlue else MaterialTheme.colorScheme.onSurface,
+            fontSize = (size.value * 0.9f).sp,
+            fontWeight = FontWeight.Black,
+        )
+    }
+}
+
+@Composable
+private fun OnlineGomokuBoard(
+    board: GomokuBoard,
+    enabled: Boolean,
+    version: Int,
+    onTap: (row: Int, col: Int) -> Unit,
+) {
+    Canvas(
+        Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFFE2C88F))
+            .pointerInput(enabled) {
+                detectTapGestures { offset ->
+                    if (!enabled) return@detectTapGestures
+                    val cell = size.width / GOMOKU_BOARD_SIZE.toFloat()
+                    val pad = cell / 2f
+                    val col = ((offset.x - pad) / cell).roundToInt()
+                    val row = ((offset.y - pad) / cell).roundToInt()
+                    if (row in 0 until GOMOKU_BOARD_SIZE && col in 0 until GOMOKU_BOARD_SIZE) {
+                        onTap(row, col)
+                    }
+                }
+            },
+    ) {
+        val tick = version
+        val cell = size.width / GOMOKU_BOARD_SIZE.toFloat()
+        val pad = cell / 2f
+        val lineColor = Color(0xFF7A5A2E)
+        for (i in 0 until GOMOKU_BOARD_SIZE) {
+            val p = pad + i * cell
+            drawLine(lineColor, Offset(pad, p), Offset(pad + (GOMOKU_BOARD_SIZE - 1) * cell, p), strokeWidth = 1.2.dp.toPx())
+            drawLine(lineColor, Offset(p, pad), Offset(p, pad + (GOMOKU_BOARD_SIZE - 1) * cell), strokeWidth = 1.2.dp.toPx())
+        }
+        for ((sr, sc) in listOf(3 to 3, 3 to 11, 7 to 7, 11 to 3, 11 to 11)) {
+            drawCircle(lineColor, radius = cell * 0.11f, center = Offset(pad + sc * cell, pad + sr * cell))
+        }
+        val last = board.lastMove()
+        for (row in 0 until GOMOKU_BOARD_SIZE) for (col in 0 until GOMOKU_BOARD_SIZE) {
+            val stone = board.stoneAt(row, col)
+            if (stone == GOMOKU_EMPTY) continue
+            val center = Offset(pad + col * cell, pad + row * cell)
+            val radius = cell * 0.42f
+            val brush = if (stone == GOMOKU_XJTU) {
+                Brush.radialGradient(
+                    listOf(Color(0xFF606060), Color(0xFF101010)),
+                    center = center - Offset(radius * 0.28f, radius * 0.28f),
+                    radius = radius * 1.6f,
+                )
+            } else {
+                Brush.radialGradient(
+                    listOf(Color.White, Color(0xFFD0D0D0)),
+                    center = center - Offset(radius * 0.28f, radius * 0.28f),
+                    radius = radius * 1.6f,
+                )
+            }
+            drawCircle(brush = brush, radius = radius, center = center)
+            if (last != null && last.first == row && last.second == col) {
+                drawCircle(
+                    color = if (stone == GOMOKU_XJTU) Color(0xFF6DAFFD) else Color(0xFFD64545),
+                    radius = cell * 0.1f,
+                    center = center,
+                )
+            }
+        }
+        if (tick < 0) drawCircle(Color.Transparent, 0f, Offset.Zero)
+    }
+}
+
+@Composable
+private fun OnlineGoBoard(
+    board: GoBoard,
+    enabled: Boolean,
+    version: Int,
+    onTap: (x: Int, y: Int) -> Unit,
+) {
+    Canvas(
+        Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFFD9B87C))
+            .pointerInput(enabled) {
+                detectTapGestures { offset ->
+                    if (!enabled) return@detectTapGestures
+                    val cell = size.width / 9.6f
+                    val pad = cell * 0.8f
+                    val x = ((offset.x - pad) / cell).roundToInt()
+                    val y = ((offset.y - pad) / cell).roundToInt()
+                    if (x in 0..8 && y in 0..8) onTap(x, y)
+                }
+            },
+    ) {
+        val tick = version
+        val cell = size.width / 9.6f
+        val pad = cell * 0.8f
+        val lineColor = Color(0xFF5D4220)
+        val stroke = 1.1.dp.toPx()
+        for (i in 0..8) {
+            val q = pad + i * cell
+            drawLine(lineColor, Offset(pad, q), Offset(pad + 8 * cell, q), strokeWidth = stroke)
+            drawLine(lineColor, Offset(q, pad), Offset(q, pad + 8 * cell), strokeWidth = stroke)
+        }
+        for ((sx, sy) in listOf(2 to 2, 2 to 6, 4 to 4, 6 to 2, 6 to 6)) {
+            drawCircle(lineColor, radius = cell * 0.08f, center = Offset(pad + sx * cell, pad + sy * cell))
+        }
+        val last = board.lastMove
+        for (y in 0..8) for (x in 0..8) {
+            val stone = board.stoneAt(x, y)
+            if (stone == Stone.EMPTY) continue
+            val center = Offset(pad + x * cell, pad + y * cell)
+            val radius = cell * 0.44f
+            val brush = if (stone == Stone.BLACK) {
+                Brush.radialGradient(
+                    listOf(Color(0xFF5A5A5A), Color(0xFF0E0E0E)),
+                    center = center - Offset(radius * 0.3f, radius * 0.3f),
+                    radius = radius * 1.6f,
+                )
+            } else {
+                Brush.radialGradient(
+                    listOf(Color.White, Color(0xFFCFCFCF)),
+                    center = center - Offset(radius * 0.3f, radius * 0.3f),
+                    radius = radius * 1.6f,
+                )
+            }
+            drawCircle(brush = brush, radius = radius, center = center)
+            if (last != null && last.x == x && last.y == y) {
+                drawCircle(
+                    color = if (stone == Stone.BLACK) Color(0xFF6DAFFD) else Color(0xFFD64545),
+                    radius = cell * 0.09f,
+                    center = center,
+                )
+            }
+        }
+        if (tick < 0) drawCircle(Color.Transparent, 0f, Offset.Zero)
+    }
+}
+
+@Composable
+private fun OnlineXiangqiBoard(
+    board: Board,
+    selected: Position?,
+    targets: List<Position>,
+    lastMove: GamesApi.RoomMove?,
+    enabled: Boolean,
+    version: Int,
+    onTap: (x: Int, y: Int) -> Unit,
+) {
+    val textMeasurer = rememberTextMeasurer()
+    Canvas(
+        Modifier.fillMaxWidth().aspectRatio(0.9f).clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFFF1D9A8))
+            .pointerInput(enabled, selected, targets, version) {
+                detectTapGestures { offset ->
+                    if (!enabled) return@detectTapGestures
+                    val cell = min(size.width / 9.1f, size.height / 10.1f)
+                    val padX = (size.width - cell * 8f) / 2f
+                    val padY = (size.height - cell * 9f) / 2f
+                    val x = ((offset.x - padX) / cell).roundToInt()
+                    val y = ((offset.y - padY) / cell).roundToInt()
+                    if (x in 0..8 && y in 0..9) onTap(x, y)
+                }
+            },
+    ) {
+        val tick = version
+        val cell = min(size.width / 9.1f, size.height / 10.1f)
+        val padX = (size.width - cell * 8f) / 2f
+        val padY = (size.height - cell * 9f) / 2f
+        val line = Color(0xFF7A4D22)
+        val stroke = 1.4.dp.toPx()
+        fun p(x: Int, y: Int) = Offset(padX + x * cell, padY + y * cell)
+        for (y in 0..9) drawLine(line, p(0, y), p(8, y), strokeWidth = stroke)
+        for (x in 0..8) {
+            if (x == 0 || x == 8) {
+                drawLine(line, p(x, 0), p(x, 9), strokeWidth = stroke)
+            } else {
+                drawLine(line, p(x, 0), p(x, 4), strokeWidth = stroke)
+                drawLine(line, p(x, 5), p(x, 9), strokeWidth = stroke)
+            }
+        }
+        drawRect(line, topLeft = p(0, 0), size = androidx.compose.ui.geometry.Size(cell * 8f, cell * 9f), style = Stroke(stroke * 1.4f))
+        drawLine(line, p(3, 0), p(5, 2), strokeWidth = stroke)
+        drawLine(line, p(5, 0), p(3, 2), strokeWidth = stroke)
+        drawLine(line, p(3, 7), p(5, 9), strokeWidth = stroke)
+        drawLine(line, p(5, 7), p(3, 9), strokeWidth = stroke)
+        val riverColor = line.copy(alpha = 0.7f)
+        val riverStyle = TextStyle(fontSize = (cell * 0.42f).toSp(), color = riverColor, fontWeight = FontWeight.Bold)
+        val leftLayout = textMeasurer.measure("楚河", riverStyle)
+        val rightLayout = textMeasurer.measure("汉界", riverStyle)
+        drawText(leftLayout, topLeft = Offset(p(2, 4).x - leftLayout.size.width / 2f, p(0, 4).y + cell * 0.5f - leftLayout.size.height / 2f))
+        drawText(rightLayout, topLeft = Offset(p(6, 4).x - rightLayout.size.width / 2f, p(0, 4).y + cell * 0.5f - rightLayout.size.height / 2f))
+        for (t in targets) {
+            val center = p(t.x, t.y)
+            if (board.getPieceByPosition(t.x, t.y) == Piece.EMPTY) {
+                drawCircle(Color(0xFF2E9B6E).copy(alpha = 0.55f), radius = cell * 0.14f, center = center)
+            } else {
+                drawCircle(Color(0xFF2E9B6E).copy(alpha = 0.75f), radius = cell * 0.48f, center = center, style = Stroke(stroke * 1.6f))
+            }
+        }
+        val pieceStyleSize = (cell * 0.54f).toSp()
+        for (y in 0..9) for (x in 0..8) {
+            val piece = board.getPieceByPosition(x, y)
+            if (piece == Piece.EMPTY) continue
+            val center = p(x, y)
+            val radius = cell * 0.42f
+            val red = Piece.isRed(piece)
+            drawCircle(Color(0xFFFFF6E3), radius = radius, center = center)
+            drawCircle(if (red) Color(0xFFB8322A) else Color(0xFF2C2C31), radius = radius * 0.82f, center = center, style = Stroke(stroke * 1.5f))
+            if (selected?.x == x && selected.y == y) {
+                drawCircle(Color(0xFF6DAFFD), radius = radius * 1.08f, center = center, style = Stroke(stroke * 2.2f))
+            }
+            if (lastMove?.toX == x && lastMove.toY == y) {
+                drawCircle(Color(0xFF2E9B6E), radius = cell * 0.07f, center = Offset(center.x + radius * 0.72f, center.y - radius * 0.72f))
+            }
+            val layout = textMeasurer.measure(
+                Piece.getNameByValue(piece).toString(),
+                TextStyle(
+                    fontSize = pieceStyleSize,
+                    fontWeight = FontWeight.Bold,
+                    color = if (red) Color(0xFFB8322A) else Color(0xFF232327),
+                ),
+            )
+            drawText(layout, topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f))
+        }
+        if (tick < 0) drawCircle(Color.Transparent, 0f, Offset.Zero)
+    }
+}
+
+@Composable
+private fun OnlineTicBoard(
+    cells: List<Int>,
+    enabled: Boolean,
+    onTap: (x: Int, y: Int) -> Unit,
+) {
+    val dark = LocalIsDarkTheme.current
+    Column(
+        Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp))
+            .background(if (dark) Color(0xFF1D222B) else Color(0xFFEEF2F7))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (r in 0 until 3) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (c in 0 until 3) {
+                    val index = r * 3 + c
+                    val value = cells.getOrElse(index) { 0 }
+                    Surface(
+                        onClick = { onTap(c, r) },
+                        enabled = enabled && value == 0,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (value == 0) MaterialTheme.colorScheme.surface
+                        else if (dark) Color(0xFF223044) else Color(0xFFEAF3FF),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            when (value) {
+                                1 -> Text("✕", fontSize = 42.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFF8FBEFF) else Color(0xFF2F6FD6))
+                                2 -> Text("○", fontSize = 40.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFFF3F5F8) else Color(0xFF17181B))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun OnlineAvatar(
@@ -664,6 +1084,7 @@ private fun SixDigitCodeField(
 
 @Composable
 private fun JoinRoomCodeCard(
+    game: BoardOnlineGame,
     code: String,
     onCodeChange: (String) -> Unit,
     joining: Boolean,
@@ -677,7 +1098,7 @@ private fun JoinRoomCodeCard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GameAppIcon(GameArt.GOMOKU, size = 38.dp, shadow = false)
+            GameAppIcon(game.art, size = 38.dp, shadow = false)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("输入房间号加入", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("6 位数字", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp)
@@ -759,6 +1180,7 @@ private fun ModeChoiceCard(
 
 @Composable
 private fun CreateRoomCard(
+    game: BoardOnlineGame,
     nick: String,
     mode: Int,
     onModeChange: (Int) -> Unit,
@@ -786,7 +1208,7 @@ private fun CreateRoomCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ModeChoiceCard(
                     title = "1V1",
-                    subtitle = "2 人 · 黑方先手",
+                    subtitle = "2 人 · ${game.sideName(1)}先手",
                     selected = mode == 2,
                     colors = listOf(OnlineBlue, Color(0xFF1E5FD6)),
                     modifier = Modifier.weight(1f),
@@ -823,7 +1245,7 @@ private fun CreateRoomCard(
 }
 
 @Composable
-private fun EmptyLobbyCard(loading: Boolean) {
+private fun EmptyLobbyCard(game: BoardOnlineGame, loading: Boolean) {
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -835,7 +1257,7 @@ private fun EmptyLobbyCard(loading: Boolean) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GameAppIcon(GameArt.GOMOKU, size = 56.dp, shadow = false)
+            GameAppIcon(game.art, size = 56.dp, shadow = false)
             Text(
                 if (loading) "正在加载房间…" else "还没有空房间",
                 fontSize = 14.sp,
@@ -861,6 +1283,7 @@ private fun LobbyRoomCard(
     val interaction = remember { MutableInteractionSource() }
     val press = rememberGameCardPress(interaction)
     val pressFade = rememberCardPressFade(interaction)
+    val roomGame = BoardOnlineGame.fromId(room.game) ?: BoardOnlineGame.GOMOKU
     val isTeam = room.maxPlayers >= 6
     val accentStart = if (isTeam) Color(0xFF8B5CF6) else OnlineBlue
     val accentEnd = if (isTeam) Color(0xFF6D28D9) else Color(0xFF1E5FD6)
@@ -907,7 +1330,7 @@ private fun LobbyRoomCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "房主 ${room.hostName} · 房间 ${room.code}",
+                        "${roomGame.label} · 房主 ${room.hostName} · 房间 ${room.code}",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -976,13 +1399,13 @@ private fun LobbyRoomCard(
 }
 
 @Composable
-private fun RoomHeroCard(room: GamesApi.RoomState?, roomCode: String) {
+private fun RoomHeroCard(game: BoardOnlineGame, room: GamesApi.RoomState?, roomCode: String) {
     val maxPlayers = room?.maxPlayers ?: 2
     val playerCount = room?.playerCount ?: 1
     val missing = (maxPlayers - playerCount).coerceAtLeast(0)
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(OnlineBlue, Color(0xFF6D5EF7)))),
+            .background(Brush.linearGradient(listOf(game.accent, Color(0xFF6D5EF7)))),
     ) {
         Canvas(Modifier.matchParentSize()) {
             val step = 30.dp.toPx()
@@ -1004,11 +1427,19 @@ private fun RoomHeroCard(room: GamesApi.RoomState?, roomCode: String) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
+                    game.label,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.24f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                Text(
                     modeLabel(maxPlayers),
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.20f))
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
                 Text(
@@ -1018,6 +1449,7 @@ private fun RoomHeroCard(room: GamesApi.RoomState?, roomCode: String) {
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
             }
             Spacer(Modifier.height(2.dp))
@@ -1041,20 +1473,20 @@ private fun RoomHeroCard(room: GamesApi.RoomState?, roomCode: String) {
 }
 
 @Composable
-private fun TeamRosterHeader(title: String, subtitle: String, black: Boolean) {
+private fun TeamRosterHeader(game: BoardOnlineGame, side: Int, title: String, subtitle: String) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        StoneDot(if (black) 1 else 2, 18.dp)
+        OnlineSideDot(game, side, 18.dp)
         Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun WaitingRoster(room: GamesApi.RoomState) {
+private fun WaitingRoster(room: GamesApi.RoomState, game: BoardOnlineGame) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -1063,21 +1495,21 @@ private fun WaitingRoster(room: GamesApi.RoomState) {
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (room.teamSize <= 1) {
-                val black = room.players.firstOrNull { it.seat == 0 }
-                val white = room.players.firstOrNull { it.seat == 1 }
-                RosterSlot("黑方 · 先手", black?.name, black?.you == true, black?.host == true, SeatGradients[0], stoneSide = 1)
-                RosterSlot("白方 · 后手", white?.name, white?.you == true, white?.host == true, SeatGradients[1], stoneSide = 2)
+                val first = room.players.firstOrNull { it.seat == 0 }
+                val second = room.players.firstOrNull { it.seat == 1 }
+                RosterSlot("${game.sideName(1)}方 · 先手", first?.name, first?.you == true, first?.host == true, SeatGradients[0], game = game, side = 1)
+                RosterSlot("${game.sideName(2)}方 · 后手", second?.name, second?.you == true, second?.host == true, SeatGradients[1], game = game, side = 2)
             } else {
-                TeamRosterHeader("黑队", "先手", black = true)
+                TeamRosterHeader(game, 1, "${game.sideName(1)}队", "先手")
                 listOf(0, 2, 4).forEach { seat ->
                     val p = room.players.firstOrNull { it.seat == seat }
-                    RosterSlot("黑队 ${seat / 2 + 1} 号位", p?.name, p?.you == true, p?.host == true, SeatGradients[seat % SeatGradients.size])
+                    RosterSlot("${game.sideName(1)}队 ${seat / 2 + 1} 号位", p?.name, p?.you == true, p?.host == true, SeatGradients[seat % SeatGradients.size])
                 }
                 Spacer(Modifier.height(2.dp))
-                TeamRosterHeader("白队", "后手", black = false)
+                TeamRosterHeader(game, 2, "${game.sideName(2)}队", "后手")
                 listOf(1, 3, 5).forEach { seat ->
                     val p = room.players.firstOrNull { it.seat == seat }
-                    RosterSlot("白队 ${(seat + 1) / 2} 号位", p?.name, p?.you == true, p?.host == true, SeatGradients[seat % SeatGradients.size])
+                    RosterSlot("${game.sideName(2)}队 ${(seat + 1) / 2} 号位", p?.name, p?.you == true, p?.host == true, SeatGradients[seat % SeatGradients.size])
                 }
             }
         }
@@ -1091,7 +1523,8 @@ private fun RosterSlot(
     you: Boolean,
     host: Boolean,
     colors: List<Color>,
-    stoneSide: Int? = null,
+    game: BoardOnlineGame? = null,
+    side: Int? = null,
 ) {
     val dark = LocalIsDarkTheme.current
     val filled = !name.isNullOrBlank()
@@ -1106,7 +1539,7 @@ private fun RosterSlot(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (stoneSide != null) StoneDot(stoneSide, 26.dp) else OnlineAvatar(name, 34.dp, colors)
+        if (side != null && game != null) OnlineSideDot(game, side, 26.dp) else OnlineAvatar(name, 34.dp, colors)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
@@ -1132,6 +1565,13 @@ private fun roomError(code: String?): String = when (code) {
     "not_your_turn" -> "还没轮到你"
     "seq_conflict" -> "局面已更新，请按最新棋盘落子"
     "not_playing" -> "对局未开始或已结束"
+    "bad_point" -> "落点不合法"
+    "cell_taken" -> "这个位置已经有棋子了"
+    "suicide" -> "不能下自杀手"
+    "ko" -> "打劫禁着：不能马上提回"
+    "illegal_move" -> "这步棋不合规则"
+    "self_check" -> "不能送将"
+    "bad_state" -> "棋局状态异常，请重新开局"
     "timeout" -> "网络超时，稍后重试"
     "failed to connect to" -> "网络连接失败，稍后重试"
     else -> "网络开小差了，稍后重试"

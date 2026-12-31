@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.games.GameCloud
 import com.openschedule.app.go.GoAi
 import com.openschedule.app.go.GoGameState
 import com.openschedule.app.go.GoPhase
@@ -53,6 +54,11 @@ internal fun GoGameScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val haptics = rememberGameHaptics()
+    var online by rememberSaveable { mutableStateOf(false) }
+    if (online) {
+        BoardOnlineScreen(BoardOnlineGame.GO, onBack = { online = false })
+        return
+    }
     val state = remember { GoGameState(9) }
     var version by remember { mutableIntStateOf(0) }
     var aiMode by rememberSaveable { mutableStateOf(true) }
@@ -155,6 +161,9 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = aiMode, onClick = { if (!aiMode) { aiMode = true; reset() } }, label = { Text("人机对战") })
             FilterChip(selected = !aiMode, onClick = { if (aiMode) { aiMode = false; reset() } }, label = { Text("双人同屏") })
+            if (GameCloud.enabled) {
+                FilterChip(selected = online, onClick = { online = true }, label = { Text("联机对战") })
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatChip("轮到", if (phase == GoPhase.PLAYING) {

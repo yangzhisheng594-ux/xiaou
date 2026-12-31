@@ -338,12 +338,379 @@ async function handleMinigameAdminReview(request, env) {
   return json({ ok: true, id, status: nextStatus });
 }
 
-/* ------------------------------ 联机房间（通用容量，五子棋 1V1 / 3V3） ------------------------------ */
+/* ------------------------------ 棋类联机规则（围棋 / 象棋 / 井字棋） ------------------------------ */
+
+const GO_SIZE = 9;
+const GO_KOMI_STONES = 3.75;
+
+function goNeighborIndexes(idx) {
+  const x = idx % GO_SIZE;
+  const y = Math.floor(idx / GO_SIZE);
+  const out = [];
+  if (x > 0) out.push(idx - 1);
+  if (x < GO_SIZE - 1) out.push(idx + 1);
+  if (y > 0) out.push(idx - GO_SIZE);
+  if (y < GO_SIZE - 1) out.push(idx + GO_SIZE);
+  return out;
+}
+
+function goGroup(cells, start) {
+  const color = cells[start];
+  const group = new Set([start]);
+  const liberties = new Set();
+  const stack = [start];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const n of goNeighborIndexes(cur)) {
+      if (cells[n] === 0) liberties.add(n);
+      else if (cells[n] === color && !group.has(n)) {
+        group.add(n);
+        stack.push(n);
+      }
+    }
+  }
+  return { group, liberties };
+}
+
+export function goApplyMove(cells, x, y, side) {
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= GO_SIZE || y < 0 || y >= GO_SIZE) {
+    return { error: 'bad_point' };
+  }
+  const idx = y * GO_SIZE + x;
+  if (cells[idx] !== 0) return { error: 'cell_taken' };
+  const next = cells.slice();
+  next[idx] = side;
+  const opp = 3 - side;
+  let captured = 0;
+  for (const n of goNeighborIndexes(idx)) {
+    if (next[n] !== opp) continue;
+    const g = goGroup(next, n);
+    if (g.liberties.size === 0) {
+      for (const i of g.group) {
+        next[i] = 0;
+        captured++;
+      }
+    }
+  }
+  if (goGroup(next, idx).liberties.size === 0) return { error: 'suicide' };
+  return { cells: next, captured };
+}
+
+export function goBoardFromMoves(moves) {
+  let cells = new Array(GO_SIZE * GO_SIZE).fill(0);
+  const history = new Set([cells.join('')]);
+  for (const m of moves) {
+    if (!Array.isArray(m) || m.length < 3) return { error: 'bad_point' };
+    const [x, y, side] = m;
+    if (side !== 1 && side !== 2) return { error: 'bad_point' };
+    if (x === -1 && y === -1) continue;
+    const res = goApplyMove(cells, x, y, side);
+    if (res.error) return { error: res.error };
+    const key = res.cells.join('');
+    if (history.has(key)) return { error: 'ko' };
+    history.add(key);
+    cells = res.cells;
+  }
+  return { cells, history };
+}
+
+export function goAreaScore(cells) {
+  let blackStones = 0;
+  let whiteStones = 0;
+  for (const v of cells) {
+    if (v === 1) blackStones++;
+    else if (v === 2) whiteStones++;
+  }
+  const visited = new Array(GO_SIZE * GO_SIZE).fill(false);
+  let blackTerritory = 0;
+  let whiteTerritory = 0;
+  for (let i = 0; i < cells.length; i++) {
+    if (visited[i] || cells[i] !== 0) continue;
+    let size = 0;
+    let touchesBlack = false;
+    let touchesWhite = false;
+    const stack = [i];
+    visited[i] = true;
+    while (stack.length) {
+      const cur = stack.pop();
+      size++;
+      for (const n of goNeighborIndexes(cur)) {
+        const v = cells[n];
+        if (v === 0) {
+          if (!visited[n]) {
+            visited[n] = true;
+            stack.push(n);
+          }
+        } else if (v === 1) touchesBlack = true;
+        else if (v === 2) touchesWhite = true;
+      }
+    }
+    if (touchesBlack && !touchesWhite) blackTerritory += size;
+    else if (touchesWhite && !touchesBlack) whiteTerritory += size;
+  }
+  const blackFinal = blackStones + blackTerritory - GO_KOMI_STONES;
+  const whiteFinal = whiteStones + whiteTerritory;
+  return {
+    blackArea: blackStones + blackTerritory,
+    whiteArea: whiteStones + whiteTerritory,
+    blackFinal,
+    whiteFinal,
+    winner: blackFinal > whiteFinal ? 1 : 2,
+  };
+}
+
+const XQ_W = 9;
+const XQ_H = 10;
+const XQ_K = 1;
+const XQ_A = 2;
+const XQ_B = 3;
+const XQ_N = 4;
+const XQ_R = 5;
+const XQ_C = 6;
+const XQ_P = 7;
+const XQ_K_BLACK = 8;
+const XQ_A_BLACK = 9;
+const XQ_B_BLACK = 10;
+const XQ_N_BLACK = 11;
+const XQ_R_BLACK = 12;
+const XQ_C_BLACK = 13;
+const XQ_P_BLACK = 14;
+
+function xqInBounds(x, y) {
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < XQ_W && y >= 0 && y < XQ_H;
+}
+
+function xqIsRed(p) {
+  return p >= XQ_K && p <= XQ_P;
+}
+
+function xqIsBlack(p) {
+  return p >= XQ_K_BLACK && p <= XQ_P_BLACK;
+}
+
+function xqValid(p) {
+  return xqIsRed(p) || xqIsBlack(p);
+}
+
+function xqOwn(p, side) {
+  return side === 1 ? xqIsRed(p) : xqIsBlack(p);
+}
+
+function xqDefaultBoard() {
+  return [
+    [12, 11, 10, 9, 8, 9, 10, 11, 12],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 13, 0, 0, 0, 0, 0, 13, 0],
+    [14, 0, 14, 0, 14, 0, 14, 0, 14],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [7, 0, 7, 0, 7, 0, 7, 0, 7],
+    [0, 6, 0, 0, 0, 0, 0, 6, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [5, 4, 3, 2, 1, 2, 3, 4, 5],
+  ];
+}
+
+export function xqPseudoTargets(board, x, y) {
+  if (!xqInBounds(x, y)) return [];
+  const p = board[y][x];
+  if (!xqValid(p)) return [];
+  const red = xqIsRed(p);
+  const out = [];
+  const add = (tx, ty) => {
+    if (!xqInBounds(tx, ty)) return;
+    const target = board[ty][tx];
+    if (!xqValid(target) || xqIsRed(target) !== red) out.push([tx, ty]);
+  };
+  const inPalace = (tx, ty) => tx >= 3 && tx <= 5 && ty >= (red ? 7 : 0) && ty <= (red ? 9 : 2);
+  if (p === XQ_K || p === XQ_K_BLACK) {
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      const tx = x + dx;
+      const ty = y + dy;
+      if (inPalace(tx, ty)) add(tx, ty);
+    }
+    // 将帅照面：同列中间无子时可以直接吃对方将帅
+    const enemyKing = red ? XQ_K_BLACK : XQ_K;
+    for (const dy of [1, -1]) {
+      let ty = y + dy;
+      while (ty >= 0 && ty < XQ_H) {
+        const q = board[ty][x];
+        if (q !== 0) {
+          if (q === enemyKing) out.push([x, ty]);
+          break;
+        }
+        ty += dy;
+      }
+    }
+    return out;
+  }
+  if (p === XQ_A || p === XQ_A_BLACK) {
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const tx = x + dx;
+      const ty = y + dy;
+      if (inPalace(tx, ty)) add(tx, ty);
+    }
+    return out;
+  }
+  if (p === XQ_B || p === XQ_B_BLACK) {
+    for (const [dx, dy] of [[2, 2], [2, -2], [-2, 2], [-2, -2]]) {
+      const tx = x + dx;
+      const ty = y + dy;
+      if (!xqInBounds(tx, ty)) continue;
+      if (red ? ty < 5 : ty > 4) continue;
+      const ex = x + dx / 2;
+      const ey = y + dy / 2;
+      if (board[ey][ex] !== 0) continue;
+      add(tx, ty);
+    }
+    return out;
+  }
+  if (p === XQ_N || p === XQ_N_BLACK) {
+    const horse = [
+      [1, 2, 0, 1], [-1, 2, 0, 1], [1, -2, 0, -1], [-1, -2, 0, -1],
+      [2, 1, 1, 0], [2, -1, 1, 0], [-2, 1, -1, 0], [-2, -1, -1, 0],
+    ];
+    for (const [dx, dy, ldx, ldy] of horse) {
+      const lx = x + ldx;
+      const ly = y + ldy;
+      if (!xqInBounds(lx, ly) || board[ly][lx] !== 0) continue;
+      add(x + dx, y + dy);
+    }
+    return out;
+  }
+  if (p === XQ_R || p === XQ_R_BLACK) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let tx = x + dx;
+      let ty = y + dy;
+      while (xqInBounds(tx, ty)) {
+        const target = board[ty][tx];
+        if (target === 0) out.push([tx, ty]);
+        else {
+          if (xqIsRed(target) !== red) out.push([tx, ty]);
+          break;
+        }
+        tx += dx;
+        ty += dy;
+      }
+    }
+    return out;
+  }
+  if (p === XQ_C || p === XQ_C_BLACK) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let tx = x + dx;
+      let ty = y + dy;
+      let screen = false;
+      while (xqInBounds(tx, ty)) {
+        const target = board[ty][tx];
+        if (!screen) {
+          if (target === 0) out.push([tx, ty]);
+          else screen = true;
+        } else if (target !== 0) {
+          if (xqIsRed(target) !== red) out.push([tx, ty]);
+          break;
+        }
+        tx += dx;
+        ty += dy;
+      }
+    }
+    return out;
+  }
+  if (p === XQ_P || p === XQ_P_BLACK) {
+    const fy = red ? y - 1 : y + 1;
+    add(x, fy);
+    const crossed = red ? y <= 4 : y >= 5;
+    if (crossed) {
+      add(x - 1, y);
+      add(x + 1, y);
+    }
+    return out;
+  }
+  return out;
+}
+
+function xqFindKing(board, side) {
+  const king = side === 1 ? XQ_K : XQ_K_BLACK;
+  for (let y = 0; y < XQ_H; y++) for (let x = 0; x < XQ_W; x++) {
+    if (board[y][x] === king) return [x, y];
+  }
+  return null;
+}
+
+export function xqInCheck(board, side) {
+  const king = xqFindKing(board, side);
+  if (!king) return true;
+  const enemy = 3 - side;
+  for (let y = 0; y < XQ_H; y++) for (let x = 0; x < XQ_W; x++) {
+    const p = board[y][x];
+    if (!xqOwn(p, enemy)) continue;
+    for (const [tx, ty] of xqPseudoTargets(board, x, y)) {
+      if (tx === king[0] && ty === king[1]) return true;
+    }
+  }
+  return false;
+}
+
+export function xqBoardFromMoves(moves) {
+  const board = xqDefaultBoard();
+  for (const m of moves) {
+    if (!Array.isArray(m) || m.length < 5) return null;
+    const [fx, fy, tx, ty] = m;
+    if (!xqInBounds(fx, fy) || !xqInBounds(tx, ty)) return null;
+    const p = board[fy][fx];
+    if (!xqValid(p)) return null;
+    board[ty][tx] = p;
+    board[fy][fx] = 0;
+  }
+  return board;
+}
+
+export function xqApplyMove(board, fx, fy, tx, ty, side) {
+  if (!xqInBounds(fx, fy) || !xqInBounds(tx, ty)) return { error: 'bad_point' };
+  const p = board[fy][fx];
+  if (!xqOwn(p, side)) return { error: 'illegal_move' };
+  const target = board[ty][tx];
+  if (xqValid(target) && xqOwn(target, side)) return { error: 'illegal_move' };
+  if (!xqPseudoTargets(board, fx, fy).some(([x, y]) => x === tx && y === ty)) return { error: 'illegal_move' };
+  const next = board.map((row) => row.slice());
+  next[ty][tx] = p;
+  next[fy][fx] = 0;
+  if (xqInCheck(next, side)) return { error: 'self_check' };
+  return { board: next, captured: target };
+}
+
+export function xqHasAnyLegalMove(board, side) {
+  for (let y = 0; y < XQ_H; y++) for (let x = 0; x < XQ_W; x++) {
+    const p = board[y][x];
+    if (!xqOwn(p, side)) continue;
+    for (const [tx, ty] of xqPseudoTargets(board, x, y)) {
+      const next = board.map((row) => row.slice());
+      next[ty][tx] = p;
+      next[y][x] = 0;
+      if (!xqInCheck(next, side)) return true;
+    }
+  }
+  return false;
+}
+
+const TIC_LINES = [
+  [0, 1, 2], [3, 4, 5], [6, 7, 8],
+  [0, 3, 6], [1, 4, 7], [2, 5, 8],
+  [0, 4, 8], [2, 4, 6],
+];
+
+function ticWinner(cells) {
+  for (const [a, b, c] of TIC_LINES) {
+    if (cells[a] !== 0 && cells[a] === cells[b] && cells[a] === cells[c]) return cells[a];
+  }
+  return 0;
+}
+
+/* ------------------------------ 联机房间（通用容量，棋类 1V1 / 3V3） ------------------------------ */
 
 const ROOM_GAME_RE = /^[a-z0-9][a-z0-9._-]{1,32}$/;
 
 /**
- * 校验房间容量。五子棋只开放 1V1(2人) / 3V3(6人)，两队按入座顺序奇偶分边；
+ * 校验房间容量。四款棋类只开放 1V1(2人) / 3V3(6人)，两队按入座顺序奇偶分边；
  * 其他游戏可传任意 2~8 人容量，teamSize=0 表示混战（如以后 5 人赛车）。
  */
 export function normalizeRoomConfig(game, maxPlayersRaw, teamSizeRaw) {
@@ -352,7 +719,7 @@ export function normalizeRoomConfig(game, maxPlayersRaw, teamSizeRaw) {
     ? 2
     : Number(maxPlayersRaw);
   if (!Number.isInteger(maxPlayers)) return { error: 'bad_room_size' };
-  if (game === 'gomoku') {
+  if (game === 'gomoku' || game === 'go' || game === 'xiangqi' || game === 'tic') {
     if (maxPlayers !== 2 && maxPlayers !== 6) return { error: 'bad_room_size' };
     return { maxPlayers, teamSize: maxPlayers / 2 };
   }
@@ -588,8 +955,7 @@ async function handleRoomMove(request, env) {
   const x = body?.x;
   const y = body?.y;
   const seq = body?.seq;
-  if (!validUid(uid) || !validCode(code)) return json({ ok: false, error: 'bad_request' }, 400);
-  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= 15 || y < 0 || y >= 15) return json({ ok: false, error: 'bad_point' }, 400);
+  if (!validUid(uid) || !validCode(code) || !Number.isInteger(seq)) return json({ ok: false, error: 'bad_request' }, 400);
   const row = await findRoom(env, code);
   if (!row) return json({ ok: false, error: 'room_not_found' }, 404);
   const { maxPlayers, players } = roomMembers(row);
@@ -601,17 +967,90 @@ async function handleRoomMove(request, env) {
   if (me.seat !== currentSeat) return json({ ok: false, error: 'not_your_turn' }, 409);
   if (seq !== row.seq) return json({ ok: false, error: 'seq_conflict', seq: row.seq }, 409);
   const side = teamOfSeat(me.seat);
-  if (moves.some(([mx, my]) => mx === x && my === y)) return json({ ok: false, error: 'cell_taken' }, 409);
-  moves.push([x, y, side]);
-  const won = gomokuWin(moves, x, y, side);
-  const draw = !won && moves.length >= 15 * 15;
-  const status = won || draw ? 'finished' : 'playing';
-  const winner = won ? side : draw ? 0 : null;
-  const nextTurn = teamOfSeat(moves.length % maxPlayers);
+  const game = row.game || 'gomoku';
+  const nextMoves = moves.slice();
+  let status = 'playing';
+  let winner = null;
+
+  if (game === 'gomoku') {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= 15 || y < 0 || y >= 15) {
+      return json({ ok: false, error: 'bad_point' }, 400);
+    }
+    if (moves.some(([mx, my]) => mx === x && my === y)) return json({ ok: false, error: 'cell_taken' }, 409);
+    nextMoves.push([x, y, side]);
+    const won = gomokuWin(nextMoves, x, y, side);
+    const draw = !won && nextMoves.length >= 15 * 15;
+    if (won || draw) {
+      status = 'finished';
+      winner = won ? side : 0;
+    }
+  } else if (game === 'tic') {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= 3 || y < 0 || y >= 3) {
+      return json({ ok: false, error: 'bad_point' }, 400);
+    }
+    const cells = new Array(9).fill(0);
+    for (const m of moves) {
+      if (Array.isArray(m) && m.length >= 3 && m[0] >= 0 && m[0] < 3 && m[1] >= 0 && m[1] < 3) {
+        cells[m[1] * 3 + m[0]] = m[2];
+      }
+    }
+    if (cells[y * 3 + x] !== 0) return json({ ok: false, error: 'cell_taken' }, 409);
+    cells[y * 3 + x] = side;
+    nextMoves.push([x, y, side]);
+    const won = ticWinner(cells);
+    const draw = !won && cells.every((v) => v !== 0);
+    if (won || draw) {
+      status = 'finished';
+      winner = won ? side : 0;
+    }
+  } else if (game === 'go') {
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return json({ ok: false, error: 'bad_point' }, 400);
+    const pass = x === -1 && y === -1;
+    if (!pass && (x < 0 || x >= GO_SIZE || y < 0 || y >= GO_SIZE)) {
+      return json({ ok: false, error: 'bad_point' }, 400);
+    }
+    const state = goBoardFromMoves(moves);
+    if (state.error) return json({ ok: false, error: state.error }, 409);
+    if (pass) {
+      nextMoves.push([-1, -1, side]);
+      const lastTwo = nextMoves.slice(-2);
+      if (lastTwo.length === 2 && lastTwo.every((m) => m[0] === -1 && m[1] === -1)) {
+        const score = goAreaScore(state.cells);
+        status = 'finished';
+        winner = score.winner;
+      }
+    } else {
+      const res = goApplyMove(state.cells, x, y, side);
+      if (res.error) return json({ ok: false, error: res.error }, 409);
+      if (state.history.has(res.cells.join(''))) return json({ ok: false, error: 'ko' }, 409);
+      nextMoves.push([x, y, side]);
+    }
+  } else if (game === 'xiangqi') {
+    const fx = x;
+    const fy = y;
+    const tx = body?.toX;
+    const ty = body?.toY;
+    if (!Number.isInteger(fx) || !Number.isInteger(fy) || !Number.isInteger(tx) || !Number.isInteger(ty)) {
+      return json({ ok: false, error: 'bad_point' }, 400);
+    }
+    const board = xqBoardFromMoves(moves);
+    if (!board) return json({ ok: false, error: 'bad_state' }, 409);
+    const res = xqApplyMove(board, fx, fy, tx, ty, side);
+    if (res.error) return json({ ok: false, error: res.error }, 409);
+    nextMoves.push([fx, fy, tx, ty, side]);
+    if (!xqFindKing(res.board, 3 - side) || !xqHasAnyLegalMove(res.board, 3 - side)) {
+      status = 'finished';
+      winner = side;
+    }
+  } else {
+    return json({ ok: false, error: 'unknown_game' }, 400);
+  }
+
+  const nextTurn = teamOfSeat(nextMoves.length % maxPlayers);
   const now = Date.now();
   const res = await env.DB.prepare(
     'UPDATE rooms SET moves = ?, turn = ?, seq = seq + 1, status = ?, winner = ?, updated_at = ? WHERE code = ? AND seq = ?',
-  ).bind(JSON.stringify(moves), nextTurn, status, winner, now, code, seq).run();
+  ).bind(JSON.stringify(nextMoves), nextTurn, status, winner, now, code, seq).run();
   if (!res.meta?.changes) return json({ ok: false, error: 'seq_conflict' }, 409);
   return json({ ok: true, seq: seq + 1, status, winner });
 }

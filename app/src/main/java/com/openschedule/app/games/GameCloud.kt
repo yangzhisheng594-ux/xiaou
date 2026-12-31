@@ -198,7 +198,15 @@ object GamesApi {
 
     /* ---------- 联机房（CF 式房间大厅 + 多容量） ---------- */
 
-    data class RoomMove(val x: Int, val y: Int, val side: Int)
+    data class RoomMove(
+        val x: Int,
+        val y: Int,
+        val side: Int,
+        val toX: Int? = null,
+        val toY: Int? = null,
+    ) {
+        val pass: Boolean get() = x < 0 && y < 0
+    }
     data class RoomPlayer(
         val name: String,
         val seat: Int,
@@ -270,7 +278,11 @@ object GamesApi {
         val arr = obj.optJSONArray("moves") ?: JSONArray()
         val moves = (0 until arr.length()).mapNotNull { i ->
             val m = arr.optJSONArray(i) ?: return@mapNotNull null
-            RoomMove(m.optInt(0), m.optInt(1), m.optInt(2))
+            if (m.length() >= 5) {
+                RoomMove(m.optInt(0), m.optInt(1), m.optInt(4), m.optInt(2), m.optInt(3))
+            } else {
+                RoomMove(m.optInt(0), m.optInt(1), m.optInt(2))
+            }
         }
         val winner = if (obj.isNull("winner")) null else obj.optInt("winner")
         val yourSide = obj.optInt("yourSide")
@@ -302,7 +314,7 @@ object GamesApi {
     }
 
     /**
-     * 创建房间：五子棋传 maxPlayers=2(1V1) 或 6(3V3)；以后赛车 5 人混战传
+     * 创建房间：四款棋类传 maxPlayers=2(1V1) 或 6(3V3)；以后赛车 5 人混战传
      * game="racing", maxPlayers=5, teamSize=0 即可，服务端返回完整房间状态。
      */
     fun createRoom(
@@ -353,8 +365,18 @@ object GamesApi {
         parseRoom(get("/rooms/state?code=${enc(code)}&uid=${enc(uid)}"))
     }
 
-    fun roomMove(code: String, uid: String, seq: Int, x: Int, y: Int): Result<Int> = runCatching {
-        val obj = post("/rooms/move", JSONObject().put("code", code).put("uid", uid).put("seq", seq).put("x", x).put("y", y))
+    fun roomMove(
+        code: String,
+        uid: String,
+        seq: Int,
+        x: Int,
+        y: Int,
+        toX: Int? = null,
+        toY: Int? = null,
+    ): Result<Int> = runCatching {
+        val body = JSONObject().put("code", code).put("uid", uid).put("seq", seq).put("x", x).put("y", y)
+        if (toX != null && toY != null) body.put("toX", toX).put("toY", toY)
+        val obj = post("/rooms/move", body)
         obj.optInt("seq", seq + 1)
     }
 
