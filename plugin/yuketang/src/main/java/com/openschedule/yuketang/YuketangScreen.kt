@@ -161,8 +161,8 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                     val cameFromWeChat = awaitingReturn
                     status = if (cameFromWeChat) "已回到小U，正在确认微信授权…" else "正在确认登录结果…"
                     awaitingReturn = false
-                    // 回前台取消可能已被系统掐断的旧连接，用同一 token 重连唯一一条长轮询。
-                    YktLoginPoller.recheck(context, pendingRegion, pendingToken, force = true)
+                    // 回前台不打断仍在等待的原长连接（和官方网页版一样一条连接等满 180 秒）；连接已断开才用同一 token 重连。
+                    YktLoginPoller.recheck(context, pendingRegion, pendingToken, force = false)
                 }
             }
         }
