@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha67",
-  "title": "小U 0.1.0-alpha67 · 更新面板重做（对齐岱宗盒子）",
-  "notes": "更新面板改为岱宗盒子同款底部浮层：38dp 上圆角 + 拖拽横杠，四周留 8dp\n标题 20sp 居中、说明 12sp、更新条目 14sp/行高 22sp 带淡色图标底；版本号并入标题，不再折成竖条\n主次按钮改为 52dp 全宽胶囊，底部保留浏览器打开；下载校验与重试逻辑不变",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha67",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha67/xiaou-0.1.0-alpha67.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha67/xiaou-0.1.0-alpha67.apk",
+  "version": "0.1.0-alpha68",
+  "title": "小U 0.1.0-alpha68 · 校园网页打不开修复",
+  "notes": "校园卡、门户、教务等网页改为独立整页覆盖，不再塞进卡片缩放转场层，修复点进去看不见/闪屏\n打开网页不再等待 CAS 登录，先立即加载页面；后台拿到 TGC 后再注入并刷新\nWebView 改用不透明主题底色，修复透明 WebView 整页发白\n加载失败/超时改用独立弹窗提示，可重试或用系统浏览器打开\n长江雨课堂同一登录态只自动拉回一次，返回后不再反复被拽回",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha68",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha68/xiaou-0.1.0-alpha68.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha68/xiaou-0.1.0-alpha68.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha67/xiaou-0.1.0-alpha67.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha67/xiaou-0.1.0-alpha67.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha68/xiaou-0.1.0-alpha68.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha68/xiaou-0.1.0-alpha68.apk"
   ],
-  "sha256": "ae6b86eb995c6060cf3d40925d659dbbf9ca4fc728a213d2a50f9b0091075643",
+  "sha256": "978e3fafaf918ccde50f0954f75541950098007dcc2741d6973994c18904236b",
   "sizeBytes": 50985942,
   "forced": false
 }
