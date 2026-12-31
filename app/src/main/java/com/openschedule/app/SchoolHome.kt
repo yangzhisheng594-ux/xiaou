@@ -964,7 +964,7 @@ internal fun SchoolHome(
             ),
         )
 
-        // 资料与自习：空闲教室 2×1 + 教材 / 学辅资料 1×1，下方图书馆 2×2
+        // 资料与自习：空闲教室 2×1 + 资料库 2×1，下方图书馆 2×2
         BentoSection(
             title = "资料与自习",
             items = listOf(
@@ -981,19 +981,13 @@ internal fun SchoolHome(
                 ),
                 TileItem(
                     TileEntry(
-                        title = "教材",
+                        title = "教材教辅",
                         icon = Icons.AutoMirrored.Rounded.MenuBook,
                         color = Color(0xFFF97316),
                         labelColor = Color(0xFFC2410C),
-                        action = { launch("materials") },
-                    ),
-                ),
-                TileItem(
-                    TileEntry(
-                        title = "学辅资料",
-                        icon = Icons.Rounded.Folder,
-                        color = Color(0xFFE11D48),
-                        labelColor = Color(0xFFBE123C),
+                        label = "资料库",
+                        subtitle = "教材 · 学辅 · 历年卷",
+                        span = Span(2, 1),
                         action = { launch("materials") },
                     ),
                 ),

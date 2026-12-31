@@ -63,7 +63,7 @@ class CampusBrowserActivity : ComponentActivity() {
             ) {
                 val account by graph.campusAccountStore.account.collectAsStateWithLifecycle()
                 CampusBrowser(
-                    start = campusEntryUrl(url),
+                    start = url,
                     close = { finish() },
                     autofillUsername = account.username,
                     autofillPassword = account.password,

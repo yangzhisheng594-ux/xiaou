@@ -37,20 +37,6 @@ class CampusBrowserRegressionTest {
         assertFalse(shouldReloadForTgc("https://cas-paas.hzau.edu.cn/cas/login?service=x", "tgc-1", "tgc-1"))
     }
 
-    @Test fun portalEntryGoesThroughCasWithService() {
-        val sso = campusEntryUrl("https://portal-paas.hzau.edu.cn/main.html")
-        assertTrue(sso.startsWith("https://cas-paas.hzau.edu.cn/cas/login?service="))
-        assertTrue(sso.contains("portal-paas.hzau.edu.cn"))
-        assertEquals(sso, campusEntryUrl("https://portal-paas.hzau.edu.cn/"))
-    }
-
-    @Test fun portalTicketCallbackAndOtherHostsStayUntouched() {
-        val ticketUrl = "https://portal-paas.hzau.edu.cn/main.html?ticket=ST-123"
-        assertEquals(ticketUrl, campusEntryUrl(ticketUrl))
-        assertEquals("https://jyjx.hzau.edu.cn/personal-center", campusEntryUrl("https://jyjx.hzau.edu.cn/personal-center"))
-        assertEquals("https://cas-paas.hzau.edu.cn/cas/login?service=x", campusEntryUrl("https://cas-paas.hzau.edu.cn/cas/login?service=x"))
-    }
-
     @Test fun onlyCasLoginPageReloadsForNewTgc() {
         assertFalse(shouldReloadForTgc("https://portal-paas.hzau.edu.cn/main.html", "tgc-1", null))
         assertFalse(shouldReloadForTgc("", "tgc-1", null))
