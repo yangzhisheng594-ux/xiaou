@@ -103,6 +103,7 @@ internal fun CampusBrowser(
     val mobileUa = remember { WebSettings.getDefaultUserAgent(context) }
     val reload: () -> Unit = {
         val v = web
+        if (error.isNotBlank()) firstPageLoaded = false
         error = if (safeStart) "" else "仅支持打开网页链接，请从学校门户重新进入。"
         slow = false
         loading = v != null && safeStart
@@ -144,7 +145,12 @@ internal fun CampusBrowser(
             IconButton(reload) { Icon(Icons.Rounded.Refresh, "刷新") }
             IconButton(close) { Icon(Icons.Rounded.Close, "关闭浏览器") }
         }
-        if (loading) LinearProgressIndicator(Modifier.zIndex(2f).fillMaxWidth())
+        // 进度条常驻占位：加载状态每次切换不能把下面 WebView 顶下去/弹回来（多跳重定向会连续跳）。
+        Box(Modifier.zIndex(2f).fillMaxWidth().height(4.dp)) {
+            if (loading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+            }
+        }
         if (!bootstrapDone) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -155,11 +161,14 @@ internal fun CampusBrowser(
             }
             return@Column
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
             key(generation) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
                 WebView(context).apply {
                     web = this
+                    // WebView 默认白底：转场或首帧未绘制完时会漏出一大块白，深色模式尤其刺眼。
+                    // 透明底 + 外层主题色底，页面提交前只看到和页面一致的底色，不再闪白。
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
@@ -197,10 +206,14 @@ internal fun CampusBrowser(
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                             host = Uri.parse(url).host.orEmpty(); loading = true; slow = false; error = ""
                         }
+                        // 页面内容真正提交到屏幕后再撤掉整屏遮罩，避免 onPageFinished 早于首帧绘制造成白闪。
+                        override fun onPageCommitVisible(view: WebView, url: String?) {
+                            firstPageLoaded = true
+                        }
                         override fun onPageFinished(view: WebView, url: String) {
                             loading = false
                             slow = false
-                            firstPageLoaded = true
+                            view.postDelayed({ firstPageLoaded = true }, 90L)
                             cookieManager.flush()
                             val liveTgc = readCasTgc(cookieManager)
                             if (liveTgc.isNotBlank() && liveTgc != cookieSeed) {
@@ -227,6 +240,7 @@ internal fun CampusBrowser(
                             error = ""
                             slow = false
                             loading = true
+                            firstPageLoaded = false
                             generation++
                             return true
                         }
@@ -311,11 +325,11 @@ internal fun CampusBrowser(
             // 仅首次加载显示整屏遮罩；CAS/教务多跳重定向时只用顶部进度条，避免每次跳转整屏淡入淡出闪屏。
             androidx.compose.animation.AnimatedVisibility(
                 visible = error.isNotBlank() || slow || (loading && !firstPageLoaded),
-                enter = fadeIn(tween(120)),
-                exit = fadeOut(tween(220)),
+                enter = fadeIn(tween(90)),
+                exit = fadeOut(tween(140)),
             ) {
                 Box(
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f)),
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(

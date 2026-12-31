@@ -155,6 +155,9 @@ internal fun AssistantOverlay(
     var sheetMounted by remember { mutableStateOf(false) }
     var callOpen by remember { mutableStateOf(false) }
     var fromChat by remember { mutableStateOf(false) }
+    // 点悬浮球时小U立刻回的那一句（岱宗 PidaiStage.speak/PokeWhisper 同一套交互），
+    // 面板收起后清空，避免从别的入口再打开时还挂着上次戳出来的旧句子。
+    var pokedHint by remember { mutableStateOf<String?>(null) }
     val view = LocalView.current
     val proactive = remember { ProactiveBubbleState(context) }
     ProactiveBubbleEffects(proactive, proactiveNotice)
@@ -174,7 +177,7 @@ internal fun AssistantOverlay(
         onDispose { if (securePanel) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
     LaunchedEffect(s.panel) {
-        if (s.panel.isEmpty()) { focusChat = false; fromChat = false }
+        if (s.panel.isEmpty()) { focusChat = false; fromChat = false; pokedHint = null }
     }
     if (s.visible && !sheetMounted) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(6.dp).padding(bottom = 76.dp)) {
@@ -203,7 +206,13 @@ internal fun AssistantOverlay(
                     .clip(CircleShape)
                     .background(XiaouBlue)
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
-                        onLongClick = { if (!s.busy) speak() }, onClick = { focusChat = true; s.ask() })
+                        onLongClick = { if (!s.busy) speak() },
+                        onClick = {
+                            // 先挑一句回复：点悬浮球不只是冷冰冰地打开输入框，而是像岱宗盒子那样先跟我搭一句话。
+                            pokedHint = proactive.poke()?.text
+                            focusChat = true
+                            s.ask()
+                        })
                     .pointerInput(area, d) {
                         detectDragGestures(
                             onDragStart = { ballDragging = true },
@@ -253,7 +262,7 @@ internal fun AssistantOverlay(
         focusOnOpen = focusChat,
         dock = dockBounds,
         onDockCoverChange = onDockCoverChange,
-        collapsedHint = when {
+        collapsedHint = pokedHint ?: when {
             s.config.url() == null -> "先接一个模型，填好 API Key 就能开聊"
             s.lines.isEmpty() -> "今天想让我帮你做点什么？"
             else -> "点这里展开对话"

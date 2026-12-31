@@ -85,14 +85,15 @@ class YktSessionStore(context: Context) {
     val loggedIn: Boolean get() = sessionId.isNotEmpty()
 
     fun save(region: YktRegion, sessionId: String, name: String, userId: String) {
+        // 用 commit 同步落盘：从微信回来后系统随时可能回收进程，apply 的异步入盘会丢掉刚拿到的登录态。
         prefs.edit().putString("region", region.name).putString("sessionid", sessionId)
             .putString("name", name).putString("uid", userId)
-            .putBoolean("login_unseen", true).apply()
+            .putBoolean("login_unseen", true).commit()
     }
 
     fun clear() = prefs.edit().remove("sessionid").remove("name").remove("uid")
         .remove("pending_token").remove("pending_region").remove("pending_at")
-        .remove("login_unseen").apply()
+        .remove("login_unseen").commit()
 
     /** 后台轮询完成登录后留给前台的一次性提示：回到 App 时自动打开雨课堂展示结果。 */
     fun hasUnseenLogin(): Boolean = prefs.getBoolean("login_unseen", false)
@@ -102,7 +103,7 @@ class YktSessionStore(context: Context) {
     /** 扫码登录 pending 的 token：切去微信授权时 App 被回收，回来还能接着轮询完成登录。 */
     fun savePending(region: YktRegion, token: String) =
         prefs.edit().putString("pending_region", region.name).putString("pending_token", token)
-            .putLong("pending_at", System.currentTimeMillis()).apply()
+            .putLong("pending_at", System.currentTimeMillis()).commit()
 
     fun pendingLogin(): Pair<YktRegion, String>? {
         val token = prefs.getString("pending_token", "").orEmpty()
@@ -113,7 +114,7 @@ class YktSessionStore(context: Context) {
         return r to token
     }
 
-    fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_at").apply()
+    fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_at").commit()
 }
 
 class YktClient(val region: YktRegion, private val sessionId: String) {

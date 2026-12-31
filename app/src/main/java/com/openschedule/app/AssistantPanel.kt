@@ -12,12 +12,15 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -52,6 +56,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
@@ -183,6 +188,8 @@ internal fun AssistantPanelHost(
     var landed by remember { mutableStateOf(false) }
     var collapsed by remember { mutableStateOf(false) }
     var hintShown by remember { mutableStateOf(false) }
+    // 胶囊态气泡每次出现都从底边弹上来，对应岱宗 PokeWhisper 的冒出感。
+    val hintPop = remember { Animatable(1f) }
     val dismiss by rememberUpdatedState(onDismissRequest)
     val visibility by rememberUpdatedState(onVisibilityChange)
 
@@ -241,6 +248,13 @@ internal fun AssistantPanelHost(
 
     if (shownPanel.isNotEmpty() && shownPanel != "chat") {
         LaunchedEffect(shownPanel) { keyboard?.hide() }
+    }
+
+    LaunchedEffect(collapsed, hintShown, collapsedHint) {
+        if (collapsed && hintShown && collapsedHint.isNotEmpty()) {
+            hintPop.snapTo(0f)
+            hintPop.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 380f))
+        }
     }
 
     if (!visible) return
@@ -520,7 +534,7 @@ internal fun AssistantPanelHost(
                     .background(XiaouBlue),
             )
         }
-        // 胶囊态上方的小气泡：像岱宗盒子一样给小U一句提示，点气泡展开对话弹窗。
+        // 胶囊态上方的蓝色聊天气泡：点悬浮球时像岱宗盒子一样先弹一句，点气泡展开对话弹窗。
         if (collapsed && hintShown && collapsedHint.isNotEmpty()) {
             Box(
                 Modifier
@@ -530,25 +544,47 @@ internal fun AssistantPanelHost(
                         val placeable = measurable.measure(Constraints(maxWidth = maxW))
                         layout(constraints.maxWidth, constraints.maxHeight) {
                             val x = (r.left + with(density) { 10.dp.toPx() }).roundToInt()
-                            val y = (r.top - placeable.height - with(density) { 4.dp.toPx() }).roundToInt()
+                            val y = (r.top - placeable.height - with(density) { 6.dp.toPx() }).roundToInt()
                             placeable.place(x, y)
                         }
                     }
-                    .graphicsLayer { alpha = ((state.open.value - 0.35f) / 0.45f).coerceIn(0f, 1f) }
-                    .shadow(3.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (dark) Color(0xFF262B34) else Color.White)
+                    .graphicsLayer {
+                        val appear = ((state.open.value - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                        val pop = hintPop.value.coerceIn(0f, 1f)
+                        alpha = appear * pop
+                        translationY = (1f - pop) * with(density) { 12.dp.toPx() }
+                        scaleX = 0.84f + 0.16f * pop
+                        scaleY = 0.84f + 0.16f * pop
+                    }
+                    .shadow(
+                        10.dp,
+                        RoundedCornerShape(20.dp),
+                        ambientColor = Color(0xFF1D4ED8).copy(alpha = 0.22f),
+                        spotColor = Color(0xFF1D4ED8).copy(alpha = 0.30f),
+                    )
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF3B82F6), Color(0xFF2563EB))))
+                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(20.dp))
                     .clickable(onClickLabel = "展开对话") { expand() }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(start = 12.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
             ) {
-                Text(
-                    collapsedHint,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (dark) Color(0xFFF3F5F8) else Color(0xFF17181B),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(R.drawable.xiaou_brand),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(20.dp).clip(CircleShape),
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        collapsedHint,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

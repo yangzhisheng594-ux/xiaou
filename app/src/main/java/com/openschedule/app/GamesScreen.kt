@@ -140,7 +140,7 @@ internal fun GamesScreen(onBack: () -> Unit) {
         }
         DoubleBackExitHint(
             visible = exitGuard.showHint,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 94.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 168.dp),
         )
     }
 }

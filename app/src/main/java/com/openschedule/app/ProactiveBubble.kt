@@ -427,6 +427,33 @@ internal class ProactiveBubbleState(context: Context) {
             .apply()
     }
 
+    /**
+     * 用户点悬浮球时立刻回一句：绕过冷却和“最近冒泡”限制，只避开最近说过的 12 句。
+     * 和岱宗盒子 ProactiveRules.pickOnTap 一样，主动戳它不是自动冒泡，不写 KEY_ANY_AT，免得把正事气泡顶掉。
+     */
+    fun poke(now: Long = System.currentTimeMillis()): ProactiveMessage? {
+        val line = ChatterPool.pick(
+            now = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), ZoneId.systemDefault()),
+            recentIds = recentIds(),
+            currentLineId = message?.chatterLineId,
+        ) ?: return null
+        val msg = ProactiveMessage(
+            id = "chatter_${line.id}",
+            text = line.text,
+            kind = ProactiveMessage.Kind.CHATTER,
+            fullReveal = true,
+            chatterLineId = line.id,
+        )
+        message = msg
+        rememberLine(line.id)
+        prefs.edit()
+            .putLong(KEY_CHATTER_AT, now)
+            .putString(KEY_SLOT, ProactiveRules.slotKey(now))
+            .putInt("dismiss_${ProactiveRules.CHATTER_ID}", 0)
+            .apply()
+        return msg
+    }
+
     /** 点一下正在显示的闲话气泡：换下一句并重置自动收起计时。返回是否真的换了一句。 */
     fun nextChatter(now: Long = System.currentTimeMillis()): Boolean {
         val current = message ?: return false

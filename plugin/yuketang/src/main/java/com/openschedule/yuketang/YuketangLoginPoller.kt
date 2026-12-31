@@ -65,7 +65,9 @@ object YktLoginPoller {
             while (self?.isActive == true && System.currentTimeMillis() < deadline) {
                 if (_state.value.success) return
                 val remaining = deadline - System.currentTimeMillis()
-                val timeout = remaining.coerceAtMost(180_000L).coerceAtLeast(3_000L)
+                // 和官方网页版 login.ts 的 POLL_TIMEOUT_MS=35s 对齐：长轮询按 35 秒一轮重连，
+                // 不把连接挂 180 秒（退后台再回来时旧 socket 可能已被系统掐断却迟迟不返回，页面看着像没扫）。
+                val timeout = remaining.coerceAtMost(35_000L).coerceAtLeast(3_000L)
                 val result = YktClient.pollLogin(region, token, timeout)
                 if (result != null) {
                     completeSuccess(app, region, token, result, self)
@@ -131,7 +133,7 @@ object YktLoginPoller {
      * 原长轮询仍在跑就保持不动，只并发补一条 25 秒的探测请求（3 秒内不重复）；
      * 原轮询已结束（如切后台被系统掐断）才重新启动完整轮询。
      */
-    fun recheck(context: Context, region: YktRegion, token: String) {
+    fun recheck(context: Context, region: YktRegion, token: String, force: Boolean = false) {
         val st = _state.value
         // 成功/已过期是终态不重开；报错（多为切后台时网络被掐断）允许重试。
         if (st.token == token && (st.success || st.expired)) return
@@ -140,14 +142,14 @@ object YktLoginPoller {
         var launchProbe = false
         synchronized(lock) {
             if (activeToken == token && job?.isActive == true) {
-                if (now - lastProbeAt < 3_000L) return
+                if (!force && now - lastProbeAt < 3_000L) return
                 lastProbeAt = now
                 launchProbe = true
             }
         }
         if (launchProbe) {
             scope.launch {
-                val result = runCatching { YktClient.pollLogin(region, token, 25_000L) }.getOrNull()
+                val result = runCatching { YktClient.pollLogin(region, token, 15_000L) }.getOrNull()
                 if (result != null) completeSuccess(app, region, token, result, coroutineContext[Job])
             }
             return

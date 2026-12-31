@@ -62,16 +62,26 @@ fun YuketangScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val store = remember { YktSessionStore(context) }
     var region by remember { mutableStateOf(store.region) }
-    var logged by remember { mutableStateOf(store.loggedIn) }
+    var logged by remember { mutableStateOf(store.loggedIn || store.hasUnseenLogin()) }
     var course by remember { mutableStateOf<YktCourse?>(null) }
     var lesson by remember { mutableStateOf<YktActivity?>(null) }
     val sid = if (logged) store.sessionId else ""
     val client = remember(region, sid, logged) { YktClient(region, sid) }
     val pollState by YktLoginPoller.state.collectAsState()
     LaunchedEffect(logged) { if (logged) store.clearUnseenLogin() }
+    // 从微信扫码回来：后台轮询可能已经写好 session（或 Activity 重建后状态没同步），
+    // 回前台直接以落盘登录态为准切课程页，不再只等 pollState 这一条路。
+    val screenLifecycle = LocalLifecycleOwner.current
+    DisposableEffect(screenLifecycle, store) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !logged && store.loggedIn) logged = true
+        }
+        screenLifecycle.lifecycle.addObserver(observer)
+        onDispose { screenLifecycle.lifecycle.removeObserver(observer) }
+    }
     // 进程级轮询在后台（微信里扫码确认、App 退后台）完成时，回到前台这里必须自己切去课程页。
     LaunchedEffect(pollState.success, pollState.token) {
-        if (pollState.success && store.loggedIn) logged = true
+        if (store.loggedIn) logged = true
     }
 
     BackHandler(enabled = true) {
@@ -137,7 +147,13 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
     // 从微信扫完码切回小U：保留原长轮询，同时补一条探测请求立即确认结果（不取消可能已收到确认的原连接）。
     DisposableEffect(lifecycleOwner, ticket?.token) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && !store.loggedIn) {
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (store.loggedIn) {
+                    // 登录态已经落盘（后台轮询成功 / 进程恢复后读到 sessionid），直接切课程页。
+                    status = "登录成功，正在进入课程…"
+                    onLogged()
+                    return@LifecycleEventObserver
+                }
                 val pending = store.pendingLogin()
                 if (pending != null) {
                     val (pendingRegion, pendingToken) = pending
@@ -145,7 +161,8 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                     val cameFromWeChat = awaitingReturn
                     status = if (cameFromWeChat) "已回到小U，正在确认微信授权…" else "正在确认登录结果…"
                     awaitingReturn = false
-                    YktLoginPoller.recheck(context, pendingRegion, pendingToken)
+                    // 回前台必须强制探测一次，不能因为 3 秒节流把这次确认跳过。
+                    YktLoginPoller.recheck(context, pendingRegion, pendingToken, force = true)
                 }
             }
         }
@@ -165,6 +182,11 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
 
     LaunchedEffect(ticket?.token, pollState) {
         val t = ticket ?: return@LaunchedEffect
+        if (pollState.token == t.token && pollState.error == null && store.loggedIn) {
+            status = "登录成功，正在进入课程…"
+            onLogged()
+            return@LaunchedEffect
+        }
         if (pollState.token != t.token) return@LaunchedEffect
         when {
             pollState.success -> {
@@ -256,7 +278,7 @@ private fun LoginPane(store: YktSessionStore, region: YktRegion, onLogged: () ->
                     status = "正在确认登录结果…"
                     awaitingReturn = false
                     refreshing = true
-                    YktLoginPoller.recheck(context, region, t.token)
+                    YktLoginPoller.recheck(context, region, t.token, force = true)
                     scope.launch {
                         delay(8_000)
                         refreshing = false
