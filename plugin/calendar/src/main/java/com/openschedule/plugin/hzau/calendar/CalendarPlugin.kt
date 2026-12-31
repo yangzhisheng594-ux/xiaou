@@ -7,12 +7,15 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -29,6 +32,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /**
  * 校历插件 v1.1.0：Material 3 原味交互 + 轻盈半透明玻璃卡片。
@@ -41,11 +45,11 @@ class CalendarPlugin : HostPlugin {
     private var host: PluginHost? = null
     private var activeRenderCallback: (() -> Unit)? = null
 
-    private val accentPrimary = Color.parseColor("#1F5EFF")
-    private val accentGreen = Color.parseColor("#0E7C66")
-    private val accentHoliday = Color.parseColor("#DC2626")
-    private val accentExam = Color.parseColor("#EA580C")
-    private val accentActivity = Color.parseColor("#0284C7")
+    private val accentPrimary = Color.parseColor("#0A84FF")
+    private val accentGreen = Color.parseColor("#34C759")
+    private val accentHoliday = Color.parseColor("#FF3B30")
+    private val accentExam = Color.parseColor("#FF9500")
+    private val accentActivity = Color.parseColor("#5856D6")
 
     override fun onCreate(host: PluginHost) {
         this.host = host
@@ -129,16 +133,38 @@ class CalendarPlugin : HostPlugin {
         var includeHoliday = true
         var includeOthers = true
         var eventFilter = 0 // 0=全部, 1=考试, 2=放假, 3=校园
+        var monthSlideDir = 0
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(context, 14), dp(context, 6), dp(context, 14), dp(context, 24))
+            setBackgroundColor(if (isDark(context)) Color.BLACK else Color.parseColor("#F7F7F7"))
+            setPadding(dp(context, 16), dp(context, 6), dp(context, 16), dp(context, 28))
         }
         val dynamicBody = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
 
         lateinit var renderAll: () -> Unit
+
+        fun changeMonth(delta: Int) {
+            if (monthSlideDir != 0) return
+            monthSlideDir = delta
+            currentMonth = if (delta > 0) currentMonth.plusMonths(1) else currentMonth.minusMonths(1)
+            selectedDate = clampSelectedToMonth(selectedDate, currentMonth)
+            renderAll()
+        }
+
+        fun jumpToMonth(target: YearMonth) {
+            val dir = when {
+                target > currentMonth -> 1
+                target < currentMonth -> -1
+                else -> 0
+            }
+            monthSlideDir = dir
+            currentMonth = target
+            selectedDate = clampSelectedToMonth(selectedDate, currentMonth)
+            renderAll()
+        }
 
         renderAll = {
             dynamicBody.removeAllViews()
@@ -148,40 +174,54 @@ class CalendarPlugin : HostPlugin {
             dynamicBody.addView(buildSummaryCard(context, today, personalExams))
 
             // 2. 月历网格卡
-            dynamicBody.addView(
-                buildMonthGridCard(
-                    context = context,
-                    today = today,
-                    month = currentMonth,
-                    selected = selectedDate,
-                    personalExams = personalExams,
-                    onPrevMonth = {
-                        currentMonth = currentMonth.minusMonths(1)
-                        selectedDate = clampSelectedToMonth(selectedDate, currentMonth)
-                        renderAll()
-                    },
-                    onNextMonth = {
-                        currentMonth = currentMonth.plusMonths(1)
-                        selectedDate = clampSelectedToMonth(selectedDate, currentMonth)
-                        renderAll()
-                    },
-                    onSelectMonth = { target ->
-                        currentMonth = target
-                        selectedDate = clampSelectedToMonth(selectedDate, currentMonth)
-                        renderAll()
-                    },
-                    onToday = {
-                        currentMonth = YearMonth.from(today)
-                        selectedDate = today
-                        renderAll()
-                    },
-                    onSelectDate = { d ->
-                        selectedDate = d
-                        currentMonth = YearMonth.from(d)
-                        renderAll()
-                    },
-                ),
+            val monthCardView = buildMonthGridCard(
+                context = context,
+                today = today,
+                month = currentMonth,
+                selected = selectedDate,
+                personalExams = personalExams,
+                onPrevMonth = { changeMonth(-1) },
+                onNextMonth = { changeMonth(1) },
+                onSelectMonth = { target -> jumpToMonth(target) },
+                onToday = {
+                    val dir = YearMonth.from(today).let { target ->
+                        when {
+                            target > currentMonth -> 1
+                            target < currentMonth -> -1
+                            else -> 0
+                        }
+                    }
+                    monthSlideDir = dir
+                    currentMonth = YearMonth.from(today)
+                    selectedDate = today
+                    renderAll()
+                },
+                onSelectDate = { d ->
+                    val targetMonth = YearMonth.from(d)
+                    monthSlideDir = when {
+                        targetMonth > currentMonth -> 1
+                        targetMonth < currentMonth -> -1
+                        else -> 0
+                    }
+                    selectedDate = d
+                    currentMonth = targetMonth
+                    renderAll()
+                },
             )
+            dynamicBody.addView(monthCardView)
+            val slideDir = monthSlideDir
+            monthSlideDir = 0
+            if (slideDir != 0) {
+                val offset = (context.resources.displayMetrics.widthPixels - dp(context, 64)) * 0.16f
+                monthCardView.translationX = slideDir * offset
+                monthCardView.alpha = 0f
+                monthCardView.animate()
+                    .translationX(0f)
+                    .alpha(1f)
+                    .setDuration(230)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            }
 
             // 3. 选中日期详情卡
             dynamicBody.addView(buildDayDetailCard(context, selectedDate, personalExams))
@@ -233,44 +273,54 @@ class CalendarPlugin : HostPlugin {
         today: LocalDate,
         personalExams: List<Event>,
     ): View {
-        val card = card(context, tintColor = accentGreen)
+        val card = card(context)
         val week = CalendarData.weekOf(today)
         val milestone = CalendarData.nextMilestone(today, personalExams)
 
-        val topRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val titleCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        titleCol.addView(text(context, CalendarData.SUBTITLE, 12f, textSecondary(context)))
+        card.addView(text(context, CalendarData.SUBTITLE, 12f, textSecondary(context)))
         val statusLabel = when {
             week != null -> "第 $week 周"
             !today.isBefore(LocalDate.of(2027, 1, 16)) && !today.isAfter(LocalDate.of(2027, 2, 20)) -> "寒假期间"
             today.isBefore(LocalDate.parse(CalendarData.SEMESTER_START)) -> "学期未开始"
             else -> CalendarData.TITLE
         }
-        titleCol.addView(
-            text(context, statusLabel, 21f, readableAccent(context, accentGreen), bold = true).apply {
-                setPadding(0, dp(context, 2), 0, dp(context, 2))
+        card.addView(
+            text(context, statusLabel, 30f, textPrimary(context), bold = true).apply {
+                setPadding(0, dp(context, 4), 0, dp(context, 2))
             },
         )
         val weekText = weekRange(week ?: 0)
         val subText = if (weekText != null) {
-            "本周 $weekText · ${CalendarData.TOTAL_WEEKS} 周学期"
+            "本周 $weekText · 共 ${CalendarData.TOTAL_WEEKS} 周"
         } else {
             "开学 ${prettyShort(CalendarData.SEMESTER_START)} · 共 ${CalendarData.TOTAL_WEEKS} 周"
         }
-        titleCol.addView(text(context, subText, 12.5f, textSecondary(context)))
-        topRow.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(text(context, subText, 12.5f, textSecondary(context)))
 
         if (milestone != null) {
             val (ev, days) = milestone
-            val badgeAccent = typeColor(ev.type)
-            val countdown = if (days == 0L) "今天 · ${ev.label}" else "${days}天后 · ${ev.label}"
-            topRow.addView(badge(context, countdown, badgeAccent))
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(context, 12), 0, 0)
+            }
+            val dot = View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(typeColor(ev.type))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(context, 7), dp(context, 7)).apply {
+                    marginEnd = dp(context, 8)
+                }
+            }
+            row.addView(dot)
+            val countdown = if (days == 0L) "今天 · ${ev.label}" else "${days} 天后 · ${ev.label}"
+            row.addView(text(context, countdown, 13f, textPrimary(context)).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            card.addView(row)
         }
-
-        card.addView(topRow)
         return card
     }
 
@@ -288,18 +338,42 @@ class CalendarPlugin : HostPlugin {
         onToday: () -> Unit,
         onSelectDate: (LocalDate) -> Unit,
     ): View {
-        val card = card(context)
+        val card = SwipeMonthCard(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardDrawable(context, 22f, null)
+            setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = dp(context, 10)
+            }
+        }
+        var leaving = false
+        fun slideOut(offsetSign: Int, action: () -> Unit) {
+            if (leaving) return
+            leaving = true
+            card.animate()
+                .translationX(offsetSign * card.width * 0.14f)
+                .alpha(0f)
+                .setDuration(120)
+                .setInterpolator(AccelerateInterpolator())
+                .withEndAction { action() }
+                .start()
+        }
+        card.onSwipeLeft = { slideOut(-1) { onNextMonth() } }
+        card.onSwipeRight = { slideOut(1) { onPrevMonth() } }
 
         // 月份标题与翻页栏
         val navRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(context, 8))
+            setPadding(0, 0, 0, dp(context, 10))
         }
         navRow.addView(smallIconBtn(context, "‹") { onPrevMonth() })
         val monthTitle = "${month.year} 年 ${month.monthValue} 月"
         navRow.addView(
-            text(context, monthTitle, 16f, textPrimary(context), bold = true).apply {
+            text(context, monthTitle, 19f, textPrimary(context), bold = true).apply {
                 gravity = Gravity.CENTER
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
@@ -320,38 +394,37 @@ class CalendarPlugin : HostPlugin {
         )
         val monthRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(context, 8))
+            setPadding(0, 0, 0, dp(context, 10))
         }
         quickMonths.forEachIndexed { idx, (ym, label) ->
             val isCur = ym == month
-            val chip = chipView(context, label, isCur, accentPrimary) { onSelectMonth(ym) }
+            val chip = chipView(context, label, isCur, accentPrimary) { onSelectMonth(ym) }.apply {
+                gravity = Gravity.CENTER
+                textSize = 11.5f
+                setPadding(0, dp(context, 6), 0, dp(context, 6))
+            }
             monthRow.addView(
                 chip,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    if (idx < quickMonths.lastIndex) marginEnd = dp(context, 6)
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < quickMonths.lastIndex) marginEnd = dp(context, 4)
                 },
             )
         }
-        card.addView(
-            HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(monthRow)
-            },
-        )
+        card.addView(monthRow)
 
         // 星期表头（左列：周次，其余 7 列：一..日）
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(context, 4), 0, dp(context, 6))
+            setPadding(0, dp(context, 4), 0, dp(context, 4))
         }
         header.addView(
-            text(context, "周", 11f, textMuted(context), bold = true).apply { gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(dp(context, 30), ViewGroup.LayoutParams.WRAP_CONTENT),
+            text(context, "周", 11f, textMuted(context)).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(dp(context, 28), ViewGroup.LayoutParams.WRAP_CONTENT),
         )
         listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { i, dayLabel ->
-            val color = if (i >= 5) readableAccent(context, accentHoliday) else textSecondary(context)
+            val color = if (i >= 5) textMuted(context) else textSecondary(context)
             header.addView(
-                text(context, dayLabel, 11.5f, color, bold = true).apply { gravity = Gravity.CENTER },
+                text(context, dayLabel, 11.5f, color).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
             )
         }
@@ -372,19 +445,12 @@ class CalendarPlugin : HostPlugin {
             val weekRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(context, 2), 0, dp(context, 2))
             }
             val wNum = CalendarData.weekOf(rowStart.plusDays(3)) ?: CalendarData.weekOf(rowStart)
             val wLabel = wNum?.let { "W$it" } ?: "·"
             weekRow.addView(
-                text(
-                    context,
-                    wLabel,
-                    10.5f,
-                    if (wNum != null) readableAccent(context, accentGreen) else textMuted(context),
-                    bold = wNum != null,
-                ).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(dp(context, 30), dp(context, 44)),
+                text(context, wLabel, 10f, textMuted(context)).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(dp(context, 28), dp(context, 44)),
             )
 
             for (c in 0 until 7) {
@@ -404,9 +470,7 @@ class CalendarPlugin : HostPlugin {
                         events = dayEvents,
                         onClick = { onSelectDate(cellDate) },
                     ),
-                    LinearLayout.LayoutParams(0, dp(context, 46), 1f).apply {
-                        setMargins(dp(context, 1), 0, dp(context, 1), 0)
-                    },
+                    LinearLayout.LayoutParams(0, dp(context, 44), 1f),
                 )
             }
             card.addView(weekRow)
@@ -416,11 +480,29 @@ class CalendarPlugin : HostPlugin {
         val legend = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(context, 4), dp(context, 8), dp(context, 4), 0)
+            setPadding(dp(context, 2), dp(context, 10), dp(context, 2), 0)
         }
-        legend.addView(text(context, "休 放假", 11f, readableAccent(context, accentHoliday), bold = true))
-        legend.addView(text(context, "   ·   考 考试", 11f, readableAccent(context, accentExam), bold = true))
-        legend.addView(text(context, "   ·   • 教学/校园", 11f, readableAccent(context, accentPrimary), bold = true))
+        fun addLegend(color: Int, label: String, endMargin: Int = dp(context, 14)) {
+            val dot = View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(context, 6), dp(context, 6)).apply {
+                    marginEnd = dp(context, 5)
+                }
+            }
+            legend.addView(dot)
+            legend.addView(text(context, label, 11f, textSecondary(context)).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = endMargin }
+            })
+        }
+        addLegend(readableAccent(context, accentHoliday), "放假")
+        addLegend(readableAccent(context, accentExam), "考试")
+        addLegend(readableAccent(context, accentPrimary), "校园", 0)
         card.addView(legend)
 
         return card
@@ -436,72 +518,75 @@ class CalendarPlugin : HostPlugin {
         onClick: () -> Unit,
     ): View {
         val dark = isDark(context)
-        val topEvent = events.minByOrNull { eventPriority(it.type) }
-
-        val cellBg = GradientDrawable().apply {
-            cornerRadius = dpF(context, 10f)
-            when {
-                isSelected -> {
-                    setColor(Color.argb(if (dark) 95 else 42, 31, 94, 255))
-                    setStroke(dp(context, 1).coerceAtLeast(1), accentPrimary)
-                }
-                isToday -> {
-                    setColor(Color.argb(if (dark) 48 else 24, 14, 124, 102))
-                    setStroke(dp(context, 1).coerceAtLeast(1), accentGreen)
-                }
-                topEvent?.type == EventType.EXAM -> {
-                    setColor(Color.argb(if (dark) 40 else 24, 234, 88, 12))
-                }
-                topEvent?.type == EventType.HOLIDAY -> {
-                    setColor(Color.argb(if (dark) 36 else 22, 220, 38, 38))
-                }
-                else -> setColor(Color.TRANSPARENT)
-            }
-        }
-
         val cell = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            alpha = if (inMonth) 1f else 0.36f
-            background = rippleWrap(context, cellBg)
+            alpha = if (inMonth) 1f else 0.32f
+            background = rippleWrap(context, GradientDrawable().apply { setColor(Color.TRANSPARENT) })
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
         }
 
-        val dayColor = when {
-            isSelected -> readableAccent(context, accentPrimary)
-            isToday -> readableAccent(context, accentGreen)
-            topEvent?.type == EventType.HOLIDAY -> readableAccent(context, accentHoliday)
-            topEvent?.type == EventType.EXAM -> readableAccent(context, accentExam)
-            else -> textPrimary(context)
+        val numberBg = when {
+            isSelected -> GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (dark) Color.parseColor("#F2F2F7") else Color.parseColor("#14161A"))
+            }
+            isToday -> GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(context, 1).coerceAtLeast(1), textPrimary(context))
+            }
+            else -> null
+        }
+        val dayNumber = text(
+            context,
+            date.dayOfMonth.toString(),
+            14f,
+            when {
+                isSelected -> if (dark) Color.parseColor("#14161A") else Color.WHITE
+                else -> textPrimary(context)
+            },
+            bold = isToday || isSelected,
+        ).apply {
+            gravity = Gravity.CENTER
+            if (numberBg != null) background = numberBg
         }
         cell.addView(
-            text(
-                context,
-                date.dayOfMonth.toString(),
-                13.5f,
-                dayColor,
-                bold = isToday || isSelected || topEvent != null,
-            ),
+            dayNumber,
+            LinearLayout.LayoutParams(dp(context, 30), dp(context, 30)),
         )
 
-        if (topEvent != null) {
-            val tagText = when {
-                topEvent.type == EventType.HOLIDAY -> "休"
-                topEvent.type == EventType.EXAM -> "考"
-                topEvent.label.contains("欢乐节") -> "欢乐节"
-                topEvent.label.contains("园艺节") -> "园艺节"
-                topEvent.label.contains("渔文化节") -> "渔文化"
-                topEvent.label.contains("迎新季") -> "迎新"
-                else -> "•"
-            }
-            val tagColor = readableAccent(context, typeColor(topEvent.type))
-            val tagSize = if (tagText.length > 1) 8.2f else 9.5f
-            cell.addView(text(context, tagText, tagSize, tagColor, bold = true))
-        } else {
-            cell.addView(text(context, " ", 9.5f, Color.TRANSPARENT))
+        val dots = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(context, 9),
+            )
         }
+        val types = events.map { it.type }.distinct().sortedBy { eventPriority(it) }.take(3)
+        if (types.isEmpty()) {
+            dots.addView(View(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(context, 4), dp(context, 4))
+                alpha = 0f
+            })
+        } else {
+            types.forEach { type ->
+                dots.addView(View(context).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(readableAccent(context, typeColor(type)))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(context, 4), dp(context, 4)).apply {
+                        marginStart = dp(context, 1)
+                        marginEnd = dp(context, 1)
+                    }
+                })
+            }
+        }
+        cell.addView(dots)
         return cell
     }
 
@@ -512,7 +597,7 @@ class CalendarPlugin : HostPlugin {
         date: LocalDate,
         personalExams: List<Event>,
     ): View {
-        val card = card(context, tintColor = accentPrimary)
+        val card = card(context)
         val events = CalendarData.eventsOn(date, personalExams)
         val week = CalendarData.weekOf(date)
         val weekday = weekdayLabel(date.dayOfWeek.value)
@@ -526,7 +611,7 @@ class CalendarPlugin : HostPlugin {
             text(
                 context,
                 "${date.format(DateTimeFormatter.ofPattern("M 月 d 日"))} · 周$weekday",
-                15f,
+                17f,
                 textPrimary(context),
                 bold = true,
             ),
@@ -537,69 +622,70 @@ class CalendarPlugin : HostPlugin {
 
         if (events.isEmpty()) {
             card.addView(
-                text(context, "当天无校历标记安排", 13f, textSecondary(context)).apply {
-                    setPadding(0, dp(context, 8), 0, 0)
+                text(context, "当天无安排", 13.5f, textSecondary(context)).apply {
+                    setPadding(0, dp(context, 10), 0, 0)
                 },
             )
-            // 空档日也提前提示明天的重要校园节日，避免错过「两季三节」
             val tomorrow = date.plusDays(1)
             val tomorrowEvents = CalendarData.eventsOn(tomorrow, personalExams)
             if (tomorrowEvents.isNotEmpty()) {
-                val line = tomorrowEvents.joinToString("；") { "${it.label}（${it.detail.take(24)}）" }
+                val line = tomorrowEvents.joinToString("、") { it.label }
                 card.addView(
                     text(
                         context,
-                        "明天 · ${tomorrow.monthValue} 月 ${tomorrow.dayOfMonth} 日：$line",
+                        "明天 · ${tomorrow.monthValue} 月 ${tomorrow.dayOfMonth} 日  $line",
                         12.5f,
-                        readableAccent(context, accentPrimary),
-                        bold = true,
+                        textSecondary(context),
                     ).apply { setPadding(0, dp(context, 8), 0, 0) },
                 )
             }
             return card
         }
 
-        events.forEach { ev ->
-            card.addView(divider(context))
+        events.forEachIndexed { idx, ev ->
+            if (idx > 0) card.addView(divider(context))
             val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, if (idx == 0) dp(context, 10) else 0, 0, 0)
             }
-            val infoCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val titleRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            titleRow.addView(badge(context, ev.type.tag, typeColor(ev.type)))
+            titleRow.addView(View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(readableAccent(context, typeColor(ev.type)))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(context, 7), dp(context, 7)).apply {
+                    marginEnd = dp(context, 8)
+                }
+            })
             titleRow.addView(
-                text(context, ev.label, 14.5f, textPrimary(context), bold = true).apply {
-                    setPadding(dp(context, 8), 0, 0, 0)
-                },
+                text(context, ev.label, 15f, textPrimary(context), bold = true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
             )
-            infoCol.addView(titleRow)
+            row.addView(titleRow)
             if (ev.detail.isNotBlank()) {
-                infoCol.addView(
+                row.addView(
                     text(context, ev.detail, 12.5f, textSecondary(context)).apply {
-                        setPadding(0, dp(context, 4), 0, 0)
+                        setPadding(0, dp(context, 5), 0, 0)
                     },
                 )
             }
-            row.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val btns = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END
+                setPadding(0, dp(context, 8), 0, 0)
             }
-            btns.addView(
-                actionButton(context, "加入课表", accentPrimary, primary = false) {
-                    emitSingleEventToTimetable(context, date, ev)
-                },
-            )
-            btns.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 4)) })
-            btns.addView(
-                actionButton(context, "从课表移除", accentHoliday, primary = false) {
-                    emitRemoveDateEvent(context, date, ev)
-                },
-            )
+            btns.addView(actionButton(context, "加入课表", accentPrimary, primary = false) {
+                emitSingleEventToTimetable(context, date, ev)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(context, 8)
+            })
+            btns.addView(actionButton(context, "移除", accentHoliday, primary = false) {
+                emitRemoveDateEvent(context, date, ev)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             row.addView(btns)
             card.addView(row)
         }
@@ -609,68 +695,38 @@ class CalendarPlugin : HostPlugin {
     // ---------------------------------------------------------------- 3.5 两季三节与院系特色节日
 
     private fun buildFestivalCard(context: Context): View {
-        val card = card(context, tintColor = accentPrimary)
-        val head = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        head.addView(
-            text(context, "两季三节 · 华农文化日历", 14.5f, textPrimary(context), bold = true),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        head.addView(badge(context, "学校文化品牌", accentPrimary))
-        card.addView(head)
-        card.addView(
-            text(
-                context,
-                "学校官方「两季三节」：毕业季、迎新季、狮山读书节、狮山艺术节、狮山欢乐节（已列入校历）。",
-                12f,
-                textSecondary(context),
-            ).apply { setPadding(0, dp(context, 4), 0, 0) },
-        )
-        CalendarData.TWO_SEASONS_THREE_FESTIVALS.forEach { (name, time, desc) ->
+        val card = card(context)
+        card.addView(text(context, "两季三节", 16f, textPrimary(context), bold = true))
+        CalendarData.TWO_SEASONS_THREE_FESTIVALS.forEachIndexed { idx, (name, time, _) ->
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(context, 5), 0, 0)
+                setPadding(0, if (idx == 0) dp(context, 12) else dp(context, 10), 0, 0)
             }
             row.addView(
-                text(context, name, 12.5f, textPrimary(context), bold = true),
-                LinearLayout.LayoutParams(dp(context, 78), ViewGroup.LayoutParams.WRAP_CONTENT),
-            )
-            row.addView(
-                text(context, time, 12f, readableAccent(context, accentPrimary), bold = true),
-                LinearLayout.LayoutParams(dp(context, 70), ViewGroup.LayoutParams.WRAP_CONTENT),
-            )
-            row.addView(
-                text(context, desc, 11.5f, textSecondary(context)),
+                text(context, name, 13.5f, textPrimary(context)),
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
             )
+            row.addView(text(context, time, 12.5f, textSecondary(context)))
             card.addView(row)
         }
+
         card.addView(divider(context))
-        card.addView(
-            text(context, "院系特色节日", 13f, textPrimary(context), bold = true).apply {
-                setPadding(0, dp(context, 8), 0, 0)
-            },
-        )
-        CalendarData.COLLEGE_FESTIVALS.forEach { (college, festival, desc) ->
-            val col = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(context, 5), 0, 0)
+        card.addView(text(context, "院系特色", 12f, textMuted(context)))
+        CalendarData.COLLEGE_FESTIVALS.forEachIndexed { idx, (college, festival, desc) ->
+            val dateText = desc.substringBefore(" · ")
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, if (idx == 0) dp(context, 8) else dp(context, 8), 0, 0)
             }
-            col.addView(text(context, "$college · $festival", 12.5f, textPrimary(context), bold = true))
-            col.addView(text(context, desc, 11.5f, textSecondary(context)))
-            card.addView(col)
+            row.addView(
+                text(context, "$college · $festival", 13.5f, textPrimary(context)),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            row.addView(text(context, dateText, 12f, textSecondary(context)))
+            card.addView(row)
         }
-        card.addView(
-            text(
-                context,
-                "注：各院节日日期以当年学院通知为准；点击日历上 10/31、11/21、12/31 可查看并加入课表。",
-                11f,
-                textMuted(context),
-            ).apply { setPadding(0, dp(context, 6), 0, 0) },
-        )
         return card
     }
 
@@ -686,44 +742,24 @@ class CalendarPlugin : HostPlugin {
         onToggleHoliday: () -> Unit,
         onToggleOthers: () -> Unit,
     ): View {
-        val card = card(context, tintColor = accentActivity)
-        val headerRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        headerRow.addView(
-            text(context, "与课程表 / 日程表联动", 15.5f, readableAccent(context, accentActivity), bold = true),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        headerRow.addView(
-            actionButton(context, "同步个人考试", accentExam, primary = false) {
-                val u = host?.getString("campus.username", "").orEmpty()
-                if (u.isBlank()) {
-                    host?.emit("host.open_settings", "{}")
-                        ?: Toast.makeText(context, "请先在设置登录华农账号", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "正在同步个人考试...", Toast.LENGTH_SHORT).show()
-                    host?.emit("campus.sync_exams", "{}")
-                }
-            },
-        )
-        card.addView(headerRow)
-        card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 8)) })
+        val card = card(context)
+        card.addView(text(context, "同步到课表", 16f, textPrimary(context), bold = true))
+        card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 12)) })
 
         val chips = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        val examLabel = if (personalExamCount > 0) "个人考试($personalExamCount)" else "个人考试"
+        val examLabel = if (personalExamCount > 0) "个人考试 $personalExamCount" else "个人考试"
         chips.addView(
             chipView(context, if (includeExam) "✓ $examLabel" else examLabel, includeExam, accentExam, onToggleExam),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(context, 8)
+                marginEnd = dp(context, 6)
             },
         )
         chips.addView(
-            chipView(context, if (includeHoliday) "✓ 放假安排" else "放假安排", includeHoliday, accentHoliday, onToggleHoliday),
+            chipView(context, if (includeHoliday) "✓ 放假" else "放假", includeHoliday, accentHoliday, onToggleHoliday),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(context, 8)
+                marginEnd = dp(context, 6)
             },
         )
         chips.addView(
@@ -735,7 +771,7 @@ class CalendarPlugin : HostPlugin {
                 addView(chips)
             },
         )
-        card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 10)) })
+        card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 12)) })
 
         val btnRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         btnRow.addView(
@@ -752,15 +788,35 @@ class CalendarPlugin : HostPlugin {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         card.addView(btnRow)
-        card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 8)) })
-        card.addView(
-            actionButton(context, "移除当前课表已同步校历", accentHoliday, primary = false) {
-                host?.emit("timetable.remove_calendar", """{"scope":"all","deleteTable":false}""")
-                    ?: Toast.makeText(context, "请先在宿主中启用校历插件", Toast.LENGTH_SHORT).show()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            },
-        )
+
+        val metaRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(context, 4), 0, 0)
+        }
+        fun textAction(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
+            text = label
+            textSize = 12.5f
+            setTextColor(textSecondary(context))
+            setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 4))
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+        metaRow.addView(textAction("同步个人考试") {
+            val u = host?.getString("campus.username", "").orEmpty()
+            if (u.isBlank()) {
+                host?.emit("host.open_settings", "{}")
+                    ?: Toast.makeText(context, "请先在设置登录华农账号", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "正在同步个人考试...", Toast.LENGTH_SHORT).show()
+                host?.emit("campus.sync_exams", "{}")
+            }
+        })
+        metaRow.addView(textAction("移除校历") {
+            host?.emit("timetable.remove_calendar", """{"scope":"all","deleteTable":false}""")
+                ?: Toast.makeText(context, "请先在宿主中启用校历插件", Toast.LENGTH_SHORT).show()
+        })
+        card.addView(metaRow)
         return card
     }
 
@@ -774,10 +830,10 @@ class CalendarPlugin : HostPlugin {
         onJumpToDate: (LocalDate) -> Unit,
     ): View {
         val card = card(context)
-        card.addView(text(context, "个人考试与放假一览", 15.5f, textPrimary(context), bold = true))
-        card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 8)) })
+        card.addView(text(context, "校历日程", 16f, textPrimary(context), bold = true))
+        card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 12)) })
 
-        val filters = listOf("全部", "个人考试", "放假", "校园/教学")
+        val filters = listOf("全部", "考试", "放假", "校园")
         val fRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         filters.forEachIndexed { idx, label ->
             fRow.addView(
@@ -793,7 +849,6 @@ class CalendarPlugin : HostPlugin {
                 addView(fRow)
             },
         )
-        card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 4)) })
 
         val list = (CalendarData.events + personalExams).filter { ev ->
             when (filterIndex) {
@@ -807,18 +862,22 @@ class CalendarPlugin : HostPlugin {
             card.addView(
                 text(
                     context,
-                    if (filterIndex == 1) "暂无个人考试缓存，可点上方「同步个人考试」或先到考试插件刷新。" else "暂无安排",
+                    if (filterIndex == 1) "暂无个人考试" else "暂无安排",
                     13f,
                     textSecondary(context),
-                ).apply { setPadding(0, dp(context, 8), 0, dp(context, 4)) },
+                ).apply { setPadding(0, dp(context, 10), 0, 0) },
             )
         }
         list.forEachIndexed { idx, ev ->
-            if (idx > 0) card.addView(divider(context))
+            if (idx == 0) {
+                card.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, dp(context, 10)) })
+            } else {
+                card.addView(divider(context))
+            }
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(context, 4), dp(context, 6), dp(context, 4), dp(context, 6))
+                setPadding(0, dp(context, 7), 0, dp(context, 7))
                 background = rippleWrap(context, GradientDrawable().apply { setColor(Color.TRANSPARENT) })
                 isClickable = true
                 setOnClickListener { onJumpToDate(ev.start) }
@@ -829,17 +888,23 @@ class CalendarPlugin : HostPlugin {
                 "${prettyShort(ev.startDate)}—${prettyShort(ev.endDate)}"
             }
             row.addView(
-                text(context, dateRange, 12f, readableAccent(context, typeColor(ev.type)), bold = true).apply {
-                    width = dp(context, 88)
+                text(context, dateRange, 12f, textSecondary(context)).apply {
+                    width = dp(context, 82)
                 },
             )
-            val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            body.addView(text(context, ev.label, 14f, textPrimary(context), bold = true))
-            if (ev.detail.isNotBlank()) {
-                body.addView(text(context, ev.detail, 12f, textSecondary(context)))
-            }
-            row.addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(badge(context, ev.type.tag, typeColor(ev.type)))
+            row.addView(View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(readableAccent(context, typeColor(ev.type)))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(context, 6), dp(context, 6)).apply {
+                    marginEnd = dp(context, 8)
+                }
+            })
+            row.addView(
+                text(context, ev.label, 14f, textPrimary(context)),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
             card.addView(row)
         }
         return card
@@ -1019,13 +1084,13 @@ class CalendarPlugin : HostPlugin {
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private fun textPrimary(context: Context): Int =
-        if (isDark(context)) Color.parseColor("#F1F5F9") else Color.parseColor("#14161A")
+        if (isDark(context)) Color.parseColor("#F2F2F7") else Color.parseColor("#14161A")
 
     private fun textSecondary(context: Context): Int =
-        if (isDark(context)) Color.parseColor("#CBD5E1") else Color.parseColor("#475569")
+        if (isDark(context)) Color.parseColor("#A1A1A6") else Color.parseColor("#6C6C70")
 
     private fun textMuted(context: Context): Int =
-        if (isDark(context)) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        if (isDark(context)) Color.parseColor("#6C6C70") else Color.parseColor("#8E8E93")
 
     private fun readableAccent(context: Context, accent: Int): Int {
         if (!isDark(context)) return accent
@@ -1036,79 +1101,68 @@ class CalendarPlugin : HostPlugin {
         return Color.HSVToColor(hsv)
     }
 
-    private fun card(context: Context, tintColor: Int? = null): LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        background = cardDrawable(context, 16f, tintColor)
-        elevation = dp(context, 3).toFloat()
-        setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            bottomMargin = dp(context, 12)
-        }
-    }
+    private fun cardBg(context: Context): Int =
+        if (isDark(context)) Color.parseColor("#1B1F26") else Color.WHITE
 
-    private fun cardDrawable(context: Context, radiusDp: Float, tintColor: Int?): Drawable {
-        val dark = isDark(context)
-        val radius = radiusDp * context.resources.displayMetrics.density
-        val strokePx = dp(context, 1).coerceAtLeast(1)
-        val baseTop = if (dark) Color.parseColor("#F0171B24") else Color.parseColor("#F5FFFFFF")
-        val baseBottom = if (dark) Color.parseColor("#EB131720") else Color.parseColor("#EFF3F7FC")
-        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(baseTop, baseBottom)).apply {
-            cornerRadius = radius
-            setStroke(strokePx, if (dark) Color.parseColor("#42FFFFFF") else Color.parseColor("#38475569"))
-        }
-        val layers = mutableListOf<Drawable>(base)
-        if (tintColor != null) {
-            val r = Color.red(tintColor)
-            val g = Color.green(tintColor)
-            val b = Color.blue(tintColor)
-            layers += GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.argb(if (dark) 28 else 18, r, g, b), Color.argb(if (dark) 10 else 6, r, g, b)),
+    private fun card(context: Context, @Suppress("UNUSED_PARAMETER") tintColor: Int? = null): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardDrawable(context, 22f, null)
+            setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
-                cornerRadius = radius
-                setStroke(strokePx, Color.argb(if (dark) 115 else 75, r, g, b))
+                bottomMargin = dp(context, 10)
             }
         }
-        return LayerDrawable(layers.toTypedArray())
+
+    private fun cardDrawable(context: Context, radiusDp: Float, @Suppress("UNUSED_PARAMETER") tintColor: Int?): Drawable {
+        return GradientDrawable().apply {
+            cornerRadius = radiusDp * context.resources.displayMetrics.density
+            setColor(cardBg(context))
+        }
     }
 
     private fun rippleWrap(context: Context, content: Drawable, color: Int? = null): Drawable {
-        val rc = color ?: if (isDark(context)) Color.parseColor("#33FFFFFF") else Color.parseColor("#240F172A")
+        val rc = color ?: if (isDark(context)) Color.parseColor("#33FFFFFF") else Color.parseColor("#14000000")
         return RippleDrawable(ColorStateList.valueOf(rc), content, content)
     }
 
     private fun actionButton(
         context: Context,
         label: String,
-        accent: Int,
+        @Suppress("UNUSED_PARAMETER") accent: Int,
         primary: Boolean,
         onClick: () -> Unit,
     ): TextView = TextView(context).apply {
         val dark = isDark(context)
-        val radius = 12f * context.resources.displayMetrics.density
+        val radius = 15f * context.resources.displayMetrics.density
         val bg = if (primary) {
             GradientDrawable().apply {
                 cornerRadius = radius
-                setColor(accent)
+                setColor(if (dark) Color.parseColor("#F2F2F7") else Color.parseColor("#14161A"))
             }
         } else {
             GradientDrawable().apply {
                 cornerRadius = radius
-                setColor(if (dark) Color.parseColor("#E0232834") else Color.parseColor("#F0F4F7FC"))
-                setStroke(dp(context, 1).coerceAtLeast(1), if (dark) Color.parseColor("#38FFFFFF") else Color.parseColor("#3864748B"))
+                setColor(if (dark) Color.parseColor("#2C2C2E") else Color.parseColor("#F2F2F7"))
             }
         }
         text = label
-        textSize = 13f
-        minHeight = dp(context, 38)
+        textSize = 13.5f
+        minHeight = dp(context, 40)
         gravity = Gravity.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        setTextColor(if (primary) Color.WHITE else textPrimary(context))
-        background = rippleWrap(context, bg, if (primary) Color.parseColor("#44FFFFFF") else null)
-        setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8))
+        setTextColor(
+            if (primary) {
+                if (dark) Color.parseColor("#14161A") else Color.WHITE
+            } else {
+                textPrimary(context)
+            },
+        )
+        background = rippleWrap(context, bg, if (primary) Color.parseColor("#33FFFFFF") else null)
+        setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
@@ -1118,19 +1172,18 @@ class CalendarPlugin : HostPlugin {
         TextView(context).apply {
             val dark = isDark(context)
             val bg = GradientDrawable().apply {
-                cornerRadius = 10f * context.resources.displayMetrics.density
-                setColor(if (dark) Color.parseColor("#E0232834") else Color.parseColor("#EEF1F5F9"))
-                setStroke(dp(context, 1).coerceAtLeast(1), if (dark) Color.parseColor("#32FFFFFF") else Color.parseColor("#3064748B"))
+                cornerRadius = 17f * context.resources.displayMetrics.density
+                setColor(if (dark) Color.parseColor("#2C2C2E") else Color.parseColor("#F2F2F7"))
             }
             text = label
-            textSize = 13.5f
+            textSize = 14f
             minWidth = dp(context, minW)
-            minHeight = dp(context, 32)
+            minHeight = dp(context, 34)
             gravity = Gravity.CENTER
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(Typeface.DEFAULT, if (label == "今天") Typeface.NORMAL else Typeface.BOLD)
             setTextColor(textPrimary(context))
             background = rippleWrap(context, bg)
-            setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4))
+            setPadding(dp(context, 9), dp(context, 4), dp(context, 9), dp(context, 4))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -1140,45 +1193,45 @@ class CalendarPlugin : HostPlugin {
         context: Context,
         label: String,
         selected: Boolean,
-        accent: Int,
+        @Suppress("UNUSED_PARAMETER") accent: Int,
         onClick: () -> Unit,
     ): TextView = TextView(context).apply {
         val dark = isDark(context)
         val bg = GradientDrawable().apply {
-            cornerRadius = 10f * context.resources.displayMetrics.density
+            cornerRadius = 15f * context.resources.displayMetrics.density
             if (selected) {
-                setColor(accent)
+                setColor(if (dark) Color.parseColor("#F2F2F7") else Color.parseColor("#14161A"))
             } else {
-                setColor(if (dark) Color.parseColor("#E0232834") else Color.parseColor("#EEF1F5F9"))
-                setStroke(dp(context, 1).coerceAtLeast(1), if (dark) Color.parseColor("#32FFFFFF") else Color.parseColor("#3064748B"))
+                setColor(if (dark) Color.parseColor("#2C2C2E") else Color.parseColor("#F2F2F7"))
             }
         }
         text = label
         textSize = 12f
         typeface = Typeface.create(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
-        setTextColor(if (selected) Color.WHITE else textPrimary(context))
-        background = rippleWrap(context, bg, if (selected) Color.parseColor("#44FFFFFF") else null)
+        setTextColor(
+            if (selected) {
+                if (dark) Color.parseColor("#14161A") else Color.WHITE
+            } else {
+                textSecondary(context)
+            },
+        )
+        background = rippleWrap(context, bg)
         setPadding(dp(context, 11), dp(context, 6), dp(context, 11), dp(context, 6))
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
     }
 
-    private fun badge(context: Context, label: String, accent: Int): TextView {
-        val fg = readableAccent(context, accent)
+    private fun badge(context: Context, label: String, @Suppress("UNUSED_PARAMETER") accent: Int): TextView {
         val dark = isDark(context)
-        val r = Color.red(fg)
-        val g = Color.green(fg)
-        val b = Color.blue(fg)
         return TextView(context).apply {
             text = label
             textSize = 11f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(fg)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            setTextColor(textSecondary(context))
             background = GradientDrawable().apply {
-                cornerRadius = 8f * context.resources.displayMetrics.density
-                setColor(Color.argb(if (dark) 54 else 28, r, g, b))
-                setStroke(dp(context, 1).coerceAtLeast(1), Color.argb(if (dark) 120 else 75, r, g, b))
+                cornerRadius = 10f * context.resources.displayMetrics.density
+                setColor(if (dark) Color.parseColor("#2C2C2E") else Color.parseColor("#F2F2F7"))
             }
             setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3))
         }
@@ -1189,10 +1242,10 @@ class CalendarPlugin : HostPlugin {
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(context, 1).coerceAtLeast(1),
         ).apply {
-            topMargin = dp(context, 8)
-            bottomMargin = dp(context, 8)
+            topMargin = dp(context, 10)
+            bottomMargin = dp(context, 10)
         }
-        setBackgroundColor(if (isDark(context)) Color.parseColor("#2AFFFFFF") else Color.parseColor("#180F172A"))
+        setBackgroundColor(if (isDark(context)) Color.parseColor("#22FFFFFF") else Color.parseColor("#12000000"))
     }
 
     private fun text(
@@ -1219,4 +1272,58 @@ class CalendarPlugin : HostPlugin {
 
     private fun dpF(context: Context, value: Float): Float =
         value * context.resources.displayMetrics.density
+}
+
+/** 横向滑动切月的月历卡片；竖向手势交给宿主 ScrollView，不抢占。 */
+private class SwipeMonthCard(context: Context) : LinearLayout(context) {
+    var onSwipeLeft: (() -> Unit)? = null
+    var onSwipeRight: (() -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var pendingDir = 0
+    private var tracking = false
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.rawX
+                downY = ev.rawY
+                pendingDir = 0
+                tracking = true
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (tracking && pendingDir == 0) {
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    val slop = ViewConfiguration.get(context).scaledTouchSlop * 4f
+                    if (abs(dx) > slop && abs(dx) > abs(dy) * 1.35f) {
+                        pendingDir = if (dx < 0) 1 else -1
+                        return true
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> tracking = false
+        }
+        return false
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_UP -> {
+                val dir = pendingDir
+                pendingDir = 0
+                tracking = false
+                when (dir) {
+                    1 -> onSwipeLeft?.invoke()
+                    -1 -> onSwipeRight?.invoke()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                pendingDir = 0
+                tracking = false
+            }
+        }
+        return true
+    }
 }
