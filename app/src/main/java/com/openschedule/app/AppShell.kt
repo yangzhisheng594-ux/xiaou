@@ -136,7 +136,9 @@ import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.InstalledModule
 import com.openschedule.core.data.PluginModuleStore
 import com.openschedule.core.data.NativePluginRuntime
+import com.openschedule.yuketang.YuketangLoginActivity
 import com.openschedule.yuketang.YuketangScreen
+import com.openschedule.yuketang.YktSessionStore
 import com.openschedule.core.data.PluginRuntime
 import com.openschedule.core.data.SettingsStore
 import com.openschedule.core.model.Course
@@ -667,7 +669,19 @@ fun AppShell(
             }
             key == "evaluate" -> openExternal(graph.hotUpdates.link("evaluate", STUDY_URL))
             key == "portal" -> openExternal(graph.hotUpdates.link("portal", PORTAL_URL))
-            key == "rain" -> yktOpen = true
+            key == "rain" -> {
+                val yktStore = YktSessionStore(context)
+                if (yktStore.loggedIn || yktStore.hasUnseenLogin()) {
+                    yktOpen = true
+                } else {
+                    // 未登录直接拉起独立登录页，不经过主页面转场与内嵌 WebView，点开即响应。
+                    CardZoomOrigins.discardPending()
+                    val intent = Intent(context, YuketangLoginActivity::class.java)
+                    if (runCatching { context.startActivity(intent) }.isFailure) {
+                        yktOpen = true
+                    }
+                }
+            }
             key == "card" -> openExternal(graph.hotUpdates.link("card", CARD_URL))
             key == "phone" -> openExternal(graph.hotUpdates.link("phone", PHONE_URL))
             key in settings.disabledPlugins -> {
