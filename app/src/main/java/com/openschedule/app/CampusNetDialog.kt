@@ -69,7 +69,7 @@ internal fun CampusNetDialog(
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("校园卡要连校内网", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("校园卡打不开", fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 "连校园 Wi-Fi，或开 aTrust",
