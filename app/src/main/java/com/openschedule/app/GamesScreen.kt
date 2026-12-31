@@ -226,11 +226,11 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CampusTitle("小游戏", onBack, trailing = { GameSoundHubToggle() })
-        // 元旦限定：点掉 2026（内置 H5 小游戏，15 秒一局）
+        // 元旦限定：2027 上岸战机（内置 H5 小游戏，拖机射击约 2 分钟打到 2027）
         GameFadeIn(0, Modifier.fillMaxWidth()) {
             GameFeatureCard(
-                title = "点掉 2026",
-                subtitle = "元旦限定 · 15 秒一局",
+                title = "2027 上岸战机",
+                subtitle = "拖机射击 · 2 分钟打到 2027",
                 art = GameArt.DROP2026,
                 color = Color(0xFFE11D48),
                 record = drop2026Record(prefs),

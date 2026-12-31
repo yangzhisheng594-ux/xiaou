@@ -290,11 +290,11 @@ internal fun MinigameHall(onBack: () -> Unit, onOpenOfficial: (String) -> Unit =
                         installed.find { it.manifest.id == c.id }?.manifest?.version != c.version
                     }
                     val hopItem = hopGameItem(prefs)
-                    // 官方模板直接沿用大厅原卡片：点掉 2026 用红色主推大卡，跳一跳用蓝色色卡。
+                    // 官方模板直接沿用大厅原卡片：2027 上岸战机用红色主推大卡，跳一跳用蓝色色卡。
                     GameFadeIn(0, Modifier.fillMaxWidth()) {
                         GameFeatureCard(
-                            title = "点掉 2026",
-                            subtitle = "元旦限定 · 15 秒一局",
+                            title = "2027 上岸战机",
+                            subtitle = "拖机射击 · 2 分钟打到 2027",
                             art = GameArt.DROP2026,
                             color = Color(0xFFE11D48),
                             record = drop2026Record(prefs),

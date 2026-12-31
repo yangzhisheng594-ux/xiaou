@@ -201,7 +201,7 @@ private fun Drop2026Icon(textSize: androidx.compose.ui.unit.TextUnit) {
         }
     }
     Text(
-        "2026",
+        "2027",
         color = Color.White,
         fontSize = textSize,
         fontWeight = FontWeight.Black,
