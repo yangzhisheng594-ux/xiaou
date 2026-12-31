@@ -41,7 +41,7 @@ class HzauPluginsPackageTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val expectedPlugins = mapOf(
-        "hzau.calendar" to ("1.3.2" to "com.openschedule.plugin.hzau.calendar.CalendarPlugin"),
+        "hzau.calendar" to ("1.3.3" to "com.openschedule.plugin.hzau.calendar.CalendarPlugin"),
         "hzau.health" to ("2.3.1" to "com.openschedule.plugin.hzau.health.HealthCloudPlugin"),
         "hzau.utilities" to ("2.2.4" to "com.openschedule.plugin.hzau.utilities.UtilitiesPlugin"),
         "hzau.mobility" to ("2.5.2" to "com.openschedule.plugin.hzau.mobility.MobilityPlugin"),
@@ -49,7 +49,7 @@ class HzauPluginsPackageTest {
         "hzau.library" to ("2.3.3" to "com.openschedule.plugin.hzau.library.LibraryPlugin"),
         "hzau.exams" to ("2.3.1" to "com.openschedule.plugin.hzau.exams.ExamsPlugin"),
         "hzau.venues" to ("2.3.5" to "com.openschedule.plugin.hzau.venues.VenuesPlugin"),
-        "hzau.affairs" to ("2.3.3" to "com.openschedule.plugin.hzau.affairs.AffairsAndGuidePlugin"),
+        "hzau.affairs" to ("2.3.4" to "com.openschedule.plugin.hzau.affairs.AffairsAndGuidePlugin"),
     )
 
     @Test
