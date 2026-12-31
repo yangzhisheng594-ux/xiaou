@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 internal const val STUDY_URL = "https://jyjx.hzau.edu.cn/personal-center"
-internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/main.html"
+internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/"
 internal const val CARD_URL = "https://ykt.hzau.edu.cn/"
 internal const val PHONE_URL = "https://www.hzau.edu.cn/info/1036/11994.htm"
 
@@ -226,16 +226,16 @@ internal fun CampusHome(
     var pinned by remember { mutableStateOf(pins(prefs.getString("pins", null))) }
     var page by rememberSaveable { mutableStateOf("") }
     var keyword by rememberSaveable { mutableStateOf("") }
-    var todo by rememberSaveable { mutableStateOf(false) }
+    var todoReturn by rememberSaveable { mutableStateOf("") }
     var guide by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(showTasks) {
-        if (showTasks) { guide = -1; page = "消息"; todo = true; keyword = ""; consumed() }
+        if (showTasks) { guide = -1; todoReturn = ""; page = "待办"; keyword = ""; consumed() }
     }
     var tasks by remember { mutableStateOf(prefs.getString("tasks", "").orEmpty().lines().filter { it.isNotBlank() }) }
     fun saveTasks(next: List<String>) { tasks = next; prefs.edit().putString("tasks", tasks.joinToString("\n")).apply() }
     val back = { page = ""; keyword = "" }
     BackHandler(page.isNotEmpty() || guide >= 0) { if (guide >= 0) guide = -1 else back() }
-    LaunchedEffect(page == "消息") { onImmersiveChange(page == "消息") }
+    LaunchedEffect(page == "消息" || page == "待办") { onImmersiveChange(page == "消息" || page == "待办") }
     DisposableEffect(Unit) { onDispose { onImmersiveChange(false) } }
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val select: (CampusTool) -> Unit = { item -> launch(item.key) }
@@ -245,6 +245,7 @@ internal fun CampusHome(
     val routeKey = when {
         guide >= 0 -> "guide:$guide"
         page == "消息" -> "消息"
+        page == "待办" -> "待办"
         else -> page
     }
     // 页内二级页（搜索/编辑/通知/指南详情）也按岱宗式「卡片 → 整页」形变，返回时缩回原处。
@@ -260,7 +261,7 @@ internal fun CampusHome(
         },
         modifier = Modifier.fillMaxSize(),
         pageBackground = pageBackground,
-        pageBackgroundOf = { route -> if (route == "消息") Color(0xFFF0F1F2) else pageBackground },
+        pageBackgroundOf = { route -> if (route == "消息" || route == "待办") Color(0xFFF0F1F2) else pageBackground },
     ) { route ->
         when {
             route.startsWith("guide:") -> GuideList({ guide = -1 }, open, ask, route.removePrefix("guide:").toIntOrNull() ?: 0)
@@ -273,12 +274,15 @@ internal fun CampusHome(
                     refreshing = refreshing,
                     campusStatus = campusStatus,
                     tasks = tasks,
-                    onSaveTasks = ::saveTasks,
-                    todo = todo,
-                    onTodoChange = { todo = it },
+                    onOpenTodo = { todoReturn = "消息"; page = "待办" },
                     onBack = back,
                 )
             }
+            route == "待办" -> NoticeTodoPage(
+                tasks = tasks,
+                onSaveTasks = ::saveTasks,
+                onBack = { val target = todoReturn; todoReturn = ""; page = target },
+            )
             else -> Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.verticalScroll(if (route.isEmpty()) scroll else pageScroll)
                 .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 138.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (route) {
@@ -315,8 +319,8 @@ internal fun CampusHome(
                             announcements = announcements, readIds = readIds, timetable = timetable,
                             unreadScores = unreadScores, tasks = tasks,
                             onSearch = { page = "查找" },
-                            onMessages = { todo = false; page = "消息" },
-                            onOpenTodo = { todo = true; page = "消息" },
+                            onMessages = { page = "消息" },
+                            onOpenTodo = { todoReturn = ""; page = "待办" },
                             onOpenTimetable = { launch("timetable") },
                             launch = launch, show = show, onAsk = ask,
                         )
