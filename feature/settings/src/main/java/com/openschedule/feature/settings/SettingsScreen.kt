@@ -206,7 +206,7 @@ fun SettingsScreen(
                 showAllSettings = false
                 SettingsPage.HOME
             }
-            SettingsPage.CREDITS -> SettingsPage.ABOUT
+            SettingsPage.CREDITS, SettingsPage.ABOUT_APP -> SettingsPage.ABOUT
             else -> SettingsPage.HOME
         }
     }
@@ -390,7 +390,6 @@ fun SettingsScreen(
 
                         SettingsPage.ABOUT -> AboutSettingsContent(
                             versionName = versionName,
-                            author = AUTHOR,
                             profileLogoRes = profileLogoRes,
                             updateState = updateState,
                             onCheckUpdate = {
@@ -408,6 +407,12 @@ fun SettingsScreen(
                                 openUrl("https://github.com/yangzhisheng594-ux/xiaou")
                             },
                             onOpenCredits = { settingsPage = SettingsPage.CREDITS },
+                            onOpenAboutApp = { settingsPage = SettingsPage.ABOUT_APP },
+                        )
+
+                        SettingsPage.ABOUT_APP -> AboutAppContent(
+                            versionName = versionName,
+                            profileLogoRes = profileLogoRes,
                         )
 
                         SettingsPage.CREDITS -> CreditsSettingsContent(
@@ -563,8 +568,6 @@ private fun appVersionName(context: Context): String = runCatching {
     }
     info.versionName
 }.getOrNull().orEmpty().ifBlank { "1.0.0" }
-
-private const val AUTHOR = com.openschedule.core.data.PrivacyDocs.AUTHOR
 
 @Composable
 private fun ThemeChoice(

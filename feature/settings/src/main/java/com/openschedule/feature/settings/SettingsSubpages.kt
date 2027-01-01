@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.core.model.AppSettings
+import com.openschedule.core.data.PrivacyDocs
 import com.openschedule.core.model.ThemeMode
 import com.openschedule.core.ui.SectionTitle
 import com.openschedule.core.ui.SettingsCard
@@ -75,6 +76,7 @@ internal enum class SettingsPage(val title: String) {
     FEEDBACK("反馈与日志"),
     PRIVACY("隐私与合规"),
     ABOUT("关于"),
+    ABOUT_APP("关于小U"),
     CREDITS("致谢开源"),
 }
 
@@ -375,17 +377,18 @@ internal fun FeedbackSettingsContent(
 @Composable
 internal fun AboutSettingsContent(
     versionName: String,
-    author: String,
     profileLogoRes: Int?,
     updateState: UpdateState,
     onCheckUpdate: () -> Unit,
     onOpenProjectHome: () -> Unit,
     onOpenCredits: () -> Unit,
+    onOpenAboutApp: () -> Unit,
 ) {
     SettingsCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onOpenAboutApp)
                 .padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -395,36 +398,29 @@ internal fun AboutSettingsContent(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(16.dp)),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp)),
                 )
                 Spacer(Modifier.width(14.dp))
             }
-            Column(Modifier.weight(1f)) {
-                Text("小U", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "华中农业大学校园助手",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "作者 $author",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    "v$versionName",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    "版本号",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                "小U",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "v$versionName",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 
@@ -474,6 +470,100 @@ internal fun AboutSettingsContent(
             subtitle = "应用主体 AGPL-3.0 · 插件接口 Apache-2.0 · 名称与图标保留所有权利",
             showChevron = false,
         )
+    }
+}
+
+/**
+ * 关于小U 详情页：从「关于」页顶部「小U v版本号」那一行点进来。
+ * 先给应用介绍与愿景，再写作者（友友校园 · 狮山百事通 / 第一作者杨志胜 / 团队成员共同贡献）与联系方式。
+ */
+@Composable
+internal fun AboutAppContent(
+    versionName: String,
+    profileLogoRes: Int?,
+) {
+    SettingsCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (profileLogoRes != null) {
+                Image(
+                    painter = painterResource(profileLogoRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(18.dp)),
+                )
+                Spacer(Modifier.width(14.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("小U", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    PrivacyDocs.SUBTITLE,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "v$versionName",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    SectionTitle("应用介绍")
+    SettingsCard {
+        Text(
+            PrivacyDocs.INTRO,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+
+    SectionTitle("应用愿景")
+    SettingsCard {
+        Text(
+            PrivacyDocs.VISION,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+
+    SectionTitle("开发者")
+    SettingsCard {
+        AboutInfoLine("作者", PrivacyDocs.AUTHOR)
+        SettingsDivider()
+        AboutInfoLine("第一作者", PrivacyDocs.FIRST_AUTHOR)
+        SettingsDivider()
+        AboutInfoLine("团队分工", "团队成员共同参与开发、运营与维护")
+        SettingsDivider()
+        AboutInfoLine("联系渠道", PrivacyDocs.CONTACT)
+    }
+}
+
+@Composable
+private fun AboutInfoLine(label: String, value: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

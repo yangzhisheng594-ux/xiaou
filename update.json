@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha89",
-  "title": "小U 0.1.0-alpha89 · 署名更正版",
-  "notes": "小U 0.1.0-alpha89 · 署名更正版\n1）按「友友校园 → 狮山百事通团队 → 第一作者杨志胜」的层级统一署名：关于页作者、应用内反馈、隐私政策、用户协议、README 全部改为「友友校园 · 狮山百事通团队（第一作者：杨志胜）」，并注明团队成员共同参与开发、运营与维护。\n2）本版无功能改动（含 alpha88 全部隐私合规能力：首次启动同意页、设置 → 隐私与合规、两个数据开关、撤回同意）。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha89",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha89/xiaou-0.1.0-alpha89.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha89/xiaou-0.1.0-alpha89.apk",
+  "version": "0.1.0-alpha90",
+  "title": "小U 0.1.0-alpha90 · 关于页改版",
+  "notes": "小U 0.1.0-alpha90 · 关于页改版\n1）「设置 → 关于」顶部只保留「小U + 版本号」一行，点这一行进入「关于小U」详情页。\n2）「关于小U」详情页顺序：应用介绍 → 应用愿景 → 开发者（作者：友友校园 · 狮山百事通；第一作者：杨志胜；团队成员共同参与开发、运营与维护；联系渠道）。\n3）隐私政策、用户协议里的开发主体同步为「友友校园 · 狮山百事通（第一作者：杨志胜）」。\n4）本版无其他功能改动。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha90",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha90/xiaou-0.1.0-alpha90.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha90/xiaou-0.1.0-alpha90.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha89/xiaou-0.1.0-alpha89.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha89/xiaou-0.1.0-alpha89.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha90/xiaou-0.1.0-alpha90.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha90/xiaou-0.1.0-alpha90.apk"
   ],
-  "sha256": "677b8aef2527c31f64447a662d97879d6b4e1134e347efc5f53a0e143eb85d28",
-  "sizeBytes": 52008640,
+  "sha256": "5243aacc994e9cd1f934b9c4de7b95249eb14699c13f7a66bbb68dcbc7c6ad29",
+  "sizeBytes": 52012736,
   "forced": false
 }

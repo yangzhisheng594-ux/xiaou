@@ -6,9 +6,14 @@ package com.openschedule.core.data
  */
 object PrivacyDocs {
 
-    const val AUTHOR = "友友校园 · 狮山百事通团队（第一作者：杨志胜）"
+    const val SUBTITLE = "华中农业大学校园助手"
+    const val AUTHOR = "友友校园 · 狮山百事通"
+    const val FIRST_AUTHOR = "杨志胜"
     const val EFFECTIVE_DATE = "2027-01-01"
     const val CONTACT = "微信公众号「狮山百事通」、邮箱 1562602410@qq.com、代码仓库 github.com/yangzhisheng594-ux/xiaou"
+
+    const val INTRO = "小U 是华中农业大学校园里的全能助手：课表、成绩、资料库、公告、教务与生活服务入口、小游戏和 AI 助手都装进一个 App。课表支持教务导入与考试自动入表；学堂聚齐华农常用校园入口与资料库；本地数据只保存在本机。"
+    const val VISION = "让华农同学的四年校园生活装进一个 App：查课表、找资料、办事情，打开小U 就够了。团队会持续把校园里最麻烦的流程做成一键完成，把最常用的信息服务做得好用、开放、免费。"
 
     val PRIVACY_POLICY: String = """
 小U隐私政策（生效日期：$EFFECTIVE_DATE）
@@ -16,7 +21,7 @@ object PrivacyDocs {
 一句话看懂：课表、成绩、待办、资料等数据默认只保存在这台手机本地；只有你同意后，才会发送不含个人内容的匿名使用统计和崩溃诊断信息，而且都能在「设置 → 隐私与合规」里随时关闭。
 
 一、谁在提供服务
-小U（包名 com.youyou.xiaou）由${AUTHOR}开发维护，团队成员共同参与开发、运营与维护。
+小U（包名 com.youyou.xiaou）由${AUTHOR}（第一作者：${FIRST_AUTHOR}）开发维护，团队成员共同参与开发、运营与维护。
 联系渠道：$CONTACT。
 
 二、处理哪些信息
@@ -59,7 +64,7 @@ object PrivacyDocs {
 小U用户协议（生效日期：$EFFECTIVE_DATE）
 
 一、服务说明
-小U 是面向华中农业大学学生的校园学习生活助手，提供课表、成绩、资料库、公告、教务与生活服务入口、内置小游戏、插件市场与AI助手等功能，由${AUTHOR}免费提供。
+小U 是面向华中农业大学学生的校园学习生活助手，提供课表、成绩、资料库、公告、教务与生活服务入口、内置小游戏、插件市场与AI助手等功能，由${AUTHOR}（第一作者：${FIRST_AUTHOR}）免费提供。
 
 二、账号与校园系统
 1. 学校统一身份认证的学号、密码由你本人保管，小U 只保存在本机用于自动填充与免密登录。
