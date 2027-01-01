@@ -15,6 +15,7 @@
 | P1-12 | `216d7a83`、`252bc6b8` | 日程/联系人局部更新：没给的字段沿用原值（只改开始时间不缩成一小时、只改公司不清职位、只改生日不删纪念日） | `mika-app/cap/phonedata/{CalendarData,PhoneDataSupport,CommsData}.kt` |
 | P1-11 | `8fbfd983` + `a1da6f0c` | 全角半角读回统一归一：输入法通道读回、动作效果读回、树外自绘框核对 | `mika-app/cap/phone/a11y/TextInput.kt`、`core/screen/uistate/{Accuracy,ActionEffect,UnseenField}.kt`、`core/cap/phone/TypingPacing.kt` + 单测 |
 | P1-14 | `46389560` | 自检按依赖关系并行跑 | `core/selfcheck/{SelfCheck,SelfCheckRunner}.kt`、`mika-app/selfcheck/AndroidSelfCheck.kt` + 单测 |
+| P1-10 | `b2cbdfb5` + `9499d36d` | 桌面版网页上手指拖不动只听鼠标的控件（滑块验证等）：接管时补发手指鼠标事件 | 新增 `mika-app/cap/web/FingerMouse.kt`，改 `cap/web/{WebInput,WebTab}.kt` |
 
 ## 未移植（原因）
 
@@ -25,8 +26,7 @@
 | P0-5（CLI 截断） | `4e79454c` | 改的是 `companions/mika/scripts/mika_cli.py`，小U 未 vendor 这一块 |
 | P0-7 | `d76a440a` 内 + `25398044` | 备份上限统一 / 失败不丢旧备份属 `d76a440a` 大重构；`25398044` 清理暂存依赖本地没有的 spool 机制 |
 | P1-8 | `a473c1c4`（后续 `7b4b6e6a`） | 只读工具并发框架，本轮未做 |
-| P1-9 | `3c8ae820`、`e9486831` | 补丁上下文与本地 `TriggerRuntime.kt` / `TaskRunEndOps.kt` 冲突，需手工对齐 |
-| P1-10 | `b2cbdfb5`、`9499d36d` | 依赖上游新增的 `FingerMouse.kt` 等（+400 行），未移植 |
+| P1-9 | `3c8ae820`、`e9486831` | 依赖上游后来的 `DeskTurn` / `availableDeskParent` / `reportScheduled` 所需 Turn 字段与字符串资源，本地 v0.1.72 没有 |
 | P1-13 | `204a9623`、`25398044` | 依赖本地没有的 `core/screen/words`（UiWords 多语言词库）与 spool 机制，已回退 |
 
 ## 待验证假设
