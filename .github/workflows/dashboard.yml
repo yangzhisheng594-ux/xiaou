@@ -27,7 +27,7 @@ jobs:
 
       - name: Fetch GitHub stats
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.DASHBOARD_TOKEN || secrets.GITHUB_TOKEN }}
         run: python3 scripts/fetch_dashboard_stats.py
 
       - name: Commit data.json

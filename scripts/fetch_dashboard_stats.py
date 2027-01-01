@@ -4,11 +4,11 @@
 数据来源（全部 GitHub REST API）：
 - GET /repos/{repo}                     stars / forks
 - GET /repos/{repo}/releases           每个版本的 APK 大小、下载量
-- GET /repos/{repo}/traffic/views      近 14 天访问量（需 push 权限，定时任务用 GITHUB_TOKEN 即可）
+- GET /repos/{repo}/traffic/views      近 14 天访问量（GITHUB_TOKEN 无权限，需 PAT；失败时沿用 data.json 里上一次的值）
 - GET /repos/{repo}/traffic/clones     近 14 天克隆量（同上）
 
 环境变量：
-- GH_TOKEN：GitHub Token（Actions 里是 secrets.GITHUB_TOKEN；本地用 gh auth token）
+- GH_TOKEN：GitHub Token（Actions 里优先 secrets.DASHBOARD_TOKEN，退回 secrets.GITHUB_TOKEN；本地用 gh auth token）
 - DASHBOARD_REPO：仓库，默认 yangzhisheng594-ux/xiaou
 """
 import datetime
@@ -66,6 +66,13 @@ def main():
         print("traffic/clones failed:", exc)
         clones = {}
 
+    prev = {}
+    if OUT.exists():
+        try:
+            prev = json.loads(OUT.read_text(encoding="utf-8"))
+        except Exception:
+            prev = {}
+
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
     data = {
         "repo": REPO,
@@ -73,12 +80,12 @@ def main():
         "stars": repo.get("stargazers_count", 0),
         "forks": repo.get("forks_count", 0),
         "releases": releases,
-        "views": views.get("views", []),
-        "clones": clones.get("clones", []),
-        "views_total": views.get("count", 0),
-        "views_uniq": views.get("uniques", 0),
-        "clones_total": clones.get("count", 0),
-        "clones_uniq": clones.get("uniques", 0),
+        "views": views.get("views", prev.get("views", [])),
+        "clones": clones.get("clones", prev.get("clones", [])),
+        "views_total": views.get("count", prev.get("views_total", 0)),
+        "views_uniq": views.get("uniques", prev.get("views_uniq", 0)),
+        "clones_total": clones.get("count", prev.get("clones_total", 0)),
+        "clones_uniq": clones.get("uniques", prev.get("clones_uniq", 0)),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
