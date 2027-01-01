@@ -143,7 +143,7 @@ import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.InstalledModule
 import com.openschedule.core.data.PluginModuleStore
 import com.openschedule.core.data.NativePluginRuntime
-import com.openschedule.yuketang.YuketangLoginActivity
+import com.openschedule.yuketang.YuketangQrLoginActivity
 import com.openschedule.yuketang.YuketangScreen
 import com.openschedule.yuketang.YktSessionStore
 import com.openschedule.core.data.PluginRuntime
@@ -729,9 +729,9 @@ fun AppShell(
                 if (yktStore.loggedIn || yktStore.hasUnseenLogin()) {
                     yktOpen = true
                 } else {
-                    // 未登录直接拉起独立登录页，不经过主页面转场与内嵌 WebView，点开即响应。
+                    // 未登录直接拉起原生扫码登录页；不用 WebView，避开网页登录的跳转与 Cookie 竞态。
                     CardZoomOrigins.discardPending()
-                    val intent = Intent(context, YuketangLoginActivity::class.java)
+                    val intent = Intent(context, YuketangQrLoginActivity::class.java)
                     if (runCatching { context.startActivity(intent) }.isFailure) {
                         yktOpen = true
                     }

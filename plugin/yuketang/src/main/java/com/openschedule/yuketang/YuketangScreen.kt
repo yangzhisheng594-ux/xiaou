@@ -77,7 +77,7 @@ fun YuketangScreen(onBack: () -> Unit) {
     }
     LaunchedEffect(logged) {
         if (!logged) {
-            loginLauncher.launch(Intent(context, YuketangLoginActivity::class.java))
+            loginLauncher.launch(Intent(context, YuketangQrLoginActivity::class.java))
         }
     }
     LaunchedEffect(logged) { if (logged) store.clearUnseenLogin() }
@@ -123,9 +123,6 @@ internal fun YktTop(title: String, subtitle: String = "", onBack: (() -> Unit)? 
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 }
-
-internal const val YKT_MOBILE_UA =
-    "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 private inline fun <T> yktResult(block: () -> T): Result<T> = try {
     Result.success(block())
@@ -261,6 +258,7 @@ private fun CourseListPane(
     var error by remember { mutableStateOf("") }
     var needLogin by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    var live by remember { mutableStateOf<List<YktLiveLesson>>(emptyList()) }
     LaunchedEffect(reload, client, region) {
         if (courses == null) error = ""
         yktResult { client.courses() }
@@ -273,6 +271,9 @@ private fun CourseListPane(
                 if (courses == null) error = it.message ?: "加载失败"
                 needLogin = (it as? YktException)?.needLogin == true
             }
+    }
+    LaunchedEffect(reload, client) {
+        live = yktResult { client.live() }.getOrNull()?.lessons.orEmpty()
     }
     YktTop(
         "长江雨课堂 · ${store.userName.ifBlank { "已登录" }}",
@@ -291,6 +292,31 @@ private fun CourseListPane(
             OutlinedButton({ reload++ }, Modifier.padding(top = 12.dp)) { Text("重试") }
         }
         else -> LazyColumn(Modifier.fillMaxSize()) {
+            items(live) { l ->
+                val target = courses.orEmpty().firstOrNull { it.classroomId == l.classroomId }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                        .clickable(enabled = target != null) { target?.let(onOpenCourse) }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("正在上课", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            l.courseName.ifBlank { l.classroomName }.ifBlank { "当前课堂" },
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (l.classroomName.isNotBlank() && l.classroomName != l.courseName) {
+                            Text(l.classroomName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (target != null) Text("进入课程", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            }
             items(courses.orEmpty()) { c ->
                 Column(Modifier.fillMaxWidth().clickable { onOpenCourse(c) }.padding(horizontal = 20.dp, vertical = 14.dp)) {
                     Text(c.name.ifBlank { c.className }, fontWeight = FontWeight.Medium, fontSize = 16.sp)
@@ -575,16 +601,42 @@ private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane:
 
 @Composable
 private fun PresentationPane(client: YktClient, lessonId: String, presentation: YktPresentation, onBackPane: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var slides by remember { mutableStateOf<List<YktSlide>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var downloading by remember { mutableStateOf(false) }
     LaunchedEffect(reload, client, presentation.id) {
         slides = null; error = null
         yktResult { client.slides(presentation.id, lessonId) }
             .onSuccess { slides = it }
             .onFailure { error = it.message ?: "加载失败" }
     }
-    YktTop(presentation.title.ifBlank { "课件" }, "${slides?.size ?: presentation.slidesCount} 页", onBack = onBackPane)
+    YktTop(
+        presentation.title.ifBlank { "课件" },
+        "${slides?.size ?: presentation.slidesCount} 页",
+        onBack = onBackPane,
+        action = {
+            TextButton(
+                enabled = !downloading,
+                onClick = {
+                    downloading = true
+                    scope.launch {
+                        val result = yktResult {
+                            YuketangDownloader.downloadPresentationPdf(context, client, lessonId, presentation)
+                        }
+                        downloading = false
+                        result.onSuccess { path ->
+                            Toast.makeText(context, "已保存到 $path", Toast.LENGTH_LONG).show()
+                        }.onFailure { e ->
+                            Toast.makeText(context, e.message ?: "下载失败", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+            ) { Text(if (downloading) "下载中…" else "下载 PDF") }
+        },
+    )
     LoadBlock(error, slides == null, { reload++ }) {
         val data = slides.orEmpty()
         if (data.isEmpty()) {
@@ -611,7 +663,7 @@ private fun RemoteImage(url: String, modifier: Modifier) {
         value = null
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+                val req = Request.Builder().url(url).header("User-Agent", YktClient.UA).build()
                 YktClient.http.newCall(req).execute().use { r ->
                     if (r.isSuccessful) {
                         val bytes = r.body.bytes()

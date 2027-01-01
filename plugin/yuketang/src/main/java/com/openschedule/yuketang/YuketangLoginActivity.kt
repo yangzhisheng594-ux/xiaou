@@ -47,10 +47,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 /**
- * 独立窗口承载长江雨课堂官方网页登录：
+ * 兜底网页登录窗口：承载长江雨课堂官方网页登录（原生扫码不可用时的备用入口）。
  * 脱离主页面 liquidBackdropSource/RenderNode 录制子树，避免内嵌 WebView 闪屏、卡顿或点不开。
  */
-class YuketangLoginActivity : ComponentActivity() {
+class YuketangWebLoginActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -149,7 +149,7 @@ private fun YuketangLoginPage(region: YktRegion, onClose: () -> Unit, onLogged: 
                         settings.setSupportZoom(true)
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
-                        settings.userAgentString = YKT_MOBILE_UA
+                        settings.userAgentString = YktClient.UA
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webChromeClient = object : WebChromeClient() {
@@ -193,6 +193,7 @@ private fun YuketangLoginPage(region: YktRegion, onClose: () -> Unit, onLogged: 
                                 }
                                 if (!request.isForMainFrame) return false
                                 if (scheme == "http" || scheme == "https") {
+                                    // 微信开放平台授权页、腾讯验证码与雨课堂自有域名都留在 WebView 内，避免 OAuth 回跳 Cookie 落到系统浏览器。
                                     if (isYktInAppHost(uri.host)) return false
                                     if (!launchExternal(ctx, uri)) pageError.value = "打开链接失败"
                                     return true
