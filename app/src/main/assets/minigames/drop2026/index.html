@@ -322,7 +322,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     '1': '#080b12', '2': '#161c27', '3': '#2b3442', '4': '#485566', '5': '#7c8a9e', '6': '#cdd8e6',
     c: '#5ef0ff', C: '#1c8fa8', g: '#37d67a', G: '#12583a', y: '#ffd166', e: '#fff3c4',
     o: '#ff7a29', r: '#ff3b7b', R: '#a8174a', p: '#b45cff', P: '#5b2a9e', b: '#6fa8ff', s: '#2a3a6a',
-    A: '#eef4fc', B: '#cfdae8', D: '#9dabbd', E: '#7e8ca0', F: '#5c6a7e', H: '#3b4658', I: '#1d2532', J: '#0d1219', K: '#a8ecff', L: '#3ea3d8', M: '#1a5d8c', N: '#0b2d45', Q: '#ff9b3d', S: '#ffe08a', T: '#ff5a1f'
+    A: '#eef4fc', B: '#cfdae8', D: '#9dabbd', E: '#7e8ca0', F: '#5c6a7e', H: '#3b4658', I: '#1d2532', J: '#0d1219', K: '#a8ecff', L: '#3ea3d8', M: '#1a5d8c', N: '#0b2d45', Q: '#ff9b3d', S: '#ffe08a', T: '#ff5a1f', Z: '#1f3354', V: '#2c4c78', U: '#4878ab', Y: '#8fe6ff', X: '#0c1524'
   };
 
   // ---------- 像素图 ----------
@@ -794,153 +794,293 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     for (const sx of [10, 127]) { pod(G, sx, sx + 8, 62, 92); barrel(G, sx + 4, 88, 95, 2); }
   });
 
-  // —— 侧视离场战机（机头朝右，F-22 侧影，高精度像素）——
-  ART.playerSide = grid(124, 60, G => {
-    const W2 = 124, H2 = 60;
-    const buf = [];
-    for (let y = 0; y < H2; y++) buf.push(new Array(W2).fill('.'));
-    const put = (x, y, ch) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W2 || y >= H2) return; buf[y][x] = ch; };
-    const get = (x, y) => (x < 0 || y < 0 || x >= W2 || y >= H2) ? '.' : buf[y][x];
+  // —— 离场战机（3/4 斜侧视角，机头朝右上，金座舱/大三角翼/外倾双垂尾/炽热双喷口）——
+  ART.playerSide = grid(200, 150, G => {
+  const w = 200, h = 150;
+  const rows = [];
+  for (let y = 0; y < h; y++) rows.push(new Array(w).fill('.'));
+  const put = (x, y, ch) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= w || y >= h) return; rows[y][x] = ch; };
+  const get = (x, y) => { x = Math.round(x); y = Math.round(y); return (x < 0 || y < 0 || x >= w || y >= h) ? '.' : rows[y][x]; };
 
-    function inPoly(px, py, pts) {
-      let inside = false;
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
-        if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
-      }
-      return inside;
+  // —— 3/4 投影：x 沿机身（+机头），y 横向（+近侧/朝观者），z 向上 ——
+  const ANG = -0.62;
+  const DX = Math.cos(ANG), DY = Math.sin(ANG);
+  const PX = -Math.sin(ANG), PY = Math.cos(ANG);
+  const SQ = 0.6, OX = 100, OY = 76;
+  const P3 = (x, y, z) => [OX + x * DX + y * PX * SQ, OY + x * DY + y * PY * SQ - (z || 0)];
+  const inv = (sx, sy) => { const dx = sx - OX, dy = sy - OY; return [dx * DX + dy * DY, (dx * PX + dy * PY) / SQ]; };
+
+  function inPoly(px, py, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
     }
-    function poly(pts, fn) {
-      let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
-      for (const pt of pts) { minx = Math.min(minx, pt[0]); maxx = Math.max(maxx, pt[0]); miny = Math.min(miny, pt[1]); maxy = Math.max(maxy, pt[1]); }
-      for (let y = Math.floor(miny); y <= Math.ceil(maxy); y++) {
-        for (let x = Math.floor(minx); x <= Math.ceil(maxx); x++) {
-          if (!inPoly(x, y, pts)) continue;
-          const ch = fn(x, y);
-          if (ch) put(x, y, ch);
-        }
-      }
-    }
-    function solid(pts, base, lit, sh, top) {
-      poly(pts, (x, y) => {
-        const up = !inPoly(x, y - 1, pts), dn = !inPoly(x, y + 1, pts), lf = !inPoly(x - 1, y, pts), rt = !inPoly(x + 1, y, pts);
-        if (top && up) return top;
-        if (up || rt) return lit;
-        if (dn || lf) return sh;
-        return base;
-      });
-    }
-    const lerp = (a, b, t) => a + (b - a) * t;
-    const atX = (P, x) => {
-      if (x <= P[0][0]) return P[0][1];
-      for (let i = 0; i < P.length - 1; i++) {
-        if (x >= P[i][0] && x <= P[i + 1][0]) return lerp(P[i][1], P[i + 1][1], (x - P[i][0]) / Math.max(1e-6, P[i + 1][0] - P[i][0]));
-      }
-      return P[P.length - 1][1];
-    };
-
-    // 远侧垂尾
-    solid([[40, 15.6], [31.5, 7.6], [25, 7.6], [27.5, 15.2]], 'H', 'F', 'I');
-    // 远侧水平尾
-    solid([[33, 30.8], [10, 39.2], [13.6, 40.0], [36, 32]], 'H', 'F', 'I');
-
-    // 机身
-    const TOP = [[12, 19], [16, 16.6], [22, 14.9], [28, 14.5], [36, 14.9], [44, 15.5], [52, 16.3], [60, 17.1], [68, 17.9], [76, 18.7], [84, 19.5], [92, 20.4], [98, 21.0], [104, 21.9], [110, 23.1], [114, 24.3], [118, 25.7], [121, 27]];
-    const BOT = [[12, 31.2], [16, 31.4], [24, 31.5], [32, 31.9], [40, 32.6], [48, 33.6], [56, 34.6], [62, 35.4], [68, 35.9], [74, 35.7], [80, 35.0], [86, 34.4], [92, 33.8], [98, 33.0], [104, 32.0], [110, 30.8], [114, 29.6], [118, 28.4], [121, 27]];
-    const SEAMS = [101, 84, 60, 46];
-
-    for (let x = 12; x <= 121; x++) {
-      const yt = atX(TOP, x), yb = atX(BOT, x);
-      for (let y = Math.ceil(yt); y <= Math.floor(yb); y++) {
-        const t = (y - yt) / Math.max(0.01, yb - yt);
-        let ch;
-        const camo = Math.sin(x * 0.21 + 0.4) * 0.85 + Math.sin(x * 0.12 + y * 0.5 + 1.1) * 0.75 + Math.sin(y * 0.42 - x * 0.08 + 2.3) * 0.5;
-        if (x >= 109) {
-          ch = t < 0.22 ? 'D' : t > 0.8 ? 'H' : 'F';
-        } else if (t < 0.11) {
-          ch = 'B';
-        } else if (t > 0.86) {
-          ch = 'H';
-        } else if (camo > 0.22) {
-          ch = t > 0.68 ? 'H' : 'F';
-        } else {
-          ch = t > 0.66 ? 'E' : 'D';
-        }
-        if (x === 108) ch = 'H';
-        else if (SEAMS.indexOf(x) >= 0 && t > 0.24 && t < 0.78) ch = 'H';
-        put(x, y, ch);
+    return inside;
+  }
+  const S = (pts) => pts.map(p => P3(p[0], p[1], p[2] || 0));
+  function fill(scr, fn) {
+    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (const [x, y] of scr) { minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); }
+    for (let y = Math.floor(miny); y <= Math.ceil(maxy); y++) {
+      for (let x = Math.floor(minx); x <= Math.ceil(maxx); x++) {
+        if (!inPoly(x, y, scr)) continue;
+        const ch = fn(x, y, scr);
+        if (ch) put(x, y, ch);
       }
     }
-    put(122, 27, 'B'); put(123, 27, 'A');
-    put(103, 20, 'I'); put(102, 19, 'I');
-
-    // 近侧垂尾（后掠梯形）
-    solid([[34, 15.2], [26.5, 4.8], [20.5, 4.8], [17.5, 17.0]], 'F', 'D', 'H', 'B');
-    poly([[29.5, 12.5], [25.5, 8.2], [21.2, 8.2], [20.0, 13.5]], () => 'H');
-    poly([[26.3, 5.3], [28.6, 8.8], [22.2, 8.8], [21.4, 5.3]], (x, y) => (y === 5 ? 'B' : get(x, y)));
-
-    // 近侧水平尾（稳定翼）
-    solid([[27, 30.6], [9.6, 38.0], [5.6, 37.0], [19.6, 30.0]], 'E', 'B', 'H');
-    poly([[18.6, 32.2], [9.8, 36.0], [7.8, 35.2], [15.4, 31.6]], () => 'F');
-
-    // 近侧主翼（大后掠三角翼）
-    solid([[84, 30.8], [29, 42.4], [21.5, 41.4], [40, 32.2]], 'E', 'B', 'H');
-    poly([[68, 33.6], [48, 36.4], [54, 38.4], [74, 34.8]], () => 'D');
-    poly([[44, 36.4], [32, 38.8], [36, 40.0], [48, 37.4]], () => 'F');
-    poly([[84, 30.8], [40, 32.2], [41.6, 33.1], [82.6, 31.7]], () => 'H');
-    // 翼下挂载
-    put(52, 38, 'H'); put(53, 38, 'E'); put(54, 38, 'E'); put(55, 38, 'E'); put(56, 38, 'D'); put(57, 38, 'B');
-    put(52, 39, 'H'); put(53, 39, 'H'); put(54, 39, 'H'); put(55, 39, 'H'); put(56, 39, 'H'); put(57, 39, 'I');
-
-    // 进气道
-    solid([[87, 30.8], [84, 35.6], [67, 36.0], [69, 31.8]], 'F', 'D', 'H');
-    poly([[87, 30.8], [85.6, 35.6], [82.6, 35.6], [84.6, 31.2]], () => 'J');
-    poly([[84.6, 31.2], [82.6, 35.6], [80.6, 35.6], [82.6, 31.6]], () => 'I');
-
-    // 尾喷口
-    for (let y = 22; y <= 31; y++) {
-      for (let x = 4; x <= 14; x++) {
-        let ch;
-        if (x <= 6) ch = (y >= 24 && y <= 29) ? 'J' : 'I';
-        else ch = (x % 2 === 0) ? 'H' : 'F';
-        if (y === 22) ch = 'D';
-        if (y === 31) ch = 'I';
-        put(x, y, ch);
-      }
+  }
+  function surf(scr, base, lit, sh, top) {
+    fill(scr, (x, y) => {
+      const up = !inPoly(x, y - 1, scr), dn = !inPoly(x, y + 1, scr), lf = !inPoly(x - 1, y, scr), rt = !inPoly(x + 1, y, scr);
+      if (top && up) return top;
+      if (up || rt) return lit;
+      if (dn || lf) return sh;
+      return base;
+    });
+  }
+  function line3(a, b, ch, cond) {
+    const p = P3(a[0], a[1], a[2] || 0), q = P3(b[0], b[1], b[2] || 0);
+    const n = Math.ceil(Math.max(Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1])) * 2.2);
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, x = Math.round(lerp(p[0], q[0], t)), y = Math.round(lerp(p[1], q[1], t));
+      if (!cond || cond(x, y)) put(x, y, ch);
     }
-    put(14, 23, 'I'); put(14, 24, 'I');
+  }
+  const lerp = (a, b, t) => a + (b - a) * t;
 
-    // 座舱
-    const ccx = 94.5, ccy = 20.5, crx = 11, cry = 8.2;
-    for (let y = Math.floor(ccy - cry); y <= Math.ceil(ccy + cry); y++) {
-      for (let x = Math.floor(ccx - crx); x <= Math.ceil(ccx + crx); x++) {
-        const dx = (x - ccx) / crx, dy = (y - ccy) / cry;
-        const r = Math.sqrt(dx * dx + dy * dy);
+  // ================== 远侧垂尾 ==================
+  {
+    const FIN2 = [[-62, -10.5, 5], [-80, -10.5, 5], [-88, -16.5, 31], [-74, -16.5, 31]];
+    const scr = S(FIN2);
+    fill(scr, (x, y) => {
+      const rt = !inPoly(x + 1, y, scr), dn = !inPoly(x, y + 1, scr);
+      if (rt) return 'V';
+      if (dn) return 'X';
+      return 'X';
+    });
+    const band = S([[-86, -16.2, 30.4], [-76, -16.2, 30.4], [-74.8, -16.2, 27], [-84.8, -16.2, 27]]);
+    fill(band, () => 'o');
+  }
+  // ================== 远侧主翼 ==================
+  {
+    const wing = S([[18, -11, 0], [-38, -66, 0], [-48, -64, 0], [-64, -10, 0]]);
+    fill(wing, (x, y) => {
+      const dn = !inPoly(x, y + 1, wing), up = !inPoly(x, y - 1, wing);
+      if (dn) return 'Z';
+      if (up) return 'X';
+      const [lx, ly] = inv(x, y);
+      const st = Math.sin((lx * 0.5 - ly * 0.8) * 0.22);
+      return st > 0.35 ? 'X' : 'Z';
+    });
+    // 远翼前缘亮线
+    line3([18, -11, 0.4], [-38, -66, 0.4], 'V');
+    line3([19.5, -12.5, 0.8], [-35, -63, 0.8], 'Y', (x, y) => get(x, y) !== '.');
+  }
+  // ================== 远侧平尾 ==================
+  {
+    const st = S([[-70, -9, 0], [-84, -35, 0], [-96, -36, 0], [-97, -9, 0]]);
+    fill(st, (x, y) => {
+      const dn = !inPoly(x, y + 1, st), up = !inPoly(x, y - 1, st);
+      if (dn) return 'Z';
+      if (up) return 'V';
+      return 'X';
+    });
+  }
+
+  // ================== 机身 ==================
+  const ST = [[-106, 8.2, 5.2], [-100, 9.2, 5.8], [-88, 10.6, 6.4], [-70, 12.2, 7.0], [-40, 13.2, 7.6], [0, 12.8, 7.6], [30, 11.6, 7.2], [56, 10.2, 6.6], [76, 7.8, 5.0], [92, 4.6, 2.6], [102, 1.8, 1.0], [108, 0.2, 0.2]];
+  const zB = (x) => -5.0 - Math.max(0, 1 - Math.abs(x + 40) / 70) * 1.8;
+  const lerpArr = (x, idx) => {
+    for (let i = 0; i < ST.length - 1; i++) {
+      if (x <= ST[i][0] && x >= ST[i + 1][0]) return lerp(ST[i][idx], ST[i + 1][idx], (ST[i][0] - x) / (ST[i][0] - ST[i + 1][0]));
+    }
+    return x > ST[0][0] ? ST[0][idx] : ST[ST.length - 1][idx];
+  };
+  const wx = (x) => lerpArr(x, 1), zt = (x) => lerpArr(x, 2);
+
+  // 近侧面（暗）
+  {
+    const side = [];
+    for (let i = 0; i < ST.length; i++) side.push([ST[i][0], ST[i][1] * 0.92, ST[i][2] - 0.6]);
+    for (let i = ST.length - 1; i >= 0; i--) side.push([ST[i][0], ST[i][1] * 0.74, zB(ST[i][0])]);
+    const scr = S(side);
+    fill(scr, (x, y) => {
+      const dn = !inPoly(x, y + 1, scr);
+      if (dn) return 'X';
+      const [lx, ly] = inv(x, y);
+      const st = Math.sin((lx * 0.45 + ly * 1.3) * 0.24);
+      return st > 0.32 ? 'V' : (st < -0.55 ? 'X' : 'Z');
+    });
+    // 侧面蒙皮缝
+    for (const sx of [60, 20, -22, -58]) line3([sx, 12.2, 2], [sx, 9.6, -4.6], 'X', (x, y) => inPoly(x, y, scr));
+  }
+  // 机背（亮面）
+  {
+    const top = [];
+    for (let i = 0; i < ST.length; i++) top.push([ST[i][0], ST[i][1], ST[i][2]]);
+    for (let i = ST.length - 1; i >= 0; i--) top.push([ST[i][0], -ST[i][1], ST[i][2]]);
+    const scr = S(top);
+    fill(scr, (x, y) => {
+      const [lx, ly] = inv(x, y);
+      const st = Math.sin((lx * 0.5 - ly * 0.9) * 0.2);
+      return st > 0.5 ? 'Z' : (st < -0.72 ? 'U' : 'V');
+    });
+    for (const sx of [82, 68, 26, -6, -44]) line3([sx, 10, 6.8], [sx, -10, 6.8], 'Z', (x, y) => inPoly(x, y, scr));
+  }
+  // 脊线亮青（机背近侧棱线，贯穿）
+  {
+    for (let x = -106; x <= 104; x += 1.2) {
+      if (x > 34 && x < 70) continue;      // 座舱段留空
+      const p = P3(x, wx(x) * 0.93, zt(x) - 0.2);
+      put(p[0], p[1], 'Y');
+    }
+  }
+  // 雷达罩分缝
+  line3([88, 4.4, 2.4], [88, -4.4, 2.4], 'Y');
+  line3([88, 4.4, -4.8], [88, -4.4, -4.8], 'X');
+  for (let k = 0; k < 30; k++) { const t = k / 29; const p = P3(88, lerp(4.4, -4.4, t), lerp(1.6, -4.8, t)); if (get(p[0], p[1]) !== '.') put(p[0], p[1], 'X'); }
+
+  // ================== 近侧主翼 ==================
+  {
+    const WING = [[22, 11.5, 0.6], [-36, 68, 0.2], [-49, 65, 0], [-64, 11, 0.4]];
+    const scr = S(WING);
+    fill(scr, (x, y) => {
+      const up = !inPoly(x, y - 1, scr), dn = !inPoly(x, y + 1, scr), rt = !inPoly(x + 1, y, scr);
+      if (up) return 'U';
+      if (dn) return 'X';
+      const [lx, ly] = inv(x, y);
+      const rb = ly % 32;
+      if (rb > 15 && rb < 23) return 'Z';
+      // 撕裂迷彩条纹（斜向）
+      const a = (lx * 0.35 - ly * 0.9) * 0.24 + Math.sin(ly * 0.18) * 0.6;
+      if (a > 0.7) return 'Z';
+      if (a < -0.82) return 'U';
+      return 'V';
+    });
+    // 前缘亮青粗棱线
+    line3([24.5, 12.5, 0.8], [-36, 68.5, 0.5], 'Y');
+    line3([26.5, 12.8, 0.8], [-34.5, 67, 0.5], 'U');
+    // 面板缝
+    for (const d of [0.3, 0.62]) {
+      const px0 = lerp(22, -64, d), py0 = lerp(11.5, 11, d);
+      const px1 = lerp(-36, -49, d), py1 = lerp(68, 65, d);
+      line3([px0, py0, 0.7], [lerp(px0, px1, 0.55), lerp(py0, py1, 0.55), 0.5], 'Z', (x, y) => inPoly(x, y, scr) && get(x, y) !== 'Y');
+    }
+    // 翼尖橙色端条
+    for (let k = 0; k < 8; k++) {
+      const p = P3(-39 - k * 1.15, 66.4 - k * 0.35, 0.2);
+      put(p[0], p[1], k < 4 ? 'Q' : 'o'); put(p[0], p[1] + 1, 'o');
+    }
+
+  }
+
+  // ================== 近侧平尾 ==================
+  {
+    const st = S([[-68, 10, 0.4], [-80, 42, 0.2], [-95, 42, 0], [-97, 10, 0.4]]);
+    fill(st, (x, y) => {
+      const up = !inPoly(x, y - 1, st), dn = !inPoly(x, y + 1, st), rt = !inPoly(x + 1, y, st);
+      if (up) return 'Y';
+      if (dn) return 'X';
+      const [lx, ly] = inv(x, y);
+      return Math.sin((lx + ly) * 0.2) > 0.3 ? 'Z' : 'V';
+    });
+    for (let k = 0; k < 5; k++) { const p = P3(-81 - k * 1.2, 41.4 - k * 0.2, 0.2); put(p[0], p[1], 'o'); put(p[0], p[1] - 1, 'Q'); }
+  }
+
+  // ================== 进气道（机腹侧斜切，黑口+亮唇） ==================
+  {
+    const m = S([[34, 12.8, 0.8], [31, 13.4, -4.4], [10, 13.0, -4.6], [12.5, 12.6, 0.4]]);
+    fill(m, (x, y) => {
+      const dn = !inPoly(x, y + 1, m);
+      if (dn) return 'V';
+      return 'J';
+    });
+    line3([34.5, 12.8, 0.8], [31.5, 13.4, -4.4], 'Y');
+    line3([33, 12.9, 0.4], [30, 13.2, -4.2], 'U');
+    line3([34, 12.8, 0.6], [12.5, 12.6, 0.4], 'X');
+  }
+
+  // ================== 近侧垂尾（高、外倾、橙带） ==================
+  {
+    const FIN = [[-50, 10.5, 5.4], [-74, 10.5, 5.4], [-86, 18.5, 37], [-68, 18.5, 37]];
+    const scr = S(FIN);
+    fill(scr, (x, y) => {
+      const up = !inPoly(x, y - 1, scr), dn = !inPoly(x, y + 1, scr), rt = !inPoly(x + 1, y, scr), lf = !inPoly(x - 1, y, scr);
+      if (rt) return 'Y';
+      if (up) return 'U';
+      if (dn) return 'Z';
+      if (lf) return 'Z';
+      const [lx] = inv(x, y);
+      return Math.sin(lx * 0.42 + y * 0.1) > 0.2 ? 'V' : 'Z';
+    });
+    // 顶部橙色识别带
+    const band = S([[-83.5, 18.2, 36.2], [-70.5, 18.2, 36.2], [-69.5, 18.4, 32.4], [-82.5, 18.4, 32.4]]);
+    fill(band, (x, y) => !inPoly(x, y - 1, band) ? 'Q' : 'o');
+    // 方向舵缝
+    line3([-62, 12.4, 9.5], [-78, 17.2, 31], 'X', (x, y) => inPoly(x, y, scr) && get(x, y) !== 'Y');
+  }
+
+  // ================== 尾喷口 ==================
+  function nozzle(cx, cy, rx, ry, near) {
+    for (let yy = -Math.ceil(ry); yy <= Math.ceil(ry); yy++) {
+      for (let xx = -Math.ceil(rx); xx <= Math.ceil(rx); xx++) {
+        const r = Math.sqrt((xx / rx) * (xx / rx) + (yy / ry) * (yy / ry));
+        const x = Math.round(cx + xx), y = Math.round(cy + yy);
         if (r > 1) continue;
-        const topY = atX(TOP, x);
-        if (y > topY + 2.2) continue;
-        const t = (y - (ccy - cry)) / (2 * cry);
-        let ch;
-        if (r > 0.82) ch = 'I';
-        else if (t < 0.3) ch = 'K';
-        else if (t < 0.55) ch = 'L';
-        else if (t < 0.8) ch = 'M';
-        else ch = 'N';
-        put(x, y, ch);
+        if (!near) { put(x, y, r > 0.72 ? 'F' : (r > 0.42 ? 'T' : 'Q')); continue; }
+        if (r > 0.9) put(x, y, 'D');
+        else if (r > 0.74) put(x, y, 'I');
+        else if (r > 0.52) put(x, y, 'T');
+        else if (r > 0.3) put(x, y, 'Q');
+        else put(x, y, 'S');
       }
     }
-    for (let i = 0; i <= 6; i++) put(101 + i * 0.42, 14.6 + i * 1.15, 'H');
-    put(90, 15, 'A'); put(91, 15, 'A'); put(89, 16, 'A'); put(92, 14, 'A');
-    put(93, 14, 'A'); put(94, 15, 'K');
-    put(91, 19, 'J'); put(92, 18, 'J'); put(93, 18, 'J'); put(92, 19, 'J'); put(93, 19, 'J'); put(94, 19, 'J');
-    put(91, 20, 'I'); put(92, 20, 'I'); put(93, 20, 'I');
+    if (near) { put(cx - 1, cy, 'W'); put(cx, cy, 'W'); put(cx + 1, cy, 'S'); put(cx, cy + 1, 'S'); }
+  }
+  {
+    const nf = P3(-104, -5.6, 0.4), nn = P3(-103, 5.8, 0.2);
+    nozzle(nf[0], nf[1], 5.2, 3.8, false);
+    nozzle(nn[0], nn[1], 6.0, 4.4, true);
+  }
 
-    // 细节
-    put(76, 30, 'I'); put(77, 30, 'I');
-    put(79, 17, 'I'); put(80, 16, 'I'); put(81, 15, 'I');
-    put(97, 25, 'y'); put(98, 25, 'y'); put(98, 24, 'y');
+  // ================== 金色座舱泡罩 ==================
+  {
+    const cx = 50, rx = 19, ry = 6.4;
+    for (let sx = cx - rx; sx <= cx + rx; sx += 0.32) {
+      for (let sy = -ry; sy <= ry; sy += 0.32) {
+        const dx = (sx - cx) / rx, dy = sy / ry;
+        const r = dx * dx + dy * dy;
+        if (r > 1) continue;
+        const dome = Math.sqrt(1 - r);
+        const p = P3(sx, sy, zt(sx) + 0.8 + dome * 4.8);
+        let ch;
+        if (r > 0.84) ch = 'H';
+        else if (r > 0.72) ch = 'B';
+        else {
+          const lit = dome * 0.55 + (-dy) * 0.22 + Math.max(0, -dx) * 0.16;
+          if (lit > 0.62) ch = 'W';
+          else if (lit > 0.48) ch = 'S';
+          else if (lit > 0.34) ch = 'y';
+          else if (lit > 0.18) ch = 'Q';
+          else ch = 'o';
+        }
+        if (Math.abs(sx - (cx + 6)) < 0.36) ch = 'H';
+        put(p[0], p[1], ch);
+      }
+    }
+    const hp = P3(cx - 5, -2.6, zt(cx) + 5.6);
+    put(hp[0], hp[1], 'W'); put(hp[0] + 1, hp[1], 'W'); put(hp[0], hp[1] - 1, 'W');
+  }
 
-    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) if (buf[y][x] !== '.') G.put(x, y, buf[y][x]);
+  // ================== 小标识 ==================
+  {
+    const e = P3(16, 10.6, 5.0); put(e[0], e[1], 'o'); put(e[0] + 1, e[1], 'y');
+    const nose = P3(110, 0, 0.4); put(nose[0], nose[1], 'w'); put(nose[0] + 1, nose[1], 'W');
+  }
+
+
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rows[y][x] !== '.') G.put(x, y, rows[y][x]);
   });
 
   // 烘焙：自动 1px 描边，让每个像素都有清晰轮廓
@@ -1675,7 +1815,9 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   const FLY_GOOD = ['满绩', '奖学金', '综测第一', '国奖', '保研', '上岸', 'A+', '绩点4.0', '直博', '评优', '论文过', 'offer', '转正', '高分', '奖金', '脱非入欧', '全科通过', '专业第一'];
   const FLY_FOE = ['grunt', 'mid', 'elite', 'thief', 'snore', 'drill'];
   const FLY_T = { wave: 1.05, good0: 1.32, good1: 4.72, launch: 4.86, title: 5.42, end: 7.3 };
-  const FLY_SC = 2.06;
+  const FLY_SC = 1.32;
+  const FLY_ROT = -0.165;
+  const FLY_ANG = -0.62;
   let fly = null;
 
   function rrect(ctx, x, y, w, h, r) {
@@ -1704,7 +1846,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   function buildFly() {
     const F = {
       t: 0, done: false, still: false,
-      x: W * 0.5, y: H * 0.42, wx: W * 0.5, wy: H * 0.42, lx: W * 0.5, ly: H * 0.42, sc: FLY_SC, ang: -0.08,
+      x: W * 0.5, y: H * 0.42, wx: W * 0.5, wy: H * 0.42, lx: W * 0.5, ly: H * 0.42, sc: FLY_SC, ang: FLY_ROT,
       foes: [], gwords: [], slots: [], poolG: FLY_GOOD.slice(),
       waveOn: false, waveT: 0, killSfx: 0, goodCd: 0.22, launchOn: false, flash: 0
     };
@@ -1731,7 +1873,11 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
       for (let c = 0; c < 6; c++) {
         const x = clamp(44 + c * 78.4 + rnd(-12, 12), 32, W - 32);
         const y = clamp(76 + r * 86 + rnd(-14, 14), 46, H - 72);
-        if (x > 86 && x < 394 && y > 280 && y < 450) continue;
+        {
+          const sx0 = x - W * 0.5, sy0 = y - H * 0.42;
+          const su = (sx0 - sy0) * 0.7071, sv = (sx0 + sy0) * 0.7071;
+          if (Math.abs(su) < 178 && Math.abs(sv) < 128) continue;
+        }
         F.slots.push([x, y]);
       }
     }
@@ -1779,22 +1925,24 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     const cx = W * 0.5, cy = H * 0.42;
     if (t < FLY_T.launch) {
       const inK = Math.min(1, t / 0.5), inE = 1 - Math.pow(1 - inK, 3);
-      F.x = cx - (1 - inE) * 70;
-      F.y = cy + Math.sin(t * 2.1) * 3.5;
-      F.ang = -0.08 + Math.sin(t * 1.7) * 0.02 - (1 - inE) * 0.12;
-      F.sc = FLY_SC * (1 + Math.sin(t * 3.1) * 0.012);
+      F.x = cx - (1 - inE) * 120;
+      F.y = cy + (1 - inE) * 80 + Math.sin(t * 2.1) * 3.5;
+      F.ang = FLY_ROT + Math.sin(t * 1.7) * 0.03 + (1 - inE) * 0.22;
+      F.sc = FLY_SC * (1 + Math.sin(t * 3.1) * 0.015);
       const bt = t - FLY_T.wave;
       if (bt > 0 && bt < 0.45) {
         const b = 1 - bt / 0.45;
-        F.sc += b * 0.13;
-        F.x += b * 12;
+        F.sc += b * 0.14;
+        F.x += b * 13;
+        F.y -= b * 13;
       }
     } else {
       const lt = t - FLY_T.launch;
-      F.ang = -0.08 - 1.04 * Math.min(1, lt / 0.4) + Math.sin(lt * 6) * 0.012;
-      F.x = cx + 54 * lt * lt;
-      F.y = cy - 330 * lt * lt - 120 * lt;
-      F.sc = FLY_SC * (1 + 0.15 * Math.min(1, lt / 0.45));
+      F.ang = FLY_ROT - 0.16 * Math.min(1, lt / 0.45) + Math.sin(lt * 6) * 0.015;
+      const d = 190 * lt * lt + 190 * lt;
+      F.x = cx + d * 0.74;
+      F.y = cy - d * 0.80;
+      F.sc = FLY_SC * (1 + 0.16 * Math.min(1, lt / 0.45));
     }
 
     // 敌机合围 → 冲击波清屏
@@ -1868,41 +2016,54 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
 
   function drawFlyFlame(F) {
     const s = F.sc, t = F.t;
-    const bx = -57 * s, by = -3.6 * s;
     const flick = 0.72 + 0.28 * Math.sin(t * 47 + Math.sin(t * 23) * 2);
-    const boost = (t >= FLY_T.launch) ? 1.55 : (t >= FLY_T.wave ? 1.25 : 1);
-    const L = (34 + 10 * flick) * s * 0.5 * boost;
-    const w = 7.6 * s * 0.5;
+    const boost = (t >= FLY_T.launch) ? 1.6 : (t >= FLY_T.wave ? 1.25 : 1);
+    const L0 = (52 + 16 * flick) * s * 0.58 * boost;
+    const w0 = 5.4 * s;
+    const noz = [[-81.8 * s, 63.7 * s, 1], [-86.4 * s, 58.2 * s, 0.62]];
     g.save();
     g.globalCompositeOperation = 'lighter';
-    const grd = g.createLinearGradient(bx, 0, bx - L, 0);
-    grd.addColorStop(0, 'rgba(255,170,60,.85)');
-    grd.addColorStop(0.45, 'rgba(255,90,20,.55)');
-    grd.addColorStop(1, 'rgba(255,40,0,0)');
-    g.fillStyle = grd;
-    g.beginPath();
-    g.moveTo(bx, by - w);
-    g.lineTo(bx - L, by + Math.sin(t * 55) * 2);
-    g.lineTo(bx, by + w);
-    g.closePath(); g.fill();
-    const L2 = L * 0.62, w2 = w * 0.55;
-    g.fillStyle = 'rgba(255,214,90,.85)';
-    g.beginPath();
-    g.moveTo(bx, by - w2);
-    g.lineTo(bx - L2, by + Math.sin(t * 61 + 1.2) * 1.5);
-    g.lineTo(bx, by + w2);
-    g.closePath(); g.fill();
-    const L3 = L * 0.34, w3 = w * 0.3;
-    g.fillStyle = 'rgba(255,250,225,.95)';
-    g.beginPath();
-    g.moveTo(bx, by - w3); g.lineTo(bx - L3, by); g.lineTo(bx, by + w3);
-    g.closePath(); g.fill();
-    const gr = g.createRadialGradient(bx, by, 0, bx, by, w * 3.2);
-    gr.addColorStop(0, 'rgba(255,220,150,.6)');
-    gr.addColorStop(1, 'rgba(255,120,20,0)');
-    g.fillStyle = gr;
-    g.beginPath(); g.arc(bx, by, w * 3.2, 0, Math.PI * 2); g.fill();
+    for (const nz of noz) {
+      const L = L0 * nz[2], w = w0 * nz[2];
+      g.save();
+      g.translate(nz[0], nz[1]);
+      g.rotate(FLY_ANG);
+      const grd = g.createLinearGradient(0, 0, -L, 0);
+      grd.addColorStop(0, 'rgba(255,190,80,.9)');
+      grd.addColorStop(0.4, 'rgba(255,96,24,.62)');
+      grd.addColorStop(1, 'rgba(255,40,0,0)');
+      g.fillStyle = grd;
+      g.beginPath();
+      g.moveTo(0, -w);
+      g.lineTo(-L, Math.sin(t * 55) * 2 * nz[2]);
+      g.lineTo(0, w);
+      g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,220,110,.9)';
+      g.beginPath();
+      g.moveTo(0, -w * 0.55); g.lineTo(-L * 0.62, Math.sin(t * 61 + 1.2) * 1.5); g.lineTo(0, w * 0.55);
+      g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,250,230,.95)';
+      g.beginPath();
+      g.moveTo(0, -w * 0.3); g.lineTo(-L * 0.34, 0); g.lineTo(0, w * 0.3);
+      g.closePath(); g.fill();
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, w * 3.4);
+      gr.addColorStop(0, 'rgba(255,225,160,.7)');
+      gr.addColorStop(1, 'rgba(255,120,20,0)');
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(0, 0, w * 3.4, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }
     g.restore();
+  }
+
+  function flyNearPlane(F, x, y, hl, hw) {
+    if (F.y < -180) return false;
+    const a = F.ang + FLY_ANG;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const dx = x - F.x, dy = y - F.y;
+    const u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+    const k = F.sc / FLY_SC;
+    return Math.abs(u) < hl * k && Math.abs(v) < hw * k;
   }
 
   function drawGoldWord(w) {
@@ -1959,32 +2120,35 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     bg.addColorStop(0, '#0a0628'); bg.addColorStop(0.55, '#050310'); bg.addColorStop(1, '#0c0622');
     g.fillStyle = bg; g.fillRect(-24, -24, W + 48, H + 48);
 
+    g.save();
+    g.translate(W / 2, H / 2);
+    g.rotate(-Math.PI / 4);
     if (t >= FLY_T.launch) {
-      // 冲天阶段：竖向暴雨速度线
+      // 冲天阶段：沿 45° 飞行轴向的暴雨速度线
       const lt = t - FLY_T.launch;
-      for (let i = 0; i < 64; i++) {
-        const spd = 2800 + (i % 7) * 560;
-        const len = 220 + (i % 5) * 140;
-        const y = ((lt * spd + i * 211) % (H + len * 2)) - len;
-        const x = (i * 73.7) % W;
-        g.fillStyle = i % 6 === 0 ? 'rgba(255,230,150,.75)' : (i % 3 === 0 ? 'rgba(170,225,255,.62)' : 'rgba(255,255,255,.5)');
-        g.fillRect(Math.round(x), Math.round(y), (i % 8 === 0) ? 4 : (i % 3 === 0 ? 3 : 2), len);
+      for (let i = 0; i < 52; i++) {
+        const spd = 2600 + (i % 7) * 560;
+        const len = 240 + (i % 5) * 140;
+        const span2 = 1750;
+        const x = span2 * 0.26 - ((lt * spd + i * 197) % span2);
+        const y = ((i * 53.7) % (H + 280)) - (H + 280) / 2;
+        g.fillStyle = i % 6 === 0 ? 'rgba(255,230,150,.78)' : (i % 3 === 0 ? 'rgba(170,225,255,.64)' : 'rgba(255,255,255,.52)');
+        g.fillRect(Math.round(x), Math.round(y), len, (i % 8 === 0) ? 4 : (i % 3 === 0 ? 3 : 2));
       }
     } else {
-      // 起飞前：横向高速速度线
-      const span = W + 360;
-      for (let i = 0; i < 46; i++) {
-        const v = 1500 + (i % 7) * 420;
-        const len = 110 + (i % 6) * 90;
-        const off = (t * v + i * 173) % span;
-        const x = W + len - off;
-        if (x > W + 40) continue;
-        const y = (i * 43.7 + 11) % H;
-        const th = (i % 9 === 0) ? 4 : (i % 3 === 0 ? 3 : 2);
-        g.fillStyle = (i % 9 === 0) ? 'rgba(255,222,150,' + (0.2 + (i % 3) * 0.08).toFixed(2) + ')' : 'rgba(150,195,255,' + (0.14 + (i % 4) * 0.07).toFixed(2) + ')';
+      // 悬停阶段：斜向流线
+      for (let i = 0; i < 42; i++) {
+        const v = 560 + (i % 7) * 170;
+        const len = 66 + (i % 6) * 50;
+        const span2 = 1250;
+        const x = span2 * 0.26 - ((t * v + i * 173) % span2);
+        const y = ((i * 47.7) % (H + 220)) - (H + 220) / 2;
+        const th = (i % 9 === 0) ? 3 : 2;
+        g.fillStyle = (i % 9 === 0) ? 'rgba(255,222,150,' + (0.16 + (i % 3) * 0.06).toFixed(2) + ')' : 'rgba(150,195,255,' + (0.11 + (i % 4) * 0.05).toFixed(2) + ')';
         g.fillRect(Math.round(x), Math.round(y), len, th);
       }
     }
+    g.restore();
 
     // 敌机
     g.imageSmoothingEnabled = false;
@@ -2100,13 +2264,13 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     // 敌机坏词标签
     for (const eo of F.foes) {
       if (eo.dead) continue;
-      if (F.y > -160 && Math.abs(eo.x - F.x) < 112 && Math.abs(eo.y - F.y) < 46) continue;
+      if (flyNearPlane(F, eo.x, eo.y, 124, 86)) continue;
       const col = eo.elite ? '#ffb36b' : (eo.key === 'thief' || eo.key === 'snore' || eo.key === 'drill' ? '#c9a4ff' : '#ff8ea6');
       uiText(eo.word, clamp(eo.x, 34, W - 34), eo.y + eo.hq / 2 + 8, 10.5, col, 'center', 800);
     }
 
     // 金色好词
-    for (const w of F.gwords) { if (F.y > -160 && Math.hypot(w.x - F.x, w.y - F.y) < 132) continue; drawGoldWord(w); }
+    for (const w of F.gwords) { if (flyNearPlane(F, w.x, w.y, 168, 118)) continue; drawGoldWord(w); }
 
     // 定格标题
     if (t >= FLY_T.title) {
