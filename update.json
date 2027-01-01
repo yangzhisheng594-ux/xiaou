@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha69",
-  "title": "小U 0.1.0-alpha69 · 长江雨课堂扫码登录修复",
-  "notes": "扫码登录对齐官方网页版：拿到 UserID/Auth 后换 sessionid，并校验会话真正生效\n同一二维码只保留一条长轮询连接（最长 180 秒），不再并发探测互相抢结果\n回小U或点刷新会丢弃可能被系统掐断的旧连接，再用同一 token 重连\n换会话失败会直接显示原因，不再无限停在「正在确认登录结果…」\n切去微信期间 App 被回收，回来仍能看到原二维码并继续确认",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha69",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha69/xiaou-0.1.0-alpha69.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha69/xiaou-0.1.0-alpha69.apk",
+  "version": "0.1.0-alpha84",
+  "title": "小U 0.1.0-alpha84 · 2027 元旦特别版",
+  "notes": "2027 元旦特别版：课表翻到 2027、跨年烟花与课表续篇分享卡\n朋友圈海报重做：小沙僧铺满蓝底，二维码挪到右上角不再挡头像，去掉二维码中间白圈，标题换圆润艺术字\n成绩页新增 GPA 分级评语，满绩有专属夸赞\n华农校历改 iOS 分组白卡，支持左右滑动切月且寒假状态优先\n校园网站入口、雨课堂扫码登录、教务 CAS 免密自动填单与 aTrust 校外探测提示修复\n点掉挂科 5.3.0：暴走按钮满能改像素烈火",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha84",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha84/xiaou-0.1.0-alpha84.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha84/xiaou-0.1.0-alpha84.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha69/xiaou-0.1.0-alpha69.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha69/xiaou-0.1.0-alpha69.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha84/xiaou-0.1.0-alpha84.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha84/xiaou-0.1.0-alpha84.apk"
   ],
-  "sha256": "40b681ce1cbecd1b8d8c02f7f03a5e78e6d004fb60635d0bb31ab89c5673933e",
-  "sizeBytes": 50985942,
+  "sha256": "e89878610096fb534f956fa250af50491db86bb9539f6b816f4db4ac40e61f97",
+  "sizeBytes": 51959488,
   "forced": false
 }
