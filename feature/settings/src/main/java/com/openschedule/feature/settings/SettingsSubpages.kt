@@ -389,12 +389,12 @@ internal fun AboutSettingsContent(
     onOpenAboutApp: () -> Unit,
 ) {
     SettingsCard {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(role = Role.Button, onClick = onOpenAboutApp)
-                .padding(vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (profileLogoRes != null) {
                 Image(
@@ -402,31 +402,29 @@ internal fun AboutSettingsContent(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(20.dp)),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp)),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.width(16.dp))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "小U",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "v$versionName",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(2.dp))
-                Icon(
-                    Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Text(
+                "小U",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "v$versionName",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 
@@ -491,11 +489,11 @@ internal fun AboutAppContent(
     onCopy: (label: String, text: String) -> Unit,
 ) {
     SettingsCard {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (profileLogoRes != null) {
                 Image(
@@ -503,26 +501,27 @@ internal fun AboutAppContent(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(20.dp)),
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(18.dp)),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.width(16.dp))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("小U", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("小U", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "v$versionName",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
-                    "v$versionName",
-                    style = MaterialTheme.typography.bodySmall,
+                    PrivacyDocs.SUBTITLE,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                PrivacyDocs.SUBTITLE,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 

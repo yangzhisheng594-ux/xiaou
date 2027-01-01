@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha92",
-  "title": "小U 0.1.0-alpha92 · 关于页排版与联系渠道改版",
-  "notes": "小U 0.1.0-alpha92 · 关于页排版与联系渠道改版\n1）「设置 → 关于」顶部卡片改为居中排布：Logo 居中、小U + 版本号并排紧随其后，左右对称，不再左重右空。\n2）「关于小U」顶部同步改为居中样式（Logo / 小U + 版本号 / 华中农业大学校园助手）。\n3）联系渠道拆成三行独立条目，并新增「联系渠道」分组：\n   · 微信公众号「狮山百事通」：点整行或「复制」都复制公众号名，去微信搜索关注。\n   · 邮箱 1562602410@qq.com：点整行直接调起邮件应用，点「复制」复制邮箱。\n   · 代码仓库 github.com/yangzhisheng594-ux/xiaou：点整行直接跳浏览器打开，点「复制」复制链接。\n4）复制成功底部有提示；其余功能无改动。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha92",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha92/xiaou-0.1.0-alpha92.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha92/xiaou-0.1.0-alpha92.apk",
+  "version": "0.1.0-alpha93",
+  "title": "小U 0.1.0-alpha93 · 关于页头部排版回调",
+  "notes": "小U 0.1.0-alpha93 · 关于页头部排版回调\n1）「设置 → 关于」顶部恢复老样式：Logo 在左 → 小U → 版本号紧跟，箭头在最右，不再居中也不再把版本号甩到最右边留下大空白。\n2）「关于小U」页头同步：Logo 在左 → 小U + 版本号同一行 → 华中农业大学校园助手。\n3）联系渠道等其余内容与 alpha92 一致，未改动。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha93",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha93/xiaou-0.1.0-alpha93.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha93/xiaou-0.1.0-alpha93.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha92/xiaou-0.1.0-alpha92.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha92/xiaou-0.1.0-alpha92.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha93/xiaou-0.1.0-alpha93.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha93/xiaou-0.1.0-alpha93.apk"
   ],
-  "sha256": "b6f3bd4545ec6c8bc4107aea74b8bccc0f68c4aadc1427d3696bdc3934afd193",
+  "sha256": "5001906fac080f1f8efb5f72822f02539edcacda9a678760976c8ed5cd707c9f",
   "sizeBytes": 32671428,
   "forced": false
 }
