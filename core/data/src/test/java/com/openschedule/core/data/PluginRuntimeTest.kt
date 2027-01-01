@@ -316,6 +316,7 @@ class PluginRuntimeTest {
             runtime.start()
             runtime.awaitState("demo.provider", PluginRuntime.Status.Active)
             runtime.awaitState("demo.consumer", PluginRuntime.Status.Active)
+            runtime.awaitIdle()
 
             val widgets = runtime.homeWidgets.value.associateBy { it.pluginId }
             assertEquals("42", widgets.getValue("demo.consumer").spec.view.text)
@@ -500,6 +501,7 @@ class PluginRuntimeTest {
             harness.modules.value = listOf(module)
             runtime.start()
             runtime.awaitState("demo.cleanup", PluginRuntime.Status.Active)
+            runtime.awaitIdle()
             assertEquals("never", runtime.homeWidgets.value.first().spec.view.text)
 
             harness.modules.value = emptyList()
@@ -510,6 +512,7 @@ class PluginRuntimeTest {
             module = harness.install("demo.cleanup", script)
             harness.modules.value = listOf(module)
             runtime.awaitState("demo.cleanup", PluginRuntime.Status.Active)
+            runtime.awaitIdle()
             // "1" proves the dispose hook ran and persisted before the reload.
             assertEquals("1", runtime.homeWidgets.value.first().spec.view.text)
         } finally {
