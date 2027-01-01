@@ -9,7 +9,9 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -18,6 +20,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
@@ -29,6 +34,9 @@ enum class YktRegion(val host: String, val label: String) {
 }
 
 class YktException(message: String, val needLogin: Boolean = false) : Exception(message)
+
+/** 轮询途中的临时网络错误（DNS 失败、连接重置等），由调用方提示并继续重试。 */
+internal class YktTransientException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 data class YktUser(val userId: String, val name: String)
 
@@ -210,6 +218,34 @@ class YktSessionStore(context: Context) {
     fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_qr").remove("pending_at").commit().also { clearPendingImage() }
 }
 
+/**
+ * 切去微信再回来时，ColorOS 偶尔会让小U进程内的系统 DNS 短暂解析失败（UnknownHostException），
+ * 但此前二维码请求已经成功拿到过 IP。缓存最近一次成功解析的地址，DNS 失败时兜底直连同一主机；
+ * TLS 仍按原域名校验证书，不降低安全性。
+ */
+internal object YktDns : Dns {
+    private val cache = ConcurrentHashMap<String, List<InetAddress>>()
+
+    override fun lookup(hostname: String): List<InetAddress> {
+        return try {
+            val addresses = Dns.SYSTEM.lookup(hostname)
+            if (addresses.isNotEmpty()) cache[hostname] = addresses
+            addresses
+        } catch (e: UnknownHostException) {
+            val cached = cache[hostname]?.takeIf { it.isNotEmpty() } ?: throw e
+            Log.w("YuketangApi", "DNS 解析失败，使用缓存 IP：$hostname ${cached.joinToString { it.hostAddress.orEmpty() }}")
+            cached
+        }
+    }
+
+    fun seed(hostname: String) {
+        runCatching { InetAddress.getAllByName(hostname).toList() }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { cache[hostname] = it }
+    }
+}
+
 class YktClient(val region: YktRegion, private val sessionId: String) {
     companion object {
         internal const val UA =
@@ -218,10 +254,16 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
             "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
         val http: OkHttpClient = OkHttpClient.Builder()
+            .dns(YktDns)
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .callTimeout(18, TimeUnit.SECONDS)
             .build()
+
+        /** 回到前台/切换网络后丢弃旧连接池，避免复用已经死掉的微信后台 socket。 */
+        fun resetConnections() {
+            http.connectionPool.evictAll()
+        }
 
         private fun statusOk(p: JSONObject): Boolean {
             if (p.has("success") && p.opt("success") is Boolean) return p.optBoolean("success")
@@ -309,6 +351,7 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
             val qrContent = data.optString("qrContent")
             val token = data.optString("token")
             if (qrContent.isBlank() || token.isBlank()) throw YktException("二维码字段缺失，请重试")
+            YktDns.seed(region.host)
             val bitmap = qrBitmap(qrContent, 640) ?: throw YktException("生成二维码失败")
             val image = java.io.ByteArrayOutputStream().use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
@@ -385,10 +428,12 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                 } catch (e: java.net.SocketTimeoutException) {
                     null
                 } catch (e: java.io.InterruptedIOException) {
+                    coroutineContext.ensureActive()
                     null
                 } catch (e: Exception) {
-                    Log.w("YuketangApi", "app-web-login 轮询异常，按超时重试：${e.javaClass.simpleName}: ${e.message}")
-                    null
+                    coroutineContext.ensureActive()
+                    Log.w("YuketangApi", "app-web-login 轮询异常，稍后重试：${e.javaClass.simpleName}: ${e.message}")
+                    throw YktTransientException("登录网络异常，正在重试…", e)
                 } finally {
                     cancelHandle?.dispose()
                 }
@@ -627,7 +672,7 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
 
 /** 不依赖三方库的二维码生成（zxing-core）。 */
 fun qrBitmap(content: String, sizePx: Int = 640): Bitmap? = runCatching {
-    val hints = mapOf(EncodeHintType.MARGIN to 1, EncodeHintType.CHARACTER_SET to "UTF-8")
+    val hints = mapOf(EncodeHintType.MARGIN to 4, EncodeHintType.CHARACTER_SET to "UTF-8")
     val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
     val w = matrix.width
     val h = matrix.height

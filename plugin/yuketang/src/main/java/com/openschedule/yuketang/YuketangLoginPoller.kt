@@ -32,6 +32,7 @@ object YktLoginPoller {
         val success: Boolean = false,
         val expired: Boolean = false,
         val error: String? = null,
+        val networkError: String? = null,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -73,6 +74,7 @@ object YktLoginPoller {
     private suspend fun runLoop(app: Context, region: YktRegion, token: String, deadline: Long) {
         val self = coroutineContext[Job]
         val store = YktSessionStore(app)
+        var firstFailureAt = 0L
         try {
             while (self?.isActive == true) {
                 if (_state.value.success) return
@@ -80,7 +82,19 @@ object YktLoginPoller {
                 if (remaining <= 0L) break
                 // app-web-login 单条长连接会挂起等待确认，单段最多 30 秒，超时后用同一 token 续上。
                 val timeout = remaining.coerceAtMost(30_000L)
-                val result = YktClient.pollLogin(region, token, timeout)
+                val result = try {
+                    YktClient.pollLogin(region, token, timeout)
+                } catch (e: YktTransientException) {
+                    val now = System.currentTimeMillis()
+                    if (firstFailureAt == 0L) firstFailureAt = now
+                    if (now - firstFailureAt >= 5_000L) {
+                        setNetworkError(token, e.message ?: "登录网络异常，正在重试…")
+                    }
+                    delay(1_000L)
+                    continue
+                }
+                firstFailureAt = 0L
+                setNetworkError(token, null)
                 if (result != null) {
                     completeSuccess(app, region, token, result, self)
                     return
@@ -112,6 +126,15 @@ object YktLoginPoller {
                     job = null
                     _state.value = _state.value.copy(running = false)
                 }
+            }
+        }
+    }
+
+    private fun setNetworkError(token: String, message: String?) {
+        synchronized(lock) {
+            val cur = _state.value
+            if (cur.token == token && !cur.success && cur.networkError != message) {
+                _state.value = cur.copy(networkError = message)
             }
         }
     }
@@ -149,6 +172,7 @@ object YktLoginPoller {
         // 成功/已过期是终态不重开；报错（多为换会话/网络异常）允许重试。
         if (st.token == token && (st.success || st.expired)) return
         if (force) {
+            YktClient.resetConnections()
             synchronized(lock) {
                 if (activeToken == token && job?.isActive == true) {
                     job?.cancel()

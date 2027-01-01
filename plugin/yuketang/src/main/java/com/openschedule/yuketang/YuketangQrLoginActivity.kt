@@ -1,19 +1,21 @@
 package com.openschedule.yuketang
 
 import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,8 +64,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 
 /**
- * 长江雨课堂原生扫码登录：微信/雨课堂 App 扫码 → 网页版 app-web-login 长轮询 → 自动保存会话。
- * WebView 网页登录降级为备用入口（YuketangWebLoginActivity）。
+ * 长江雨课堂原生扫码登录：保存二维码到相册并打开微信 → 微信扫一扫相册选图 → 授权 →
+ * 网页版 app-web-login 长轮询自动保存会话。
  */
 class YuketangQrLoginActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,9 +79,21 @@ class YuketangQrLoginActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
-                    primary = Color(0xFF2F6FD6),
-                    background = Color(0xFFF7F8FA),
+                    primary = Color(0xFF17181B),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFEAF3FF),
+                    onPrimaryContainer = Color(0xFF17458A),
+                    secondary = Color(0xFF2F6FD6),
+                    onSecondary = Color.White,
+                    background = Color.White,
+                    onBackground = Color(0xFF17181B),
                     surface = Color.White,
+                    onSurface = Color(0xFF17181B),
+                    surfaceVariant = Color(0xFFF5F6F8),
+                    onSurfaceVariant = Color(0xFF5E6470),
+                    outline = Color(0xFFD7DAE0),
+                    error = Color(0xFFD5483B),
+                    onError = Color.White,
                 ),
             ) {
                 YuketangQrLoginPage(
@@ -104,9 +119,6 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var reloadTick by remember { mutableIntStateOf(0) }
-    val webLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) onLogged()
-    }
     BackHandler { onClose() }
 
     LaunchedEffect(reloadTick) {
@@ -163,7 +175,8 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
                 val t = token
                 val st = YktLoginPoller.state.value
                 if (t != null && !st.success && !st.expired) {
-                    YktLoginPoller.recheck(context, region, t, force = false)
+                    // 切去微信再回来时旧长连接可能已被系统冻死；必须取消旧连接监听，用同一 token 重建唯一一条长连接。
+                    YktLoginPoller.recheck(context, region, t, force = true)
                 }
             }
         }
@@ -188,7 +201,7 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
                 Text("微信扫码登录", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "用微信或雨课堂 App 扫一扫，在手机上确认登录",
+                    "保存二维码并打开微信首页，手动点右上角 + → 扫一扫 → 相册选图授权",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -227,16 +240,47 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                     )
+                    val net = pollState.networkError
+                    if (token != null && pollState.token == token && !net.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            net,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-                Spacer(Modifier.height(24.dp))
-                OutlinedButton(onClick = { reloadTick++ }, enabled = !loading) { Text("刷新二维码") }
-                Spacer(Modifier.height(4.dp))
-                TextButton(onClick = {
-                    YktLoginPoller.cancel()
-                    store.clearPending()
-                    webLauncher.launch(Intent(context, YuketangWebLoginActivity::class.java))
-                }) { Text("网页登录（备用）") }
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = {
+                        val bmp = bitmap ?: return@Button
+                        if (!saveQrToGallery(context, bmp)) {
+                            Toast.makeText(context, "保存二维码失败，请点刷新重试", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val opened = openWechat(context)
+                        Toast.makeText(
+                            context,
+                            if (opened) "二维码已保存到相册，请打开微信 + → 扫一扫 → 相册选图" else "二维码已保存到相册，请手动打开微信扫一扫",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    },
+                    enabled = !loading && bitmap != null,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("保存二维码并打开微信", fontSize = 16.sp) }
                 Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { reloadTick++ }, enabled = !loading) { Text("刷新二维码") }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "步骤：点上面按钮保存并打开微信 → 微信右上角 + → 扫一扫 → 相册选这张二维码 → 点「授权登录」→ 切回小U",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "登录一次后自动保持会话，课程、课件、通知直接在小U内查看",
                     fontSize = 12.sp,
@@ -246,4 +290,32 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
             }
         }
     }
+}
+
+/** 把当前二维码存到相册 Pictures/小U，方便同机微信「扫一扫 → 相册」选取。 */
+private fun saveQrToGallery(context: Context, bitmap: Bitmap): Boolean {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "小U_雨课堂登录码_${System.currentTimeMillis()}.png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/小U")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val uri = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return false
+    val written = runCatching {
+        resolver.openOutputStream(uri)?.use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) } ?: false
+    }.getOrDefault(false)
+    if (!written) {
+        runCatching { resolver.delete(uri, null, null) }
+        return false
+    }
+    runCatching { resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) }
+    return true
+}
+
+/** 只打开微信首页（微信主界面），由用户自己点右上角 + → 扫一扫 → 相册选刚保存的二维码。 */
+private fun openWechat(context: Context): Boolean {
+    val launch = context.packageManager.getLaunchIntentForPackage("com.tencent.mm")
+        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+    return runCatching { context.startActivity(launch) }.isSuccess
 }
