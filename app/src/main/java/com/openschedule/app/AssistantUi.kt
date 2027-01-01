@@ -301,7 +301,7 @@ internal fun AssistantOverlay(
             s = s,
             graph = graph,
             onDismiss = { fromChat = false; focusChat = false; s.panel = "" },
-            onSettings = { fromChat = true; s.panel = "model" },
+            onSettings = { fromChat = true; focusChat = false; s.panel = "model" },
         )
     } else AssistantPanelHost(
         panel = s.panel,
@@ -627,6 +627,7 @@ private fun Chat(
             Column(Modifier.weight(1f)) {
                 Text("小U", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = agentInk())
                 val status = when {
+                    s.stopping -> "正在停止…"
                     s.busy && s.prompt != null -> "停下来，等你处理"
                     s.busy && s.liveSteps.isNotEmpty() -> "正在处理 · 第 ${s.liveSteps.size} 步"
                     s.busy -> "正在处理…"
@@ -1083,6 +1084,7 @@ internal fun PocketChatCard(
     val paper = if (dark) Color(0xF2161A21) else Color(0xF7FFFFFF)
     val rim = if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFF1C1B18).copy(alpha = 0.08f)
     val status = when {
+        s.stopping -> "正在停止…"
         s.busy && s.prompt != null -> "停下来，等你处理"
         s.busy && s.liveSteps.isNotEmpty() -> "正在处理 · 第 ${s.liveSteps.size} 步"
         s.busy -> "正在处理…"
@@ -1302,7 +1304,7 @@ internal fun PocketInAppChatHost(s: AssistantState, graph: AppGraph, onDismiss: 
             closing = true
         }
     }
-    BackHandler(enabled = !closing) { close() }
+    BackHandler { if (!closing) close() }
     LaunchedEffect(closing) {
         if (closing) {
             morph.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 520f))
@@ -1319,7 +1321,7 @@ internal fun PocketInAppChatHost(s: AssistantState, graph: AppGraph, onDismiss: 
                 .background(Color.Black)
                 .pointerInput(closing) { detectTapGestures { if (!closing) close() } },
         )
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             val density = LocalDensity.current
             val wPx = constraints.maxWidth.toFloat()
             val hPx = constraints.maxHeight.toFloat()
@@ -1364,6 +1366,10 @@ internal fun PocketInAppChatHost(s: AssistantState, graph: AppGraph, onDismiss: 
                     autoFocus = false,
                 )
             }
+        }
+        // 收回动画过程中挡住卡片内的误触，避免刚点收回又切到设置页
+        if (closing) {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
         }
     }
 }

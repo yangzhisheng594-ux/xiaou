@@ -200,7 +200,7 @@ internal fun AssistantPanelHost(
     LaunchedEffect(Unit) {
         snapshotFlow { visible && state.open.value > 0.12f }.collect { latestDockCover(it) }
     }
-    DisposableEffect(Unit) { onDispose { latestDockCover(false) } }
+    DisposableEffect(Unit) { onDispose { latestDockCover(false); visibility(false) } }
 
     LaunchedEffect(panel) {
         if (panel.isNotEmpty()) {
