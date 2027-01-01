@@ -30,8 +30,6 @@ import kotlin.system.exitProcess
 internal object CrashReporter {
 
     private const val DIR = "crash_pending"
-    private const val PREFS = "xiaou_crash_reporter"
-    private const val KEY_ENABLED = "enabled"
     /** 同一版本一次启动最多报几条，防崩溃循环刷屏。 */
     private const val MAX_UPLOAD_PER_LAUNCH = 3
     /** 待报文件最多留几个，崩溃循环时最旧的丢掉。 */
@@ -52,7 +50,7 @@ internal object CrashReporter {
     private var installed = false
 
     fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
+        com.openschedule.core.data.PrivacyConsent.isDiagnosticsEnabled(context)
 
     /** 在 Application.onCreate 里尽早调用；会保留并继续调用之前安装的崩溃处理器。 */
     fun install(context: Context) {

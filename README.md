@@ -4,6 +4,8 @@
 
 基于 [Open School（开源大学）1.1.4](https://github.com/OpeningSchool/Open-School) 二次开发的社区项目，不是校方官方产品。采用 AGPL-3.0，见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
+由**华中农业大学「狮山百事通」优秀校园团队**（作者：杨志胜）开发维护 · 联系：微信公众号「狮山百事通」、邮箱 1562602410@qq.com。
+
 ## 打开后能做什么
 
 应用只有三栏：**课表 · 学堂 · 我的**。

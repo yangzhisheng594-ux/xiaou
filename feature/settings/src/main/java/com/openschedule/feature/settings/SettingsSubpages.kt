@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
@@ -72,6 +73,7 @@ internal enum class SettingsPage(val title: String) {
     GENERAL("通用设置"),
     NOTICE("公告与引导"),
     FEEDBACK("反馈与日志"),
+    PRIVACY("隐私与合规"),
     ABOUT("关于"),
     CREDITS("致谢开源"),
 }
@@ -115,6 +117,14 @@ internal fun SettingsHomeContent(onOpen: (SettingsPage) -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     SettingsCard {
+        SettingsGroupRow(
+            icon = Icons.Rounded.PrivacyTip,
+            tint = SettingsColors.Indigo,
+            title = "隐私与合规",
+            subtitle = "隐私政策、用户协议、数据开关",
+            onClick = { onOpen(SettingsPage.PRIVACY) },
+        )
+        SettingsDivider()
         SettingsGroupRow(
             icon = Icons.Rounded.Info,
             tint = SettingsColors.Blue,

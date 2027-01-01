@@ -9,8 +9,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.openschedule.core.data.PrivacyConsent
 import com.openschedule.core.model.ThemeMode
 import com.openschedule.core.ui.OpenScheduleTheme
 
@@ -52,12 +55,26 @@ class MainActivity : ComponentActivity() {
                 reducedEffects = settings.reducedEffects,
                 flatSurface = settings.flatSurface,
             ) {
-                AppShell(
-                    graph = graph,
-                    requestedDestination = requestedTab.value,
-                    requestedScreenshotPath = requestedScreenshot.value,
-                    onDestinationConsumed = { requestedTab.value = null; requestedScreenshot.value = null },
-                )
+                // 隐私合规：首次启动先征得同意，同意后才进入主界面并开始匿名统计
+                var consented by remember { mutableStateOf(PrivacyConsent.isAccepted(this@MainActivity)) }
+                if (!consented) {
+                    PrivacyConsentScreen(
+                        onAgree = {
+                            PrivacyConsent.accept(applicationContext)
+                            Telemetry.install(applicationContext)
+                            Thread({ CrashReporter.uploadPending(applicationContext) }, "xiaou-crash-upload").start()
+                            consented = true
+                        },
+                        onExit = { finishAffinity() },
+                    )
+                } else {
+                    AppShell(
+                        graph = graph,
+                        requestedDestination = requestedTab.value,
+                        requestedScreenshotPath = requestedScreenshot.value,
+                        onDestinationConsumed = { requestedTab.value = null; requestedScreenshot.value = null },
+                    )
+                }
             }
         }
     }

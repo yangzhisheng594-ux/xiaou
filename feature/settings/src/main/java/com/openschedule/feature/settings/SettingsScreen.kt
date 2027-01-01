@@ -386,6 +386,8 @@ fun SettingsScreen(
                             },
                         )
 
+                        SettingsPage.PRIVACY -> PrivacySettingsContent()
+
                         SettingsPage.ABOUT -> AboutSettingsContent(
                             versionName = versionName,
                             author = AUTHOR,
@@ -562,7 +564,7 @@ private fun appVersionName(context: Context): String = runCatching {
     info.versionName
 }.getOrNull().orEmpty().ifBlank { "1.0.0" }
 
-private const val AUTHOR = "友友 · 小U"
+private const val AUTHOR = com.openschedule.core.data.PrivacyDocs.AUTHOR
 
 @Composable
 private fun ThemeChoice(

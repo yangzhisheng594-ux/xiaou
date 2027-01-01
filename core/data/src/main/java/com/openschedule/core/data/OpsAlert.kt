@@ -20,6 +20,8 @@ object OpsAlert {
     private const val MIN_INTERVAL_MS = 10 * 60_000L
 
     fun report(context: Context, key: String, message: String, detail: String = "") {
+        // 隐私合规：未同意或用户关掉崩溃诊断时不上报
+        if (!PrivacyConsent.isDiagnosticsEnabled(context)) return
         runCatching {
             val app = context.applicationContext
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

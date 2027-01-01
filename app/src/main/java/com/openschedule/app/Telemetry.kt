@@ -40,6 +40,8 @@ internal object Telemetry {
      */
     fun install(context: Context) {
         val app = context.applicationContext
+        // 隐私合规：未点同意或用户关掉了匿名统计，就什么都不发
+        if (!com.openschedule.core.data.PrivacyConsent.isAnalyticsEnabled(app)) return
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val uid = ensureUid(prefs)
         val firstOpen = !prefs.getBoolean(KEY_FIRST_OPEN, false)
@@ -52,6 +54,7 @@ internal object Telemetry {
     fun feature(context: Context, name: String) {
         if (name.isBlank()) return
         val app = context.applicationContext
+        if (!com.openschedule.core.data.PrivacyConsent.isAnalyticsEnabled(app)) return
         enqueue(app, "feature", name.trim().take(60))
         flush(app, ensureUid(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)))
     }
