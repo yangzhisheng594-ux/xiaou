@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha85",
-  "title": "小U 0.1.0-alpha85 · 2027 元旦特别版定稿",
-  "notes": "补发定稿包：上一版 Release 安装包里「点掉挂科」仍是旧版，本版把离场动画定稿真正打进安装包——满屏挂科敌机烟花爆屏、金色好词牌匾铺满、3/4 斜侧战机 + 漫画集中线定格\n「点掉挂科」外显名统一为「雷霆战舰」，小游戏 manifest 版本 2.2.0\n小游戏云服务域名暂不可用（530），本版先隐藏排行榜 / 投稿上传 / 联机入口，不再点了报错",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha85",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha85/xiaou-0.1.0-alpha85.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha85/xiaou-0.1.0-alpha85.apk",
+  "version": "0.1.0-alpha86",
+  "title": "小U 0.1.0-alpha86 · 运营埋点版",
+  "notes": "小U 0.1.0-alpha86 · 运营埋点版\n1）新增匿名运营埋点：首次激活、每次启动、底部功能 Tab 切换会上报到运营看板（只带匿名设备 ID、版本号、功能名，不带学号/姓名/手机号/课表内容），用于统计新增设备、日活 DAU、次日留存、功能渗透。\n2）修复「检查更新」：更新清单地址从已删除的 feat/xiaou-android 分支改为 main 分支（旧地址 404，导致之前的版本检查更新静默失效）。\n3）本版无其他功能改动。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha86",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha86/xiaou-0.1.0-alpha86.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha86/xiaou-0.1.0-alpha86.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha85/xiaou-0.1.0-alpha85.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha85/xiaou-0.1.0-alpha85.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha86/xiaou-0.1.0-alpha86.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha86/xiaou-0.1.0-alpha86.apk"
   ],
-  "sha256": "741c95af0d53ca57fba0f522d90365dffe86e4f27ee135f788013b2164584821",
+  "sha256": "d55b0473db7bdcc58af46e50c1ecf37f2cec6cf9b4f1e766265fe5269ce39202",
   "sizeBytes": 51975872,
   "forced": false
 }

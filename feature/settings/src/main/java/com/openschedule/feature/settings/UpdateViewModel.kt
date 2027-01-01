@@ -381,12 +381,11 @@ class UpdateViewModel(
         const val IGNORE_MILLIS = 48L * 60 * 60 * 1000
         const val MAX_MANIFEST_CHARS = 256 * 1024
         const val RELEASES_PAGE = "https://github.com/yangzhisheng594-ux/xiaou/releases"
-        // 首选当前试用分支；分支被清理时回退到已发布的不可变标签，避免更新检查静默失效。
-        // 不把旧 main 分支放进备用源：它仍指向 1.2.x 旧基座，会被误判为更高版本。
+        // 更新清单固定读 main 分支的 update.json（feat/xiaou-android 已清理，原地址 404 导致检查更新静默失效）。
         val MANIFEST_URLS = listOf(
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
-            "https://gh-proxy.com/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
-            "https://ghproxy.net/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/update.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/update.json",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/update.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/update.json",
         )
     }
 }
