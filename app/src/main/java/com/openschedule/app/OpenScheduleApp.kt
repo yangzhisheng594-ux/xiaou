@@ -34,6 +34,8 @@ class OpenScheduleApp : MikaHostApplication() {
         CrashReporter.install(this)
         graph = AppGraph(this)
         Thread({ CrashReporter.uploadPending(applicationContext) }, "xiaou-crash-upload").start()
+        // 运营埋点：只报启动/激活/功能使用，后台线程发送，不参与启动关键路径
+        Telemetry.install(this)
     }
 }
 

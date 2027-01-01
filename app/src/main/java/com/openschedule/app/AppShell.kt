@@ -537,6 +537,8 @@ fun AppShell(
             pluginSettingsId == null && !wallpaperOpen && openModuleId == null && openNativeId == null
             && !enrollOpen
         if (!sameRootPage) CardZoomOrigins.requestDirectSwitch()
+        // 功能渗透率：只记大功能块的真实切换，同一个 Tab 反复点不重复计数
+        if (!sameRootPage) Telemetry.feature(context, "tab_$id")
         openDestination(id)
     }
 
