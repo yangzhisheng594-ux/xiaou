@@ -55,9 +55,11 @@ import com.wangzan101.mika.core.screen.uistate.ActionResult
 import com.wangzan101.mika.core.screen.uistate.ScreenSnapshot
 import com.wangzan101.mika.core.screen.uistate.UiElement
 import com.wangzan101.mika.core.screen.uistate.UiTreeNode
+import com.wangzan101.mika.core.workspace.SandboxError
 import com.wangzan101.mika.settings.AccessibilityState
 import com.wangzan101.mika.settings.SystemStatus
 import com.wangzan101.mika.shell.IMikaShell
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -89,9 +91,9 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
     @Volatile private var screen: AndroidScreen? = null
     @Volatile private var web: Web? = null
 
-    /** 开跑时主屏最上面的任务;之后每到一个节点再看一次,变了的节点记下来。 */
-    private var mainBefore: Int? = null
-    private val mainChanged = mutableListOf<String>()
+    /** 开跑时主屏最上面的任务;之后每到一个节点再看一次,变了的节点记下来。几项并行跑,这几处会在不同线程上读写。 */
+    @Volatile private var mainBefore: Int? = null
+    private val mainChanged = CopyOnWriteArrayList<String>()
     /** 虚拟屏没有自己的焦点:主屏被动到时按已知限制报部分支持。 */
     @Volatile private var focusShared = false
 
@@ -367,7 +369,7 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
 
     // ---------- 3 内置助手 ----------
 
-    private var helperUid = -1
+    @Volatile private var helperUid = -1
 
     private suspend fun helper(): CheckOutcome {
         val st = status().builtinShell
@@ -686,7 +688,8 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
                 val output = if (ok) "" else SelfCheckDiagnostics.tail(it.output)?.let { o -> ", output: $o" } ?: ", no output"
                 head + output
             },
-            { "error ${it.javaClass.simpleName}" },
+            // 沙箱报的错带着启动器的原话,起不来的原因全靠它
+            { e -> if (e is SandboxError) "${e.code}, ${SelfCheckDiagnostics.tail(e.message)}" else "error ${e.javaClass.simpleName}" },
         )
         val detail = "echo ${if (echoOk) "ok" else "failed"} (${what(echo, echoOk)}), python3 ${if (pyOk) "ok" else "failed"} (${what(py, pyOk)})"
         return when {
