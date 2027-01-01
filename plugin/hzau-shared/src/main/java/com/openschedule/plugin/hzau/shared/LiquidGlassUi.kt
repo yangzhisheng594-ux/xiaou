@@ -1,6 +1,7 @@
 package com.openschedule.plugin.hzau.shared
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,11 +10,13 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -21,6 +24,10 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -630,12 +637,25 @@ object LiquidGlass {
         return c
     }
 
-    /** 富文本 HTML + 图片展示器（用于生活指南等含图内容）。 */
+    /** 富文本 HTML + 图片展示器（用于生活指南等含图内容）。仅用于独立窗口，禁止固定高度嵌进可滚动页面。 */
     fun richHtmlView(
         context: Context,
         rawHtml: String,
         baseUrl: String = "https://lion.hzau.edu.cn/",
         heightDp: Int = 440,
+    ): WebView {
+        return buildRichHtmlWebView(context, rawHtml, baseUrl).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(context, heightDp),
+            )
+        }
+    }
+
+    private fun buildRichHtmlWebView(
+        context: Context,
+        rawHtml: String,
+        baseUrl: String,
     ): WebView {
         val dark = isDark(context)
         val bgHex = if (dark) "#171B24" else "#F8FAFD"
@@ -660,10 +680,6 @@ object LiquidGlass {
             </html>
         """.trimIndent()
         return WebView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, heightDp),
-            )
             setBackgroundColor(Color.parseColor(bgHex))
             settings.javaScriptEnabled = false
             settings.domStorageEnabled = true
@@ -672,6 +688,168 @@ object LiquidGlass {
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             loadDataWithBaseURL(baseUrl, htmlDoc, "text/html", "UTF-8", null)
         }
+    }
+
+    /**
+     * 全屏富文本阅读窗。
+     * 不要在宿主 verticalScroll 页面里固定高度嵌 WebView：WebView 会吃掉纵向手势，外层页面就滑不动了。
+     */
+    fun showRichHtmlDialog(
+        context: Context,
+        title: String,
+        rawHtml: String,
+        baseUrl: String = "https://lion.hzau.edu.cn/",
+    ) {
+        openFullScreenWebDialog(
+            context = context,
+            title = title,
+            web = buildRichHtmlWebView(context, rawHtml, baseUrl),
+            browserUrl = null,
+        )
+    }
+
+    /** 全屏内嵌官方网页窗（取代固定高度嵌在页面卡片里的 WebView）。自动注入 Cookie。 */
+    fun showEmbeddedWebDialog(
+        context: Context,
+        title: String,
+        url: String,
+        cookiesByDomain: Map<String, List<String>> = emptyMap(),
+        browserUrl: String? = url,
+    ) {
+        openFullScreenWebDialog(
+            context = context,
+            title = title,
+            web = buildEmbeddedWebView(context, url, cookiesByDomain),
+            browserUrl = browserUrl,
+        )
+    }
+
+    /**
+     * 全屏内嵌学校官方网页，自动复用「设置」里已保存的校园账号：
+     * 先注入 CAS TGC 免密直达；TGC 失效跳到统一认证页时，自动填学号密码并提交；
+     * 登录成功后把新的 TGC 回写给宿主，其他卡片也能继续免密。
+     */
+    fun showCasWebDialog(
+        context: Context,
+        host: PluginHost?,
+        title: String,
+        url: String,
+        cookiesByDomain: Map<String, List<String>> = emptyMap(),
+        browserUrl: String? = url,
+    ) {
+        val username = host?.getString("campus.username", "").orEmpty()
+        val password = host?.getString("campus.password", "").orEmpty()
+        val casTgc = host?.getString("campus.cas_tgc", "").orEmpty()
+        openFullScreenWebDialog(
+            context = context,
+            title = title,
+            web = buildEmbeddedWebView(
+                context = context,
+                url = url,
+                cookiesByDomain = cookiesByDomain,
+                username = username,
+                password = password,
+                casTgc = casTgc,
+                onCasTgc = { fresh -> if (fresh.isNotBlank()) host?.putString("campus.cas_tgc", fresh) },
+            ),
+            browserUrl = browserUrl,
+        )
+    }
+
+    private fun openFullScreenWebDialog(
+        context: Context,
+        title: String,
+        web: WebView,
+        browserUrl: String?,
+    ) {
+        val dark = isDark(context)
+        val bg = if (dark) Color.parseColor("#12151C") else Color.WHITE
+        var dialogRef: Dialog? = null
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+        }
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(context, 18), dp(context, 8), dp(context, 8), dp(context, 8))
+        }
+        bar.addView(
+            text(context, title.ifBlank { "详情" }, 18f, textPrimary(context), bold = true, maxLines = 1),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        val actionColor = readableAccent(context, Color.parseColor("#0071E3"))
+        bar.addView(
+            text(context, "关闭浏览器", 14.5f, actionColor, bold = true).apply {
+                setPadding(dp(context, 10), dp(context, 8), dp(context, 6), dp(context, 8))
+                setOnClickListener { dialogRef?.dismiss() }
+            },
+        )
+        root.addView(
+            bar,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        root.addView(
+            web,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+        // 全屏沉浸：背景与标题栏铺到状态栏后面，去掉系统灰色/黑色遮条；WebView 撑满剩余全屏区域。
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val top: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout(),
+                )
+                top = bars.top
+                bottom = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                top = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+            }
+            bar.setPadding(dp(context, 18), dp(context, 8) + top, dp(context, 8), dp(context, 8))
+            v.setPadding(0, 0, 0, bottom)
+            insets
+        }
+        val dialog = Dialog(context, android.R.style.Theme_NoTitleBar_Fullscreen).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(false)
+            setContentView(root)
+            setOnDismissListener { runCatching { web.destroy() } }
+        }
+        dialogRef = dialog
+        dialog.show()
+        dialog.window?.apply {
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundDrawable(ColorDrawable(bg))
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            statusBarColor = Color.TRANSPARENT
+            navigationBarColor = bg
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                setDecorFitsSystemWindows(false)
+                insetsController?.setSystemBarsAppearance(
+                    if (dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    (if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+            }
+        }
+        root.requestApplyInsets()
     }
 
     /** 安全持久化（避免超过宿主 PluginDataStore 16 KB 单值限制引发异常）。 */
@@ -688,8 +866,27 @@ object LiquidGlass {
         cookiesByDomain: Map<String, List<String>> = emptyMap(),
         heightDp: Int = 460,
     ): WebView {
+        return buildEmbeddedWebView(context, url, cookiesByDomain).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(context, heightDp),
+            )
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildEmbeddedWebView(
+        context: Context,
+        url: String,
+        cookiesByDomain: Map<String, List<String>>,
+        username: String = "",
+        password: String = "",
+        casTgc: String = "",
+        onCasTgc: (String) -> Unit = {},
+    ): WebView {
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
+        injectCasCookie(cm, casTgc)
         cookiesByDomain.forEach { (domain, cookieList) ->
             cookieList.forEach { cookie ->
                 cm.setCookie(domain, cookie)
@@ -698,10 +895,6 @@ object LiquidGlass {
         cm.flush()
 
         return WebView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(context, heightDp),
-            )
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
@@ -730,6 +923,20 @@ object LiquidGlass {
                         return true
                     }
                     return false
+                }
+
+                override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                    val liveTgc = readCasTgc(cm)
+                    if (liveTgc.isNotBlank()) onCasTgc(liveTgc)
+                    val uri = Uri.parse(finishedUrl.orEmpty())
+                    val isHzau = uri.host.orEmpty().endsWith("hzau.edu.cn")
+                    val isCasLogin = isHzau && uri.path.orEmpty().contains("/cas/login")
+                    if (isCasLogin && username.isNotBlank() && password.isNotBlank()) {
+                        view?.evaluateJavascript(casAutofillScript(username, password), null)
+                    }
+                    if (uri.host.orEmpty().equals("sdgl.hzau.edu.cn", ignoreCase = true)) {
+                        view?.evaluateJavascript(SDGL_ROOM_MEMORY_JS, null)
+                    }
                 }
             }
             loadUrl(url)
@@ -767,4 +974,218 @@ object LiquidGlass {
             }
         }.start()
     }
+}
+
+/**
+ * 宿舍电控官方移动页每次打开都把房间重置成 roomList[0]（“账户房产”列表第一间），
+ * 用户手选荟9栋并缴费后，下次进来又变回默认房间。
+ * 这里在 WebView 里记住用户最后一次确认的房间：拦截 myRoom 组件的 selectconfirm 写入 localStorage，
+ * 下次页面加载后找到同一个 Vue 组件，直接把 NowRoom 恢复成已记住的房间并重新拉取该房间余额。
+ */
+private const val SDGL_ROOM_MEMORY_JS = """
+(function() {
+  if (window.__xiaouRoomMemoryTimer) return;
+  var KEY = 'xiaou_sdgl_selected_room_v1';
+  function readSaved() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      return obj && obj.value ? obj : null;
+    } catch (e) { return null; }
+  }
+  function findRoomVm() {
+    var seeds = [];
+    var app = document.querySelector('#app');
+    if (app && app.__vue__) seeds.push(app.__vue__);
+    if (!seeds.length) {
+      var nodes = document.querySelectorAll('uni-app, uni-page, uni-page-body, .myRoom, .zhanghu');
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].__vue__) { seeds.push(nodes[i].__vue__); break; }
+      }
+    }
+    if (!seeds.length && document.body) {
+      var all = document.body.getElementsByTagName('*');
+      for (var j = 0; j < all.length; j++) {
+        if (all[j].__vue__) { seeds.push(all[j].__vue__); break; }
+      }
+    }
+    var seen = [];
+    function walk(vm, depth) {
+      if (!vm || depth > 32) return null;
+      for (var s = 0; s < seen.length; s++) if (seen[s] === vm) return null;
+      seen.push(vm);
+      if (vm.roomList && vm.NowRoom && typeof vm.selectconfirm === 'function') return vm;
+      var kids = vm['${'$'}children'] || [];
+      for (var k = 0; k < kids.length; k++) {
+        var hit = walk(kids[k], depth + 1);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    for (var r = 0; r < seeds.length; r++) {
+      var found = walk(seeds[r], 0);
+      if (found) return found;
+    }
+    return null;
+  }
+  function hook(vm) {
+    if (vm.__xiaouRoomHooked) return;
+    var orig = vm.selectconfirm;
+    if (typeof orig !== 'function') return;
+    vm.__xiaouRoomHooked = true;
+    vm.selectconfirm = function(list) {
+      try {
+        var picked = list && list[0];
+        if (picked && picked.value !== undefined && picked.value !== null && String(picked.value) !== '') {
+          localStorage.setItem(KEY, JSON.stringify({label: picked.label || '', value: String(picked.value)}));
+        }
+      } catch (e) {}
+      return orig.apply(this, arguments);
+    };
+  }
+  function restore(vm) {
+    var list = vm.roomList;
+    if (!list || !list.length) return;
+    var saved = readSaved();
+    if (!saved) return;
+    var hit = null;
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].roomId) === String(saved.value)) { hit = list[i]; break; }
+    }
+    if (!hit && saved.label) {
+      for (var j = 0; j < list.length; j++) {
+        if (String(list[j].accountAddress || '') === String(saved.label)) { hit = list[j]; break; }
+      }
+    }
+    if (!hit) return;
+    if (vm.NowRoom && String(vm.NowRoom.value) === String(hit.roomId)) return;
+    try {
+      vm.selectconfirm([{label: hit.accountAddress || saved.label || '', value: hit.roomId}]);
+    } catch (e) {}
+  }
+  function tick() {
+    var vm = findRoomVm();
+    if (!vm) return;
+    hook(vm);
+    restore(vm);
+  }
+  window.__xiaouRoomMemoryTimer = window.setInterval(tick, 300);
+  tick();
+})();
+"""
+
+private const val CAS_COOKIE_URL = "https://cas-paas.hzau.edu.cn/cas/"
+private const val CAS_COOKIE_FALLBACK_URL = "https://cas-paas.hzau.edu.cn/"
+
+/** 与宿主 CampusBrowser 保持同一套 CAS 免密逻辑：注入 TGC，失效时自动填学号密码。 */
+private fun injectCasCookie(cookieManager: CookieManager, tgc: String) {
+    cookieManager.setCookie(CAS_COOKIE_FALLBACK_URL, "TGC=; Path=/; Max-Age=0")
+    cookieManager.setCookie(CAS_COOKIE_URL, "TGC=; Path=/cas/; Max-Age=0")
+    if (tgc.isNotBlank()) {
+        cookieManager.setCookie(CAS_COOKIE_URL, "TGC=$tgc; Path=/cas")
+    }
+    cookieManager.flush()
+}
+
+private fun readCasTgc(cookieManager: CookieManager): String {
+    val all = cookieManager.getCookie(CAS_COOKIE_URL).orEmpty()
+    return Regex("(?:^|;\\s*)TGC=([^;]+)").find(all)?.groupValues?.getOrNull(1).orEmpty()
+}
+
+/**
+ * 华农统一认证页是 Vue 微前端渲染：输入框异步出现，提交入口是页面自带的 _passwordLogin()。
+ * 这里用原生 value setter + input/change 事件写值，等微前端就绪后调用 _passwordLogin() 并短时重试。
+ */
+private fun casAutofillScript(username: String, password: String): String {
+    val userLit = org.json.JSONObject.quote(username)
+    val passLit = org.json.JSONObject.quote(password)
+    return """
+(function() {
+  var USER = $userLit;
+  var PASS = $passLit;
+  var attempts = 0;
+  function visible(el) {
+    if (!el) return false;
+    var rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return false;
+    var style = window.getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+  }
+  function setValue(el, value) {
+    var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) { desc.set.call(el, value); } else { el.value = value; }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function findFields() {
+    var inputs = document.querySelectorAll('input');
+    var user = null, pass = null, fallback = null;
+    for (var i = 0; i < inputs.length; i++) {
+      var el = inputs[i];
+      if (!visible(el) || el.disabled || el.readOnly) continue;
+      var type = (el.getAttribute('type') || el.type || 'text').toLowerCase();
+      if (type === 'password') { if (!pass) pass = el; continue; }
+      if (type === 'hidden' || type === 'checkbox' || type === 'radio' || type === 'submit' || type === 'button' || type === 'file' || type === 'image') continue;
+      if (!fallback) fallback = el;
+      var hint = [el.placeholder, el.name, el.id, el.autocomplete, el.getAttribute('aria-label')].join(' ');
+      if (/学号|工号|账号|帐号|用户名|统一身份|username|account|netid|phone|mobile|手机|邮箱|email/i.test(hint)) { user = el; }
+    }
+    if (!user) user = fallback;
+    return { user: user, pass: pass };
+  }
+  function submitHidden() {
+    var hu = document.querySelector('#fm1 #username');
+    var hp = document.querySelector('#fm1 #password');
+    if (!hu || !hp) return false;
+    if (hu.value !== USER) setValue(hu, USER);
+    if (hp.value !== PASS) setValue(hp, PASS);
+    if (window.__xiaouAutoSubmitted) return true;
+    if (typeof window._passwordLogin !== 'function') return false;
+    try {
+      window._passwordLogin();
+      window.__xiaouAutoSubmitted = true;
+      return true;
+    } catch (e) {
+      window.__xiaouAutoSubmitted = false;
+      return false;
+    }
+  }
+  function submit() {
+    if (submitHidden()) return true;
+    if (window.__xiaouAutoSubmitted) return true;
+    try {
+      var btn = document.querySelector('button.login-btn, .login-btn, button[type="submit"], input[type="submit"]');
+      if (btn && !btn.disabled) {
+        btn.click();
+        window.__xiaouAutoSubmitted = true;
+        return true;
+      }
+    } catch (e) {
+      window.__xiaouAutoSubmitted = false;
+    }
+    return false;
+  }
+  function tick() {
+    // 最快路径：CAS 自带 #fm1 隐藏表单和 _passwordLogin() 已就绪时，填完直接提交，不等 Vue 输入框渲染完成。
+    if (submitHidden()) return;
+    var fields = findFields();
+    var u = fields.user, p = fields.pass;
+    var done = true;
+    if (u) {
+      if (u.value !== USER) setValue(u, USER);
+      if (u.value !== USER) done = false;
+    } else { done = false; }
+    if (p) {
+      if (p.value !== PASS) setValue(p, PASS);
+      if (p.value !== PASS) done = false;
+    } else { done = false; }
+    if (done && submit()) return;
+    attempts++;
+    if (attempts < 60) window.setTimeout(tick, 100);
+  }
+  tick();
+})();
+""".trimIndent()
 }

@@ -6,8 +6,7 @@ import org.junit.Test
 class ScoresCalculatorTest {
 
     @Test
-    fun mapsScoresToGradePoints() {
-        assertEquals(4.0, GpaCalculator.gradePoint(100.0), 0.0001)
+    fun mapsScoresToGradePoints() {        assertEquals(4.0, GpaCalculator.gradePoint(100.0), 0.0001)
         assertEquals(4.0, GpaCalculator.gradePoint(90.0), 0.0001)
         assertEquals(3.7, GpaCalculator.gradePoint(89.9), 0.0001)
         assertEquals(3.7, GpaCalculator.gradePoint(85.0), 0.0001)
@@ -96,5 +95,19 @@ class ScoresCalculatorTest {
         val score = PeCalculator.graduationScore(listOf(80.0, 90.0, 100.0, 110.0))
         assertEquals(100.0, score, 0.0001)
         assertEquals(75.0, PeCalculator.graduationScore(listOf(75.0)), 0.0001)
+    }
+
+    @Test
+    fun gradeCommentFollowsGpaBands() {
+        assertEquals(7, GradeComments.forGpa(4.0)!!.level)
+        assertEquals(6, GradeComments.forGpa(3.99)!!.level)
+        assertEquals(6, GradeComments.forGpa(3.7)!!.level)
+        assertEquals(5, GradeComments.forGpa(3.3)!!.level)
+        assertEquals(4, GradeComments.forGpa(3.0)!!.level)
+        assertEquals(3, GradeComments.forGpa(2.7)!!.level)
+        assertEquals(2, GradeComments.forGpa(2.0)!!.level)
+        assertEquals(1, GradeComments.forGpa(1.99)!!.level)
+        assertEquals(null, GradeComments.forGpa(null))
+        assertEquals(null, GradeComments.forGpa(0.0))
     }
 }

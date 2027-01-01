@@ -22,7 +22,7 @@ abstract class CollectLicenses : Sync() {
 androidComponents.onVariants { variant ->
     val collect = tasks.register<CollectLicenses>("collect${variant.name.replaceFirstChar(Char::uppercaseChar)}Licenses") {
         from(rootProject.projectDir) {
-            include("LICENSE", "NOTICE", "core/plugin-api/LICENSE", "third_party/mika/*", "third_party/shizuku/LICENSE")
+            include("LICENSE", "NOTICE", "core/plugin-api/LICENSE", "third_party/mika/*", "third_party/shizuku/LICENSE", "third_party/dzhz/*")
             into("licenses")
         }
     }
@@ -38,8 +38,10 @@ android {
         minSdk = 29
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 104
-        versionName = "0.1.0-alpha69"
+        versionCode = 121
+        versionName = "0.1.0-alpha84"
+        // 小游戏云服务地址（排行榜/投稿/联机），由 gradle.properties 的 xiaou.gameApiBase 注入；留空则相关入口隐藏
+        buildConfigField("String", "GAME_API_BASE", "\"${(project.findProperty("xiaou.gameApiBase") as String?)?.trim().orEmpty()}\"")
         // 瘦身：只打真机在用的 arm64，去掉 x86/x86_64/armeabi-v7a 三套 .so（约 -158MB）
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -86,6 +88,7 @@ android {
     // 2) libjingle：仅 Skydive 网页实时操控用，小U 未接入 Skydive（约 11.8MB）
     packaging {
         jniLibs {
+            useLegacyPackaging = true
             excludes += listOf(
                 "lib/arm64-v8a/libjingle_peerconnection_so.so",
                 "lib/arm64-v8a/libtesseract.so",
@@ -133,6 +136,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.haze)
     implementation(libs.okhttp)
+    // 跨年分享卡里的二维码（和选课插件同一套 zxing core，纯 Java，无原生库）
+    implementation(libs.zxing.core)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("androidx.security:security-crypto:1.1.0")

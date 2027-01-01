@@ -87,7 +87,6 @@ internal fun TaskItem(task: String, complete: () -> Unit) {
                 Repeat.entries.forEach { item -> FilterChip(choice == item, { choice = item }, { Text(item.label) }) }
             }
             if (choice == Repeat.WEEKLY) Text("每周${"一二三四五六日"[date.dayOfWeek.value - 1]} $time 提醒")
-            Text("按设置时的时区提醒，系统省电可能推迟通知。完成待办会取消后续提醒。")
             if (at != 0L) TextButton({ store.cancel(task); at = 0; choosing = false }) { Text("移除提醒") }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         }

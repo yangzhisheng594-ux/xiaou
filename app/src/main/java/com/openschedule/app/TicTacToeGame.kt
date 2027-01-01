@@ -32,9 +32,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.games.GameCloud
 import com.openschedule.app.hop.GameSound
+import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
 import kotlinx.coroutines.delay
@@ -89,8 +92,14 @@ private fun bestTicMove(board: List<Int>): Int {
 @Composable
 internal fun TicTacToeGame(onBack: () -> Unit) {
     val context = LocalContext.current
+    val dark = LocalIsDarkTheme.current
     val prefs = remember { gamePrefs(context) }
     val haptics = rememberGameHaptics()
+    var online by rememberSaveable { mutableStateOf(false) }
+    if (online) {
+        BoardOnlineScreen(BoardOnlineGame.TIC, onBack = { online = false })
+        return
+    }
     var aiMode by rememberSaveable { mutableStateOf(true) }
     var board by remember { mutableStateOf(List(9) { 0 }) }
     var turn by remember { mutableIntStateOf(1) }
@@ -125,8 +134,10 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
 
     LaunchedEffect(turn, board, aiMode) {
         if (aiMode && turn == 2 && ticWinner(board) == 0) {
-            delay(220)
+            val started = System.nanoTime()
+            delay(160)
             val move = bestTicMove(board)
+            waitAiThink(started, 780L)
             if (move >= 0 && board[move] == 0) {
                 board = board.toMutableList().also { it[move] = 2 }
                 turn = 1
@@ -143,8 +154,11 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
         trailing = { TextButton({ reset() }) { Text("重开") } },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(aiMode, { aiMode = true; reset() }, { Text("人机对战") })
-            FilterChip(!aiMode, { aiMode = false; reset() }, { Text("双人同屏") })
+            FilterChip(aiMode, { if (!aiMode) { aiMode = true; reset() } }, { Text("人机对战") })
+            FilterChip(!aiMode, { if (aiMode) { aiMode = false; reset() } }, { Text("双人同屏") })
+            if (GameCloud.enabled) {
+                FilterChip(online, { online = true }, { Text("联机对战") })
+            }
             Spacer(Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -164,10 +178,14 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
             },
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
             color = if (over) Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
         )
         Column(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(Color(0xFFE8EFE4)).padding(10.dp),
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(if (dark) Color(0xFF1D222B) else Color(0xFFEEF2F7)).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (r in 0 until 3) {
@@ -178,7 +196,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                         val enabled = value == 0 && !over && !(aiMode && turn == 2)
                         Surface(
                             onClick = {
-                                if (enabled) {
+                                if (board[index] == 0 && ticWinner(board) == 0 && !(aiMode && turn == 2)) {
                                     board = board.toMutableList().also { it[index] = turn }
                                     turn = if (turn == 1) 2 else 1
                                     haptics.tick()
@@ -188,13 +206,13 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                             enabled = enabled,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = RoundedCornerShape(18.dp),
-                            color = if (value == 0) MaterialTheme.colorScheme.surface else Color(0xFFF8FBF5),
+                            color = if (value == 0) MaterialTheme.colorScheme.surface else if (dark) Color(0xFF223044) else Color(0xFFEAF3FF),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 when (value) {
-                                    1 -> Text("✕", fontSize = 42.sp, fontWeight = FontWeight.Black, color = Color(0xFF2E9B6E))
-                                    2 -> Text("○", fontSize = 40.sp, fontWeight = FontWeight.Black, color = Color(0xFFC4611A))
+                                    1 -> Text("✕", fontSize = 42.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFF8FBEFF) else Color(0xFF2F6FD6))
+                                    2 -> Text("○", fontSize = 40.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFFF3F5F8) else Color(0xFF17181B))
                                 }
                             }
                         }
@@ -202,6 +220,5 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                 }
             }
         }
-        Text("人机模式采用完整搜索，不会故意送分；想轻松玩可切双人同屏。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

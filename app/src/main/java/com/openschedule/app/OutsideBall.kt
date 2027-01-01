@@ -4,17 +4,15 @@ import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.TextView
 import android.widget.Toast
+import com.openschedule.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -27,7 +25,7 @@ import kotlin.math.abs
 
 internal class OutsideBall(private val app: OpenScheduleApp, private val prefs: SharedPreferences, scope: CoroutineScope) {
     private val wm = app.getSystemService(WindowManager::class.java)
-    private var view: TextView? = null
+    private var view: android.view.View? = null
     var enabled by mutableStateOf(prefs.getBoolean("outside", false) && Settings.canDrawOverlays(app))
         private set
     init {
@@ -51,19 +49,19 @@ internal class OutsideBall(private val app: OpenScheduleApp, private val prefs: 
         val width = metrics.widthPixels
         val height = metrics.heightPixels
         val size = (prefs.getInt("size", 54) * metrics.density).toInt()
-        val area = DockBounds(width, 0, 0, width, height - size, 0, width)
+        val area = DockBounds(width, 0, 0, width, height, 0, width)
         val range = (width - size).coerceAtLeast(1)
         val params = WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (range * prefs.getFloat("outsideX", .96f)).toInt()
+            x = DockMath.dragX((range * prefs.getFloat("outsideX", .96f)).toInt(), area, size)
             y = DockMath.y(prefs.getFloat("outsideY", .76f), area, size)
             title = "小U快捷入口"
         }
-        val button = TextView(app).apply {
-            text = "小U"; gravity = Gravity.CENTER; textSize = 16f; setTextColor(Color.WHITE)
+        val button = android.widget.ImageView(app).apply {
+            setImageResource(R.mipmap.ic_launcher_round)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             contentDescription = "打开小U，长按关闭悬浮球"
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xff245ddc.toInt()) }
             setOnClickListener {
                 if (!app.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
                     runCatching { app.startActivity(Intent(app, MainActivity::class.java)
@@ -110,7 +108,6 @@ internal fun OutsideBallSetting(ball: OutsideBall) {
         if (!granted) ball.change(false)
         onPauseOrDispose { }
     }
-    Text("应用外快捷入口 · 后台进程存活时显示，点按返回小U，长按关闭。系统可能清理后台进程。")
     if (granted) FilterChip(ball.enabled, { ball.change(!ball.enabled) }, { Text(if (ball.enabled) "关闭应用外悬浮球" else "开启应用外悬浮球") })
     else TextButton({ runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) }
         .onFailure { Toast.makeText(context, "请在系统设置中允许小U显示在其他应用上层", Toast.LENGTH_LONG).show() }

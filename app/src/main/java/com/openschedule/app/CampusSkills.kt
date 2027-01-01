@@ -74,7 +74,6 @@ internal fun SkillSettings(s: AssistantState, home: () -> Unit) {
     val skills = s.skills
     var goal by remember { mutableStateOf("") }
     var delete by remember { mutableStateOf<SkillFlow?>(null) }
-    Text("给流程取名，然后依次打开学堂里的功能。只记录入口顺序，最多 ${skills.maxSteps} 步。登录、付款、提交等操作由你在页面内完成。")
     OutlinedTextField(goal, { goal = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("例如：上课前准备") }, singleLine = true)
     val valid = skills.acceptsGoal(goal) && skills.saved.none { it.goal == goal.trim() }
     Button({ skills.start(goal); s.panel = ""; home() }, enabled = valid && skills.recording == null) { Text("开始示范") }
@@ -133,8 +132,7 @@ internal fun SkillControls(s: AssistantState, launch: (String) -> Unit, modifier
     }
     if (review && recording != null) AlertDialog(onDismissRequest = { review = false }, title = { Text(recording.goal) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (recording.steps.isEmpty()) Text("还没有步骤。请从学堂打开一个功能。")
-            if (recording.truncated) Text("达到上限，只保存前 ${skills.maxSteps} 步。")
+            if (recording.steps.isEmpty()) Text("还没有步骤")
             recording.steps.forEachIndexed { index, step ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${index + 1}. ${step.label}", Modifier.weight(1f))

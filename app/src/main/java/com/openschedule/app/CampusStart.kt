@@ -26,25 +26,57 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// Seed once per plugin, respecting subsequent removals and manual upgrades.
+// Seed once per plugin, respecting subsequent removals; also upgrade installed plugins when
+// the APK ships a newer bundled .osplugin (seed prefs alone would keep the stale copy).
 internal suspend fun AppGraph.installCampusPlugins(context: Context) = withContext(Dispatchers.IO) {
     val prefs = context.getSharedPreferences("campus_seed", Context.MODE_PRIVATE)
     val packages = context.assets.list("").orEmpty().filter { it.startsWith("hzau.") && it.endsWith(".osplugin") }
     for (asset in packages) {
         val id = asset.substringBefore('-')
-        if (prefs.getBoolean(id, false)) continue
-        if (moduleStore.modules.value.none { it.manifest.id == id }) {
-            val file = File(context.cacheDir, asset)
-            try {
-                context.assets.open(asset).use { input -> file.outputStream().use { input.copyTo(it) } }
-                if (moduleStore.install(file).isFailure) continue
-            } catch (_: java.io.IOException) {
-                continue
-            } finally { file.delete() }
+        val seeded = prefs.getBoolean(id, false)
+        val installed = moduleStore.modules.value.firstOrNull { it.manifest.id == id }
+        val shouldInstall = when {
+            seeded && installed == null -> false // 用户主动移除过，不重新装回
+            installed == null -> true
+            else -> {
+                val bundledVersion = readBundledPluginVersion(context, asset)
+                bundledVersion != null && comparePluginVersions(bundledVersion, installed.manifest.version) > 0
+            }
         }
+        if (!shouldInstall) continue
+        val file = File(context.cacheDir, asset)
+        try {
+            context.assets.open(asset).use { input -> file.outputStream().use { input.copyTo(it) } }
+            if (moduleStore.install(file).isFailure) continue
+        } catch (_: java.io.IOException) {
+            continue
+        } finally { file.delete() }
         prefs.edit().putBoolean(id, true).apply()
     }
     nativePlugins.refresh()
+}
+
+private fun readBundledPluginVersion(context: Context, asset: String): String? = runCatching {
+    java.util.zip.ZipInputStream(context.assets.open(asset)).use { zip ->
+        var entry = zip.nextEntry
+        while (entry != null) {
+            if (entry.name == "plugin.json") {
+                return@use org.json.JSONObject(zip.bufferedReader().readText()).optString("version")
+            }
+            entry = zip.nextEntry
+        }
+        null
+    }
+}.getOrNull()
+
+private fun comparePluginVersions(a: String, b: String): Int {
+    val pa = a.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+    val pb = b.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+    for (i in 0 until maxOf(pa.size, pb.size)) {
+        val diff = pa.getOrElse(i) { 0 }.compareTo(pb.getOrElse(i) { 0 })
+        if (diff != 0) return diff
+    }
+    return 0
 }
 
 @Composable
@@ -52,12 +84,12 @@ internal fun WelcomeSteps(onFinish: (String?) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     val title = listOf("欢迎来到小U", "试试悬浮球", "按需开启无障碍")[step]
     val detail = listOf(
-        "在「我的」登录华农统一账号，可导入课表、查询成绩。也可以先逛学堂，查看公告和空教室。",
+        "不登录也能用：手动添加课程、看校历和公告。想自动导入课表，再去「我的 → 设置 → 导入课表」，账号只保存在本机。",
         "拖到顺手的位置，点一下打字，长按说话。在「我的」配置模型。发送前请确认内容可交给所选服务商。",
         "普通问答无需授权。使用读屏功能时再开启权限。请勿将验证码、密码或支付信息交给助手。",
     )[step]
     AlertDialog(
-        onDismissRequest = { onFinish(null) },
+        onDismissRequest = { onFinish("home") },
         icon = {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                 Icon(listOf(Icons.Rounded.School, Icons.Rounded.ChatBubble, Icons.Rounded.Security)[step], null,
@@ -69,7 +101,7 @@ internal fun WelcomeSteps(onFinish: (String?) -> Unit) {
             Text(detail, style = MaterialTheme.typography.bodyLarge)
             LinearProgressIndicator(progress = { (step + 1) / 3f }, modifier = Modifier.fillMaxWidth())
         } },
-        dismissButton = { TextButton(onClick = { onFinish(null) }) { Text("先逛学堂") } },
+        dismissButton = { TextButton(onClick = { onFinish("home") }) { Text("先逛学堂") } },
         confirmButton = { Button(onClick = { if (step == 2) onFinish("settings") else step++ }) {
             Text(if (step == 2) "去我的" else "下一步")
         } },

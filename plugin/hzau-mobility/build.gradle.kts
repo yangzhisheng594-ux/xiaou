@@ -12,8 +12,8 @@ android {
         applicationId = "com.openschedule.plugin.hzau.mobility"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "2.4.0"
+        versionCode = 10
+        versionName = "2.5.2"
     }
 
     sourceSets {

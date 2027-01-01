@@ -30,14 +30,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.games.GameCloud
 import com.openschedule.app.go.GoAi
 import com.openschedule.app.go.GoGameState
 import com.openschedule.app.go.GoPhase
 import com.openschedule.app.go.GoPoint
 import com.openschedule.app.go.GoRejection
 import com.openschedule.app.go.Stone
+import com.openschedule.app.hop.GameSound
+import com.openschedule.app.hop.Sfx
+import com.openschedule.app.hop.rememberGameHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -48,6 +53,12 @@ import kotlin.math.roundToInt
 internal fun GoGameScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
+    val haptics = rememberGameHaptics()
+    var online by rememberSaveable { mutableStateOf(false) }
+    if (online) {
+        BoardOnlineScreen(BoardOnlineGame.GO, onBack = { online = false })
+        return
+    }
     val state = remember { GoGameState(9) }
     var version by remember { mutableIntStateOf(0) }
     var aiMode by rememberSaveable { mutableStateOf(true) }
@@ -77,10 +88,17 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         if (!aiMode || phase != GoPhase.PLAYING || turn != Stone.WHITE) return@LaunchedEffect
         thinking = true
         try {
+            val started = System.nanoTime()
             delay(220)
-            val move = withContext(Dispatchers.Default) { GoAi.findMove(state.board, Stone.WHITE) }
+            val snapshot = state.board.deepCopy()
+            val move = withContext(Dispatchers.Default) { GoAi.findMove(snapshot, Stone.WHITE) }
+            waitAiThink(started, 900L)
             if (state.phase == GoPhase.PLAYING && state.turn == Stone.WHITE) {
+                val before = state.board.lastMove
                 if (move != null) state.tapIntersection(move.x, move.y) else state.pass()
+                if (state.board.lastMove != before) {
+                    haptics.tick()
+                }
                 version++
             }
         } finally {
@@ -92,6 +110,13 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         if (aiMode && phase == GoPhase.FINISHED && actualWinner == Stone.BLACK) {
             wins++
             prefs.edit().putInt("go_wins", wins).apply()
+        }
+    }
+
+    LaunchedEffect(phase) {
+        if (phase == GoPhase.FINISHED) {
+            GameSound.play(Sfx.TADA, 0.8f)
+            haptics.success()
         }
     }
 
@@ -136,10 +161,14 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = aiMode, onClick = { if (!aiMode) { aiMode = true; reset() } }, label = { Text("人机对战") })
             FilterChip(selected = !aiMode, onClick = { if (aiMode) { aiMode = false; reset() } }, label = { Text("双人同屏") })
+            if (GameCloud.enabled) {
+                FilterChip(selected = online, onClick = { online = true }, label = { Text("联机对战") })
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatChip("轮到", if (phase == GoPhase.PLAYING) {
-                if (aiMode) { if (turn == Stone.BLACK) "你（黑）" else if (thinking) "小U思考中" else "小U（白）" }
+                // 思考态只改下方状态行；这里文案不换行、不撑高，棋盘始终钉在原位。
+                if (aiMode) { if (turn == Stone.BLACK) "你·黑" else "小U" }
                 else "${sideName(turn)}棋"
             } else "—", Modifier.weight(1f))
             StatChip("阶段", when (phase) { GoPhase.PLAYING -> "对弈"; GoPhase.SCORING -> "数子"; GoPhase.FINISHED -> "终局" }, Modifier.weight(1f))
@@ -149,6 +178,10 @@ internal fun GoGameScreen(onBack: () -> Unit) {
             statusText,
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
             color = when {
                 rejection != null && phase == GoPhase.PLAYING -> Color(0xFFC73A32)
                 phase == GoPhase.FINISHED -> Color(0xFF2E9B6E)
@@ -166,7 +199,16 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                             val x = ((offset.x - pad) / cell).roundToInt()
                             val y = ((offset.y - pad) / cell).roundToInt()
                             if (x in 0..8 && y in 0..8) {
+                                val before = state.rejection
                                 state.tapIntersection(x, y)
+                                if (state.rejection != null && state.rejection != before) {
+                                    GameSound.play(Sfx.SAD_TROMBONE, 0.4f)
+                                    haptics.error()
+                                } else {
+                                    // 落子/提子声音由 GoGameState 统一播放，这里只处理数子阶段点死子与触感，避免落子响两声。
+                                    if (phase == GoPhase.SCORING) GameSound.play(Sfx.KNOCK, 0.5f)
+                                    haptics.tick()
+                                }
                                 version++
                             }
                         }
@@ -208,7 +250,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                 drawCircle(brush = brush, radius = radius, center = center)
                 if (last != null && last.x == x && last.y == y) {
                     drawCircle(
-                        color = if (stone == Stone.BLACK) Color(0xFFFFC857) else Color(0xFFD64545),
+                        color = if (stone == Stone.BLACK) Color(0xFF6DAFFD) else Color(0xFFD64545),
                         radius = cell * 0.09f,
                         center = center,
                     )
@@ -222,24 +264,24 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         }
         when (phase) {
             GoPhase.PLAYING -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ state.pass(); version++ }, enabled = canPlay) { Text("虚手") }
+                Button({ state.pass(); version++; GameSound.play(Sfx.SWISH, 0.45f) }, enabled = canPlay) { Text("虚手") }
                 TextButton({
                     val steps = if (!aiMode) 1 else if (turn == Stone.WHITE) 1 else 2
                     repeat(steps) { state.undo() }
                     version++
+                    GameSound.play(Sfx.SWISH, 0.4f)
+                    haptics.lowTick()
                 }, enabled = !thinking && state.canUndo()) { Text("悔棋") }
                 TextButton({
                     state.resign(if (aiMode) Stone.BLACK else state.turn)
                     version++
+                    GameSound.play(Sfx.SAD_TROMBONE, 0.65f)
+                    haptics.error()
                 }, enabled = !thinking) { Text(if (aiMode) "认输" else "当前方认输") }
             }
             GoPhase.SCORING -> Button({ state.confirmScore(); version++ }, Modifier.fillMaxWidth()) { Text("确认数子") }
             GoPhase.FINISHED -> Button({ reset() }, Modifier.fillMaxWidth()) { Text("再来一局") }
         }
-        Text(
-            "点交叉点落子；提子、禁自杀、打劫和双虚手终局都按围棋规则执行。「数子」阶段点棋子可整块标记为死子。",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
     }
 }

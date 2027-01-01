@@ -279,15 +279,6 @@ fun WeatherScreen(
             title = { Text("和风天气数据源设置") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (hasBuiltInQWeatherKey) {
-                            "优先使用和风天气（默认密钥已安全内置，不在此明文显示）。新版和风账号可填写专属 API Host（如 xxxx.re.qweatherapi.com），留空或异常时自动切回国内气象源。"
-                        } else {
-                            "填写你自己的和风 API Host 与 API Key 后将优先使用和风天气，未配置或异常时自动使用国内气象源。"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     OutlinedTextField(
                         value = hostInput,
                         onValueChange = { hostInput = it },

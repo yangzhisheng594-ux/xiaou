@@ -4,10 +4,15 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.openschedule.core.data.securePreferences
+import com.openschedule.core.ui.MorphingLoading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,8 +32,10 @@ internal data class MaterialLink(
 
 private const val LIMIT = 1024 * 1024
 
-internal fun parseMaterials(data: String): List<MaterialLink> {
-    val rows = Json.decodeFromString<List<MaterialLink>>(data.removePrefix("\uFEFF"))
+internal fun parseMaterials(data: String): List<MaterialLink> =
+    validateMaterials(Json.decodeFromString<List<MaterialLink>>(data.removePrefix("\uFEFF")))
+
+internal fun validateMaterials(rows: List<MaterialLink>): List<MaterialLink> {
     require(rows.size <= 2000)
     return rows.onEach { row ->
         require(row.subject.isNotBlank() && row.subject.length <= 60 && row.name.isNotBlank() && row.name.length <= 180)
@@ -57,7 +64,9 @@ private fun InputStream.readCatalog(): List<MaterialLink> = use {
 internal class MaterialCatalog(private val context: Context) {
     private val prefs by lazy { securePreferences(context, "xiaou_materials_v1") }
     private fun builtin() = context.assets.open("materials.json").readCatalog()
-    fun load() = prefs.getString("links", null)?.let(::parseMaterials) ?: builtin()
+    fun load() = prefs.getString("links", null)?.let(::parseMaterials)
+        ?: HotUpdateStore(context).cachedMaterials()
+        ?: builtin()
     fun preview(uri: Uri) = requireNotNull(context.contentResolver.openInputStream(uri)).readCatalog().also { require(it.isNotEmpty()) }
     fun replace(rows: List<MaterialLink>): List<MaterialLink> {
         val updated = rows.ifEmpty { builtin() }
@@ -67,13 +76,19 @@ internal class MaterialCatalog(private val context: Context) {
 }
 
 @Composable
-internal fun MaterialImport(visible: Boolean, hasFiles: Boolean, changed: (List<MaterialLink>) -> Unit) {
+internal fun MaterialImport(
+    visible: Boolean,
+    hasFiles: Boolean,
+    onLoading: (Boolean) -> Unit = {},
+    changed: (List<MaterialLink>) -> Unit,
+) {
     val context = LocalContext.current
     val store = remember { MaterialCatalog(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var preview by remember { mutableStateOf<List<MaterialLink>?>(null) }
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    LaunchedEffect(busy) { onLoading(busy) }
     LaunchedEffect(store) {
         withContext(Dispatchers.IO) { runCatching { store.load() } }
             .onSuccess(changed).onFailure { error = "无法读取资料目录，可重新导入。" }
@@ -89,18 +104,27 @@ internal fun MaterialImport(visible: Boolean, hasFiles: Boolean, changed: (List<
         }
     }
     if (!visible) return
-    if (busy) { LinearProgressIndicator(); return }
+    if (busy) { MorphingLoading("正在读取…"); return }
     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-    androidx.compose.foundation.layout.Row {
-        OutlinedButton({ pick.launch(arrayOf("application/json", "text/plain")) }) { Text("导入清单") }
-        if (hasFiles) TextButton({ preview = emptyList() }) { Text("清除导入") }
+    Row(
+        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        TextButton(
+            { pick.launch(arrayOf("application/json", "text/plain")) },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        ) { Text("导入清单", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (hasFiles) TextButton(
+            { preview = emptyList() },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        ) { Text("清除导入", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-    Text("选择 UTF-8 JSON 数组（最多 1 MB、2000 条），每条需含 subject、name 和百度网盘 url。可选 code、date、bytes。仅在本机保存。", style = MaterialTheme.typography.bodySmall)
     preview?.let { rows ->
         val clear = rows.isEmpty()
         AlertDialog(onDismissRequest = { preview = null }, title = { Text(if (clear) "清除导入的清单？" else "替换本机资料清单？") },
-            text = { Text(if (clear) "清除后恢复内置目录，不会删除网盘文件。" else
-                "${rows.distinctBy { it.subject }.size} 个科目，${rows.size} 条资料。首条为「${rows.first().name}」。链接格式已检查，分享有效期请在网盘确认。") },
+            text = { Text(if (clear) "清除后恢复内置目录" else
+                "${rows.distinctBy { it.subject }.size} 个科目，${rows.size} 条资料。") },
             confirmButton = { TextButton({
                 preview = null
                 busy = true

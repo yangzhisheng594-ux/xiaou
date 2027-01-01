@@ -15,14 +15,15 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** 小游戏共用的卡通音效。全部现场合成，不带素材文件。 */
 enum class Sfx {
-    BOING, POP, BLOOP, SLIDE_UP, SLIDE_DOWN, BONK, COIN, SAD_TROMBONE, TADA, SQUEAK, SWISH, KNOCK, CHIME, CHOIR, UH_OH, TICK,
+    BOING, POP, BLOOP, SLIDE_UP, SLIDE_DOWN, BONK, COIN, SAD_TROMBONE, TADA, SQUEAK, SWISH, KNOCK, CHIME, CHOIR, UH_OH, TICK, HIT,
+    LASER, BOOM, POWERUP,
 }
 
 /** 小游戏共用的音效门面，实现与岱宗盒子一致：SoundPool + 现场合成的 WAV。 */
 object GameSound {
     private const val PREF = "game_sound"
     private const val DIR = "game_sound"
-    private const val VERSION = 2
+    private const val VERSION = 3
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ids = ConcurrentHashMap<Sfx, Int>()
     private val loaded = ConcurrentHashMap.newKeySet<Int>()
@@ -72,10 +73,24 @@ object GameSound {
         pool = p
         val dir = File(app.cacheDir, DIR).apply { mkdirs() }
         scope.launch {
-            Sfx.entries.forEach { sfx ->
-                val f = File(dir, "$VERSION-${sfx.name.lowercase()}.wav")
-                if (!f.exists()) runCatching { writeWav(f, Synth.make(sfx)) }
-                if (f.exists()) runCatching { ids[sfx] = p.load(f.path, 1) }
+            try {
+                Sfx.entries.forEach { sfx ->
+                    val f = File(dir, "$VERSION-${sfx.name.lowercase()}.wav")
+                    if (!f.exists()) runCatching { writeWav(f, Synth.make(sfx)) }
+                    if (f.exists() && f.length() > 44) runCatching {
+                        val id = p.load(f.path, 1)
+                        if (id != 0) ids[sfx] = id
+                    }
+                }
+                // 全部加载失败时不锁死：释放当前 SoundPool，下次 play/prepare 还能重试
+                if (ids.isEmpty()) synchronized(this@GameSound) {
+                    if (pool === p) {
+                        pool = null
+                        runCatching { p.release() }
+                    }
+                }
+            } finally {
+                synchronized(this@GameSound) { preparing = false }
             }
         }
     }
@@ -101,6 +116,12 @@ object GameSound {
     private fun writeWav(file: File, samples: FloatArray) {
         val tmp = File(file.path + ".tmp")
         tmp.writeBytes(Synth.wav(samples))
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) {
+            try {
+                tmp.copyTo(file, overwrite = true)
+            } finally {
+                tmp.delete()
+            }
+        }
     }
 }

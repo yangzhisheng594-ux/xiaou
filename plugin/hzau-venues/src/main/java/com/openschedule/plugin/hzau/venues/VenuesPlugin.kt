@@ -308,7 +308,7 @@ class VenuesPlugin : HostPlugin {
                                     .setTitle("预约已锁定")
                                     .setMessage("合计 ${formatFen(totalFen)}，请在 5 分钟内前往个人中心支付。")
                                     .setPositiveButton("去支付") { _, _ ->
-                                        LiquidGlass.openUrl(context, "https://zhcg.hzau.edu.cn/#/personal")
+                                        LiquidGlass.showCasWebDialog(context, host, "场馆个人中心", "https://zhcg.hzau.edu.cn/#/personal")
                                     }
                                     .setNegativeButton("稍后", null)
                                     .show()
@@ -324,7 +324,7 @@ class VenuesPlugin : HostPlugin {
                                 .setTitle("预约失败")
                                 .setMessage(err.message ?: "未能完成提交")
                                 .setPositiveButton("官方网页") { _, _ ->
-                                    LiquidGlass.openUrl(context, "https://zhcg.hzau.edu.cn/#/home")
+                                    LiquidGlass.showCasWebDialog(context, host, "场馆预约", "https://zhcg.hzau.edu.cn/#/home")
                                 }
                                 .setNegativeButton("关闭", null)
                                 .show()
@@ -973,7 +973,7 @@ class VenuesPlugin : HostPlugin {
             btnRow.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(LiquidGlass.dp(context, 8), 1) })
             btnRow.addView(
                 LiquidGlass.pillButton(context, "支付/核销码", accentCyan, primary = false) {
-                    LiquidGlass.openUrl(context, "https://zhcg.hzau.edu.cn/#/personal")
+                    LiquidGlass.showCasWebDialog(context, host, "场馆个人中心", "https://zhcg.hzau.edu.cn/#/personal")
                 },
             )
             hero.addView(btnRow)
@@ -1012,7 +1012,7 @@ class VenuesPlugin : HostPlugin {
                         if (rec.needsPayment) {
                             acts.addView(
                                 LiquidGlass.pillButton(context, "去支付", accentAmber) {
-                                    LiquidGlass.openUrl(context, "https://zhcg.hzau.edu.cn/#/personal")
+                                    LiquidGlass.showCasWebDialog(context, host, "场馆个人中心", "https://zhcg.hzau.edu.cn/#/personal")
                                 },
                                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
                             )

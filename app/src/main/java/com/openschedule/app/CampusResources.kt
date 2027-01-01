@@ -1,5 +1,6 @@
 package com.openschedule.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,12 +16,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.core.ui.LocalIsDarkTheme
+import com.openschedule.core.ui.MorphingLoading
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -46,6 +51,14 @@ internal data class Guide(
 }
 
 internal val guides = listOf(
+    Guide("校园网", "连 Wi-Fi / 宿舍宽带", "学号、上网密码",
+        "Wi-Fi 选 HZAU_wireless\n认证页填学号 + 上网密码\n充值改密：zizhu.hzau.edu.cn",
+        "宿舍 30 元/月；报修 87280875",
+        "https://center.hzau.edu.cn/info/1018/1280.htm"),
+    Guide("校外访问", "仅少数内网系统需要", "aTrust、学号密码",
+        "先直接用学号密码打开入口\n打不开时再装 aTrust，服务器填 vpn.hzau.edu.cn\n连接后回小U重试",
+        "校园卡、研讨间预约等少数入口需要；门户、教务、选课不用",
+        "https://center.hzau.edu.cn/info/1072/1666.htm"),
     Guide("宿舍报修", "宿舍设施损坏", "楼栋、寝室号、故障位置、现场照片和联系电话",
         "登录校园维修报修，选择报修区域和故障类别。写明故障现象及可上门时段，提交后保存工单号，在「请假报修」查看进度。",
         "漏电或大量漏水时先远离现场并联系宿管，别等待线上工单。", "https://bx.hzau.edu.cn/wxweb/"),
@@ -79,83 +92,118 @@ internal fun GuideList(back: () -> Unit, open: (String) -> Unit, ask: (String) -
     if (feedback && guide != null) com.openschedule.feature.settings.FeedbackDialog("小U指南纠错 · ${guide.title}") { feedback = false }
     val listScroll = rememberScrollState()
     val scroll = if (guide == null) listScroll else rememberScrollState()
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val dark = com.openschedule.core.ui.LocalIsDarkTheme.current
+    val pageBg = if (dark) Color.Black else Color(0xFFF7F7F7)
+    val cardBg = if (dark) Color(0xFF1B1F26) else Color.White
+    val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.fillMaxSize().background(pageBg).verticalScroll(scroll).padding(18.dp).padding(bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         CampusTitle(guide?.title ?: "办事指南", close)
         if (guide == null) {
-            Text("办理前请以学校当期通知为准，下面的清单帮你提前准备材料和少跑一趟。", color = tone(3))
-            guides.forEachIndexed { i, g -> ListItem(headlineContent = { Text(g.title) }, supportingContent = { Text(g.audience) },
-                trailingContent = { Icon(Icons.Rounded.ChevronRight, null) }, modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { index = i }) }
-        } else {
-            Text(guide.audience); Text(guide.source, color = if (guide.checked == null || LocalDate.parse(guide.checked).plusMonths(3).isBefore(LocalDate.now())) tone(3) else tone(1))
-            listOf("准备材料" to guide.materials, "办理步骤" to guide.steps, "常见卡点" to guide.caution).forEach { (key, value) ->
-                Text(key, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text(value, lineHeight = 26.sp)
-            }
-            Button({ open(guide.url) }, Modifier.fillMaxWidth()) { Text("前往学校入口") }
-            Row { TextButton({ ask("怎么办理${guide.title}？") }) { Text("问小U") }
-                TextButton({ feedback = true }) { Text("反馈错误") } }
-        }
-    }
-}
-
-@Composable
-internal fun MaterialRow(file: MaterialLink) {
-    val context = LocalContext.current
-    ListItem(headlineContent = { Text(file.name) },
-        supportingContent = { Text(listOf(file.subject, file.date).filter { it.isNotEmpty() }.joinToString(" · ")) },
-        trailingContent = { TextButton({
-            val clip = ClipData.newPlainText(file.name, file.clipboard)
-            clip.description.extras = android.os.PersistableBundle().apply {
-                putBoolean("android.content.extra.IS_SENSITIVE", true)
-            }
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-            Toast.makeText(context, if (file.code.isBlank()) "链接已复制" else "链接和提取码已复制", Toast.LENGTH_SHORT).show()
-        }) { Text("复制链接") } })
-}
-
-@Composable
-internal fun Materials(back: () -> Unit) {
-    var catalog by remember { mutableStateOf(emptyList<MaterialLink>()) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var sort by rememberSaveable { mutableIntStateOf(0) }
-    var grid by rememberSaveable { mutableStateOf(true) }
-    var selected by rememberSaveable { mutableStateOf("") }
-    val close = { if (selected.isEmpty()) back() else selected = "" }
-    BackHandler(onBack = close)
-    val results = remember(catalog, query) { catalog.filter { it.matches(query.trim()) } }
-    val groups = results.groupBy { it.subject }.entries.toList()
-    val ordered = when (sort) {
-        1 -> groups.sortedBy { it.key }
-        2 -> groups.sortedByDescending { it.value.maxOf(MaterialLink::date) }
-        3 -> groups.sortedByDescending { it.value.sumOf(MaterialLink::bytes) }
-        else -> groups
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CampusTitle(selected.ifEmpty { "资料库" }, close) { IconButton({ grid = !grid }) { Icon(if (grid) Icons.Rounded.List else Icons.Rounded.GridView, "切换视图") } }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("搜课件、历年卷、笔记") })
-        MaterialImport(selected.isEmpty(), catalog.isNotEmpty()) { catalog = it }
-        if (selected.isEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("默认", "名称", "时间", "大小").forEachIndexed { i, label -> FilterChip(sort == i, { sort = i }, { Text(label) }) }
-            }
-            Text("${groups.size} 个文件夹")
-            if (catalog.isEmpty()) Text("暂时没有资料。可导入已有的网盘清单。")
-            ordered.chunked(if (grid) 2 else 1).forEachIndexed { i, row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEachIndexed { j, group ->
-                        Surface({ selected = group.key }, Modifier.weight(1f), shape = RoundedCornerShape(16.dp), color = tone(i * 2 + j).copy(0.12f)) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(group.key.take(1), Modifier.background(tone(i * 2 + j), RoundedCornerShape(9.dp)).padding(9.dp), color = MaterialTheme.colorScheme.surface)
-                                Text(group.key, Modifier.padding(start = 9.dp))
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    guides.forEachIndexed { i, g ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { index = i }.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(2.dp))
+                                Text(g.audience, fontSize = 13.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                null,
+                                Modifier.size(18.dp),
+                                tint = muted.copy(alpha = 0.55f),
+                            )
+                        }
+                        if (i != guides.lastIndex) {
+                            HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = divider)
                         }
                     }
-                    if (grid && row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         } else {
-            val files = results.filter { it.subject == selected }
-            if (files.isEmpty()) Text("没有匹配的资料")
-            files.forEach { MaterialRow(it) }
+            val steps = remember(guide.steps) {
+                guide.steps.lines().map { it.trim() }.filter { it.isNotBlank() }
+                    .map { it.replaceFirst(Regex("^\\d+[.、．]\\s*"), "") }
+            }
+            Text(guide.audience, fontSize = 14.sp, color = muted, modifier = Modifier.padding(horizontal = 4.dp))
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("准备", fontSize = 12.sp, color = muted)
+                    Text(guide.materials, fontSize = 15.sp, lineHeight = 21.sp)
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    steps.forEachIndexed { i, step ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(
+                                Modifier.size(22.dp).background(
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                                    CircleShape,
+                                ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("${i + 1}", color = muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(step, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.Top) {
+                    Icon(
+                        Icons.Rounded.Info,
+                        null,
+                        Modifier.padding(top = 2.dp).size(15.dp),
+                        tint = muted,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(guide.caution, fontSize = 13.sp, lineHeight = 19.sp, color = muted, modifier = Modifier.weight(1f))
+                }
+            }
+            Button(
+                { open(guide.url) },
+                Modifier.fillMaxWidth().height(52.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.onSurface,
+                    contentColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) { Text("打开入口", fontSize = 16.sp, fontWeight = FontWeight.Medium) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton({ ask("怎么办理${guide.title}？") }) {
+                    Text("问小U", color = muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                TextButton({ feedback = true }) {
+                    Text("反馈错误", color = muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
         }
     }
 }

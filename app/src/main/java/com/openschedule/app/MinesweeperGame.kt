@@ -55,6 +55,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
     var over by remember(cfgIdx) { mutableStateOf("") }
     var seconds by remember(cfgIdx) { mutableIntStateOf(0) }
     var flagMode by remember(cfgIdx) { mutableStateOf(false) }
+    var isNewBest by remember(cfgIdx) { mutableStateOf(false) }
     var best by remember(cfgIdx) {
         mutableIntStateOf(prefs.getInt(if (cfg.n == 8) "best_minesweeper" else "best_mine10", 0))
     }
@@ -70,6 +71,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
         over = ""
         seconds = 0
         flagMode = false
+        isNewBest = false
         best = prefs.getInt(if (c.n == 8) "best_minesweeper" else "best_mine10", 0)
     }
 
@@ -135,9 +137,11 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
             GameSound.play(Sfx.TADA, 0.7f)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             val key = if (cfg.n == 8) "best_minesweeper" else "best_mine10"
-            if (best == 0 || seconds < best) {
-                best = seconds
-                prefs.edit().putInt(key, seconds).apply()
+            val elapsed = seconds.coerceAtLeast(1)
+            isNewBest = best == 0 || elapsed < best
+            if (isNewBest) {
+                best = elapsed
+                prefs.edit().putInt(key, best).apply()
             }
         }
     }
@@ -158,12 +162,11 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
     GameShell(
         title = "扫雷",
         onBack = onBack,
-        subtitle = "第一次点开保证安全；数字表示周围 8 格的雷数。长按或切到插旗模式标雷。",
         trailing = { TextButton(onClick = { reset() }) { Text("重开") } },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MINE_CONFIGS.forEachIndexed { i, c ->
-                FilterChip(selected = cfgIdx == i, onClick = { reset(i) }, label = { Text(c.label) })
+                FilterChip(selected = cfgIdx == i, onClick = { if (cfgIdx != i) reset(i) }, label = { Text(c.label) })
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -183,7 +186,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFFB9CADB))
+                .background(Color(0xFFE7D7B0))
                 .pointerInput(cfgIdx, over, revealed, flags, flagMode) {
                     fun idxAt(pos: Offset): Int? {
                         val n = cfg.n
@@ -216,13 +219,13 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
                 val isOpen = idx in revealed || isMineShown
                 if (!isOpen) {
                     drawRoundRect(
-                        color = Color(0xFF5E86B0),
+                        color = Color(0xFFC99A2E),
                         topLeft = Offset(left, top),
                         size = Size(boxSize, boxSize),
                         cornerRadius = CornerRadius(cell * 0.14f),
                     )
                     drawRoundRect(
-                        color = Color(0xFF8EB1D4),
+                        color = Color(0xFFE9C46A),
                         topLeft = Offset(left + boxSize * 0.1f, top + boxSize * 0.1f),
                         size = Size(boxSize * 0.8f, boxSize * 0.28f),
                         cornerRadius = CornerRadius(cell * 0.09f),
@@ -266,13 +269,13 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
                     }
                 } else {
                     drawRoundRect(
-                        color = if (isMineShown) Color(0xFFF6C6C6) else Color(0xFFEAF0F6),
+                        color = if (isMineShown) Color(0xFFF6C6C6) else Color(0xFFFBF3E0),
                         topLeft = Offset(left, top),
                         size = Size(boxSize, boxSize),
                         cornerRadius = CornerRadius(cell * 0.12f),
                     )
                     drawRoundRect(
-                        color = Color(0xFFCBD5E1),
+                        color = Color(0xFFE3D4AE),
                         topLeft = Offset(left, top),
                         size = Size(boxSize, boxSize),
                         cornerRadius = CornerRadius(cell * 0.12f),
@@ -315,7 +318,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "雷区清空！用时 $seconds 秒${if (best == seconds) " · 新纪录" else ""}",
+                    "雷区清空！用时 $seconds 秒${if (isNewBest) " · 新纪录" else ""}",
                     modifier = Modifier.padding(14.dp),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontWeight = FontWeight.SemiBold,
@@ -336,11 +339,7 @@ internal fun MinesweeperGame(onBack: () -> Unit) {
                     Button(onClick = { reset() }) { Text("重开") }
                 }
             }
-            else -> Text(
-                "点格子翻开；长按格子标旗。数字 1–8 是周围雷数。",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            else -> Unit
         }
     }
 }

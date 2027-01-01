@@ -138,12 +138,6 @@ fun HotWaterSettingsScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = "开水和关水之间固定等待 3 秒，避免阀门连续动作",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 14.dp),
-                )
             }
         }
     }

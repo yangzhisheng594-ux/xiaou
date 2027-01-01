@@ -31,8 +31,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.games.GameCloud
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
@@ -66,15 +68,21 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     val prefs = remember { gamePrefs(context) }
     val game = remember { XiangqiGame() }
     val haptics = rememberGameHaptics()
+    var online by rememberSaveable { mutableStateOf(false) }
+    if (online) {
+        BoardOnlineScreen(BoardOnlineGame.XIANGQI, onBack = { online = false })
+        return
+    }
     val textMeasurer = rememberTextMeasurer()
     var version by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Position?>(null) }
     var targets by remember { mutableStateOf<List<Position>>(emptyList()) }
     var aiMode by rememberSaveable { mutableStateOf(true) }
     var thinking by remember { mutableStateOf(false) }
+    var winRecorded by remember { mutableStateOf(false) }
     var wins by remember { mutableIntStateOf(prefs.getInt("xiangqi_wins", 0)) }
 
-    val snap = game.snapshot()
+    var snap by remember { mutableStateOf(game.snapshot()) }
     val playing = snap.status == XiangqiStatus.Playing
     val over = snap.status as? XiangqiStatus.Over
     val humanTurn = !aiMode || snap.sideToMove == Side.RED
@@ -82,9 +90,11 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
 
     fun reset() {
         game.reset()
+        snap = game.snapshot()
         selected = null
         targets = emptyList()
         thinking = false
+        winRecorded = false
         version++
     }
 
@@ -92,12 +102,15 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
         if (!aiMode || snap.status != XiangqiStatus.Playing || snap.sideToMove != Side.BLACK) return@LaunchedEffect
         thinking = true
         try {
+            val started = System.nanoTime()
             delay(240)
             val s = game.snapshot()
             val best = withContext(Dispatchers.Default) { XiangqiAi.findMove(s, Side.BLACK, 1100L) }
+            waitAiThink(started, 1250L)
             if (best != null && game.status() == XiangqiStatus.Playing && game.sideToMove == Side.BLACK) {
                 val captured = s.pieces[best.second.y][best.second.x] != Piece.EMPTY
                 if (game.move(best.first, best.second)) {
+                    snap = game.snapshot()
                     selected = null
                     targets = emptyList()
                     haptics.tick()
@@ -118,7 +131,9 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(snap.status, aiMode) {
-        if (aiMode && snap.status is XiangqiStatus.Over && snap.status.winner == Side.RED) {
+        val st = snap.status
+        if (aiMode && st is XiangqiStatus.Over && st.winner == Side.RED && !winRecorded) {
+            winRecorded = true
             wins++
             prefs.edit().putInt("xiangqi_wins", wins).apply()
         }
@@ -152,15 +167,22 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                     else -> 2
                 }
                 var changed = false
+                val wasRedWin = aiMode && over?.winner == Side.RED
                 repeat(steps) { if (game.undo()) changed = true }
                 if (changed) {
+                    if (wasRedWin && winRecorded) {
+                        winRecorded = false
+                        wins = (wins - 1).coerceAtLeast(0)
+                        prefs.edit().putInt("xiangqi_wins", wins).apply()
+                    }
+                    snap = game.snapshot()
                     selected = null
                     targets = emptyList()
                     thinking = false
                     version++
                     haptics.tick()
                 }
-            }, enabled = playing && snap.canUndo && !thinking) { Text("悔棋") }
+            }, enabled = snap.canUndo && !thinking) { Text("悔棋") }
             TextButton({ reset() }) { Text("重开") }
         },
     ) {
@@ -171,12 +193,18 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = aiMode, onClick = { if (!aiMode) { aiMode = true; reset() } }, label = { Text("人机对战") })
             FilterChip(selected = !aiMode, onClick = { if (aiMode) { aiMode = false; reset() } }, label = { Text("双人同屏") })
+            if (GameCloud.enabled) {
+                FilterChip(selected = online, onClick = { online = true }, label = { Text("联机对战") })
+            }
         }
         Row(Modifier.fillMaxWidth()) {
             Text(
                 statusText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 color = if (snap.inCheck && playing) Color(0xFFC73A32) else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
@@ -184,6 +212,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 enabled = playing,
                 onClick = {
                     game.resign(if (aiMode) Side.RED else snap.sideToMove)
+                    snap = game.snapshot()
                     selected = null
                     targets = emptyList()
                     version++
@@ -209,6 +238,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                         if (from != null && targets.any { it.x == x && it.y == y }) {
                             val captured = snap.pieces[y][x] != Piece.EMPTY
                             if (game.move(from, tapped)) {
+                                snap = game.snapshot()
                                 selected = null
                                 targets = emptyList()
                                 version++
@@ -293,7 +323,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 drawCircle(Color(0xFFFFF6E3), radius = radius, center = center)
                 drawCircle(if (red) Color(0xFFB8322A) else Color(0xFF2C2C31), radius = radius * 0.82f, center = center, style = Stroke(stroke * 1.5f))
                 if (selected?.x == x && selected?.y == y) {
-                    drawCircle(Color(0xFFE0B23C), radius = radius * 1.08f, center = center, style = Stroke(stroke * 2.2f))
+                    drawCircle(Color(0xFF6DAFFD), radius = radius * 1.08f, center = center, style = Stroke(stroke * 2.2f))
                 }
                 if (snap.lastMove?.to?.x == x && snap.lastMove?.to?.y == y) {
                     drawCircle(Color(0xFF2E9B6E), radius = cell * 0.07f, center = Offset(center.x + radius * 0.72f, center.y - radius * 0.72f))
@@ -309,6 +339,5 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 drawText(layout, topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f))
             }
         }
-        Text("规则按标准中国象棋：马走日、象走田、炮隔子打、兵过河可横走，将帅不能照面。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

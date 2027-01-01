@@ -93,12 +93,6 @@ fun GradeImportSheet(
                 subtitle = "",
             ) { customUrlOpen = true }
 
-            Text(
-                text = "登录智慧狮山，进入「成绩查询」页面后再点「导入」；认证可能需要短信验证码",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-            )
         }
     }
 

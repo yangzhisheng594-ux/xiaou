@@ -46,12 +46,18 @@ fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.invoke()
+        val compactTitle = title.length > 11
         Text(
             text = title,
-            fontSize = 28.sp,
+            fontSize = when {
+                title.length > 15 -> 21.sp
+                compactTitle -> 24.sp
+                else -> 28.sp
+            },
             fontWeight = FontWeight.Bold,
             letterSpacing = (-0.5).sp,
             color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
             modifier = Modifier.weight(1f),
         )
         actions()

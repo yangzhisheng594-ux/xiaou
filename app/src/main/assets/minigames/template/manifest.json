@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "youyou.demo.tap",
+  "name": "点点星光",
+  "version": "1.0.0",
+  "author": "小U官方",
+  "entry": "index.html",
+  "icon": "",
+  "description": "15 秒内点中闪光星星，点得越多分越高（投稿模板示例）",
+  "orientation": "portrait",
+  "permissions": ["sound", "haptic", "score"],
+  "network": false
+}

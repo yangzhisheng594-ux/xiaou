@@ -196,6 +196,44 @@ internal object Synth {
             }, 0.5f)
             // 读秒 / 选中：很轻的一下
             Sfx.TICK -> finish(render(0.035) { t -> a.sine(1500.0) * exp(-t * 200) + noise() * 0.3 * exp(-t * 1200) }, 0.6f)
+            // 街机射击打击：白噪爆点 + 快速下坠的电子音 + 低频冲击，短促干净不拖尾
+            Sfx.HIT -> finish(render(0.24) { t ->
+                val f = 96 + 920 * exp(-t * 19)
+                val crack = noise() * exp(-t * 78)
+                val zap = (a.rich(f, 5, 1.05) + b.rich(f * 1.5, 3, 1.2) * 0.35) * exp(-t * 22)
+                val thump = c.sine(58 + 120 * exp(-t * 28)) * exp(-t * 15)
+                crack * 0.58 + zap * 0.62 + thump * 0.72
+            }, 0.95f)
+            // 热血激光：短促上挑的电子枪声，高频起手往下劈
+            Sfx.LASER -> finish(render(0.09) { t ->
+                val f = 520 + 1900 * exp(-t * 42)
+                val zap = (a.rich(f, 4, 1.0, odd = true) + b.rich(f * 2.01, 3, 1.1) * 0.3) * exp(-t * 34)
+                val snap = noise() * 0.35 * exp(-t * 180)
+                zap * 0.8 + snap
+            }, 0.72f)
+            // 爆炸：热浪撕裂 + 低频炮击，末段带一点火星
+            Sfx.BOOM -> finish(render(0.42) { t ->
+                val punch = noise() * exp(-t * 26)
+                val thump = a.sine(34 + 96 * exp(-t * 12)) * exp(-t * 11)
+                val body = b.rich(46 + 34 * exp(-t * 7), 5, 1.1) * exp(-t * 9) * 0.75
+                val sizzle = c.rich(210 + 90 * exp(-t * 3), 4, 1.2) * exp(-t * 6) * 0.22
+                punch * 0.9 + thump * 1.05 + body + sizzle
+            }, 0.98f)
+            // 补给 / 升级：四连上行电子琶音，短促热血
+            Sfx.POWERUP -> {
+                val notes = doubleArrayOf(523.25, 659.25, 783.99, 1046.5)
+                finish(render(0.36) { t ->
+                    var x = 0.0
+                    for (i in 0..3) {
+                        val u = t - i * 0.055
+                        if (u >= 0) {
+                            val osc = if (i % 2 == 0) a else b
+                            x += osc.rich(notes[i], 5, 1.2, odd = true) * pluck(u, 0.004, 13.0) * 0.68
+                        }
+                    }
+                    x
+                }, 0.72f)
+            }
         }
     }
 

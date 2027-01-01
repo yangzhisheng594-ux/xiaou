@@ -108,7 +108,18 @@ internal object AssistantApi {
         val root = JSONObject(raw)
         fun text(parts: JSONArray) = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }
         val answer = when (protocol) {
-            Provider.OPENAI -> root.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+            Provider.OPENAI -> {
+                val message = root.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                val content = message.opt("content")
+                when {
+                    content is String -> content
+                    content is JSONArray -> (0 until content.length()).joinToString("") { i ->
+                        val part = content.optJSONObject(i) ?: return@joinToString ""
+                        part.optString("text").takeIf { it.isNotEmpty() } ?: part.optString("content")
+                    }
+                    else -> message.optString("reasoning_content")
+                }
+            }
             Provider.CLAUDE -> text(root.getJSONArray("content"))
             Provider.GEMINI -> text(root.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts"))
         }.trim()

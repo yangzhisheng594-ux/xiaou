@@ -64,6 +64,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
     var error by remember { mutableStateOf("") }
     var session by remember { mutableStateOf<AgentVoiceSession?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
+    var speechToken by remember { mutableIntStateOf(0) }
     val ttsRef = remember { mutableStateOf<TextToSpeech?>(null) }
     val startListeningRef = remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -81,12 +82,27 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
             if (ok == TextToSpeech.ERROR) {
                 phase = CallPhase.IDLE
                 status = "朗读不可用，点麦克风继续"
+            } else {
+                val token = ++speechToken
+                scope.launch {
+                    delay(15_000)
+                    if (alive.get() && phase == CallPhase.SPEAKING && speechToken == token) {
+                        speechToken++
+                        runCatching { tts.stop() }
+                        phase = CallPhase.IDLE
+                        status = "点麦克风继续"
+                    }
+                }
             }
         } else {
             // 系统 TTS 还没就绪或不可用：短暂停顿后回到听话，不让通话卡死。
             scope.launch {
                 delay(1200)
-                if (alive.get() && phase == CallPhase.SPEAKING) startListeningRef.value?.invoke()
+                if (alive.get() && phase == CallPhase.SPEAKING) {
+                    phase = CallPhase.IDLE
+                    status = "请说话，说完再点一下"
+                    startListeningRef.value?.invoke()
+                }
             }
         }
     }
@@ -96,7 +112,14 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
         phase = CallPhase.THINKING
         partial = ""
         scope.launch {
-            val reply = s.voiceTurn(said, graph)
+            val reply = runCatching { s.voiceTurn(said, graph) }.getOrElse { err ->
+                if (alive.get()) {
+                    phase = CallPhase.IDLE
+                    status = "刚才没想出来，点麦克风重试"
+                    error = err.message ?: "语音助手暂时不可用"
+                }
+                return@launch
+            }
             lastReply = reply
             if (!alive.get()) return@launch
             phase = CallPhase.SPEAKING
@@ -174,7 +197,12 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
             if (state == TextToSpeech.SUCCESS) {
                 Handler(Looper.getMainLooper()).post {
                     val engine = ttsRef.value ?: return@post
-                    runCatching { engine.language = Locale.SIMPLIFIED_CHINESE }
+                    val lang = runCatching { engine.setLanguage(Locale.SIMPLIFIED_CHINESE) }
+                        .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        ttsReady = false
+                        return@post
+                    }
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) = Unit
                         override fun onDone(utteranceId: String?) {
@@ -229,7 +257,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
     Dialog(onDismissRequest = { hangUp() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier.fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF101A33), Color(0xFF1B2B57), Color(0xFF0E152B))))
+                .background(Brush.verticalGradient(listOf(Color(0xFF101216), Color(0xFF171B22), Color(0xFF101216))))
                 .statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -246,10 +274,10 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                         .background(
                             Brush.radialGradient(
                                 when (phase) {
-                                    CallPhase.LISTENING -> listOf(Color(0xFF5B9BFF), Color(0xFF2F6BFF), Color(0xFF1A3B99))
-                                    CallPhase.SPEAKING -> listOf(Color(0xFF7FE0C0), Color(0xFF2BB68F), Color(0xFF145C4C))
-                                    CallPhase.THINKING -> listOf(Color(0xFFB08CFF), Color(0xFF6B4BFF), Color(0xFF2D1E80))
-                                    else -> listOf(Color(0xFF51648F), Color(0xFF2D3B61), Color(0xFF1A2442))
+                                    CallPhase.LISTENING -> listOf(Color(0xFF8CC0FF), Color(0xFF4E8FE8), Color(0xFF1B3D78))
+                                    CallPhase.SPEAKING -> listOf(Color(0xFFB9D8FF), Color(0xFF6DAFFD), Color(0xFF2F5F9E))
+                                    CallPhase.THINKING -> listOf(Color(0xFF9CC4FF), Color(0xFF4F7FC7), Color(0xFF1E3866))
+                                    else -> listOf(Color(0xFF3B4657), Color(0xFF242C3A), Color(0xFF12161D))
                                 },
                             ),
                         )
@@ -264,7 +292,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                             else -> Icons.Rounded.PhoneInTalk
                         },
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = if (phase == CallPhase.IDLE) Color.White else Color(0xFF102542),
                         modifier = Modifier.size(58.dp),
                     )
                 }
@@ -313,7 +341,7 @@ internal fun VoiceCallSheet(s: AssistantState, graph: AppGraph, onClose: () -> U
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Rounded.Mic, "说话",
-                                    tint = if (phase == CallPhase.LISTENING) Color(0xFF1B2B57) else Color.White,
+                                    tint = if (phase == CallPhase.LISTENING) Color(0xFF102542) else Color.White,
                                     modifier = Modifier.size(28.dp),
                                 )
                             }

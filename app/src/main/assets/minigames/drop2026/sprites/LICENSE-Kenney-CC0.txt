@@ -1,0 +1,6 @@
+Pixel Shmup + Explosion Pack assets by Kenney (www.kenney.nl)
+License: Creative Commons Zero (CC0 1.0) - public domain.
+Source mirrors:
+https://github.com/shorepine/kenney/tree/main/2d/Pixel%20Shmup
+https://github.com/shorepine/kenney/tree/main/2d/Explosion%20Pack/Pixel%20explosion
+Files used: ship_0000, ship_0001, ship_0002, ship_0003, ship_0005, ship_0009, ship_0014, ship_0017, pixelExplosion00-pixelExplosion08

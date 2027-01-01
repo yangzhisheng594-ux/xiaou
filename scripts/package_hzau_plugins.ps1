@@ -97,8 +97,8 @@ foreach ($spec in $PluginSpecs) {
         description = $manifest.description
         category    = $spec.category
         version     = $manifest.version
-        url         = "https://gitee.com/PanSomeone/OpeningSchool/raw/main/plugins/$pkgFileName"
-        fallbackUrl = "https://raw.githubusercontent.com/PanSomeone/OpeningSchool/main/plugins/$pkgFileName"
+        url         = "https://github.com/yangzhisheng594-ux/xiaou/releases/download/plugins-latest/$pkgFileName"
+        fallbackUrl = "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/games-platform/plugins/$pkgFileName"
         sha256      = $hash
         sizeBytes   = [long]$size
         iconKey     = $manifest.iconKey

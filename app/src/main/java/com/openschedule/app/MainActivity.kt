@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 只在首次创建时消费启动 Intent；旋转、深色切换或进程恢复不应重复打开待办/助理，或复用已失效截图。
         if (savedInstanceState == null) {
-            requestedTab.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
+            requestedTab.value = intent?.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { it.isNotBlank() }
             requestedScreenshot.value = intent?.getStringExtra(EXTRA_ASSIST_SCREENSHOT)
         }
 
@@ -45,7 +45,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            OpenScheduleTheme(themeMode = settings.themeMode) {
+            OpenScheduleTheme(
+                themeMode = settings.themeMode,
+                accentLightHex = settings.customAccentLight,
+                accentDarkHex = settings.customAccentDark,
+                reducedEffects = settings.reducedEffects,
+                flatSurface = settings.flatSurface,
+            ) {
                 AppShell(
                     graph = graph,
                     requestedDestination = requestedTab.value,

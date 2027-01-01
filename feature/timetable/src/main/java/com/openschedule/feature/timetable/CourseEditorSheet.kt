@@ -108,6 +108,7 @@ fun CourseEditorSheet(
     }
     var color by remember { mutableStateOf(normalizedColor(initial?.color ?: 0)) }
     var customColor by remember { mutableStateOf(initial?.customColor) }
+    var paletteOpen by remember { mutableStateOf(false) }
     var customColorOpen by remember { mutableStateOf(false) }
     var selectedWeeks by remember {
         mutableStateOf(
@@ -334,22 +335,24 @@ fun CourseEditorSheet(
 
             FieldLabel("颜色")
             val palette = LocalCourseColors.current
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+            val customPreview = customColor?.let { Color(it.toInt()) }
+            val currentPreview = customPreview
+                ?: palette.getOrNull(color)?.container
+                ?: MaterialTheme.colorScheme.surfaceVariant
+            val usingMoreColors = customColor != null || color !in 0 until 3
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                palette.forEachIndexed { index, courseColors ->
+                palette.take(3).forEachIndexed { index, courseColors ->
+                    val selected = customColor == null && color == index
                     Box(
                         modifier = Modifier
                             .size(32.dp)
                             .background(courseColors.container, CircleShape)
                             .border(
-                                width = if (customColor == null && color == index) 2.dp else 1.dp,
-                                color = if (customColor == null && color == index) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                 shape = CircleShape,
                             )
                             .clickable {
@@ -358,7 +361,7 @@ fun CourseEditorSheet(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (customColor == null && color == index) {
+                        if (selected) {
                             Icon(
                                 Icons.Filled.Check,
                                 contentDescription = null,
@@ -368,33 +371,23 @@ fun CourseEditorSheet(
                         }
                     }
                 }
-                val customPreview = customColor?.let { Color(it.toInt()) }
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .background(
-                            customPreview ?: MaterialTheme.colorScheme.surfaceVariant,
-                            CircleShape,
-                        )
+                        .background(currentPreview, CircleShape)
                         .border(
-                            width = if (customColor != null) 2.dp else 1.dp,
-                            color = if (customColor != null) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
+                            width = if (usingMoreColors) 2.dp else 1.dp,
+                            color = if (usingMoreColors) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                             shape = CircleShape,
                         )
-                        .clickable { customColorOpen = true },
+                        .clickable { paletteOpen = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Filled.ColorLens,
-                        contentDescription = "自定义颜色",
-                        tint = customPreview?.let {
-                            if (it.luminance() > 0.5f) Color(0xFF14161A) else Color.White
-                        } ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
+                        contentDescription = "全部颜色",
+                        tint = if (currentPreview.luminance() > 0.5f) Color(0xFF14161A) else Color.White,
+                        modifier = Modifier.size(17.dp),
                     )
                 }
             }
@@ -456,6 +449,24 @@ fun CourseEditorSheet(
         }
     }
 
+    if (paletteOpen) {
+        ColorPaletteDialog(
+            palette = LocalCourseColors.current,
+            selectedIndex = if (customColor == null) color else null,
+            customPreview = customColor?.let { Color(it.toInt()) },
+            onPick = { index ->
+                color = index
+                customColor = null
+                paletteOpen = false
+            },
+            onCustom = {
+                paletteOpen = false
+                customColorOpen = true
+            },
+            onDismiss = { paletteOpen = false },
+        )
+    }
+
     if (customColorOpen) {
         CustomColorDialog(
             initial = customColor,
@@ -486,12 +497,105 @@ fun CourseEditorSheet(
 }
 
 @Composable
+private fun ColorPaletteDialog(
+    palette: List<com.openschedule.core.ui.CourseColors>,
+    selectedIndex: Int?,
+    customPreview: Color?,
+    onPick: (Int) -> Unit,
+    onCustom: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择颜色") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    maxItemsInEachRow = 6,
+                ) {
+                    palette.forEachIndexed { index, courseColors ->
+                        val selected = selectedIndex == index
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(courseColors.container, CircleShape)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clickable { onPick(index) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = courseColors.onContainer,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onCustom)
+                        .padding(vertical = 4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(
+                                customPreview ?: MaterialTheme.colorScheme.surfaceVariant,
+                                CircleShape,
+                            )
+                            .border(
+                                width = if (customPreview != null) 2.dp else 1.dp,
+                                color = if (customPreview != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.ColorLens,
+                            contentDescription = null,
+                            tint = customPreview?.let {
+                                if (it.luminance() > 0.5f) Color(0xFF14161A) else Color.White
+                            } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("自定义颜色", style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
+}
+
+@Composable
 private fun CustomColorDialog(
     initial: Long?,
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initialColor = initial?.let { Color(it.toInt()) } ?: Color(0xFF3B82F6)
+    val initialColor = initial?.let { Color(it.toInt()) } ?: Color(0xFF6B9BC0)
     var hue by remember(initial) { mutableFloatStateOf(hsvHue(initialColor)) }
     var hex by remember(initial) { mutableStateOf(formatHex(initialColor)) }
     val preview = parseHexColor(hex) ?: initialColor

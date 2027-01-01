@@ -71,6 +71,35 @@ object GpaCalculator {
     }
 }
 
+/** 学期成绩评语：按 4.0 制 GPA 整体分档，满绩给最高夸赞。 */
+data class GradeComment(
+    /** 主评语（大字）。 */
+    val title: String,
+    /** 副文案（小字鼓励）。 */
+    val sub: String,
+    /** 档位：0 未公布，1 加油，2 发力，3 中游，4 中上，5 优秀，6 学霸，7 满绩。 */
+    val level: Int,
+)
+
+object GradeComments {
+    /** 按学期/总体 GPA 取评语；gpa 为空或未公布时返回 null。 */
+    fun forGpa(gpa: Double?): GradeComment? {
+        if (gpa == null || gpa <= 0.0) return null
+        return when {
+            gpa >= 4.0 -> GradeComment("满绩收官，这学期你就是学神", "继续保持，2027 接着门门满绩、顺利上岸", 7)
+            gpa >= 3.7 -> GradeComment("学霸档，离满绩只差一步", "势头很猛，再顶一顶就摸到天花板", 6)
+            gpa >= 3.3 -> GradeComment("这学期学得很扎实，优秀", "薄弱课再补补，排名还能往上走一档", 5)
+            gpa >= 3.0 -> GradeComment("稳稳中上，节奏不错", "保持住，把拖后腿的课拉上来就能进阶", 4)
+            gpa >= 2.7 -> GradeComment("中规中矩，上升空间还很大", "先找出拖分的课，下学期往前追一追", 3)
+            gpa >= 2.0 -> GradeComment("这学期差了点火候，别泄气", "抓重点、刷真题，下学期把绩点拉回来", 2)
+            else -> GradeComment("形势有点紧，该上劲了", "先保证不挂科，一门一门补回来，2027 翻身", 1)
+        }
+    }
+
+    /** 无数字成绩/尚未公布时的兜底提示。 */
+    val PENDING = GradeComment("成绩还没出", "等公布了再来看看你的战绩", 0)
+}
+
 enum class PeGender { MALE, FEMALE }
 
 data class PeItemScores(

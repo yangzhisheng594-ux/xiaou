@@ -32,7 +32,10 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     val skills = CampusSkills(agent.skills, viewModelScope)
     val personas: AgentPersona get() = agent.persona
     val memory: AgentMemory get() = agent.memory
-    var lines by mutableStateOf(runCatching { Json.decodeFromString<List<ChatLine>>(encrypted.getString("history", "[]")!!) }.getOrDefault(emptyList()))
+    private val historyJson = Json { ignoreUnknownKeys = true }
+    var lines by mutableStateOf(runCatching {
+        historyJson.decodeFromString<List<ChatLine>>(encrypted.getString("history", "[]") ?: "[]")
+    }.getOrDefault(emptyList()))
         private set
     var busy by mutableStateOf(false)
         private set
@@ -52,8 +55,9 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     var sharePrefs by mutableStateOf(prefs.getBoolean("sharePrefs", false))
     var config by mutableStateOf(ModelConfig(
         Provider.entries.firstOrNull { it.name == encrypted.getString("provider", "") } ?: Provider.OPENAI,
-        encrypted.getString("base", Provider.OPENAI.base)!!, encrypted.getString("model", Provider.OPENAI.defaultModel)!!,
-        encrypted.getString("key", "")!!,
+        encrypted.getString("base", Provider.OPENAI.base) ?: Provider.OPENAI.base,
+        encrypted.getString("model", Provider.OPENAI.defaultModel) ?: Provider.OPENAI.defaultModel,
+        encrypted.getString("key", "") ?: "",
     ))
         private set
 
@@ -201,7 +205,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
             val table = graph.timetableStore.active
             val date = query.date
             val start = WeekMath.parseDate(table.semesterStart)
-            if (table.courses.isEmpty() || start == null) return "请先到「课表 → 导入与编辑」导入课程并设置开学日期。校外请先连接 aTrust。"
+            if (table.courses.isEmpty() || start == null) return "请先在课表页手动添加课程并设置开学日期；需要自动导入可去「我的 → 设置 → 导入课表」。"
             val week = WeekMath.weekOf(date, start)
             if (week !in 1..table.totalWeeks) return "所查日期不在本学期内。请核对课表的开学日期。"
             val day = if (query.wholeWeek) null else date.dayOfWeek.value
@@ -232,9 +236,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                 val direct = if (attachment == null) local(q, graph) else null
                 if (direct != null) {
                     // A local answer (including timetable or memory) must never leak into a later request.
-                    if (q.startsWith("记住")) {
-                        save(lines + ChatLine("local", direct))
-                    } else save(lines + user.copy(role = "localUser") + ChatLine("local", direct))
+                    save(lines + user.copy(role = "localUser") + ChatLine("local", direct))
                 } else {
                     val cfg = config
                     if (cfg.url() == null) throw ChatProblem("一般问答需要模型。请先在「模型设置」填写服务地址、模型名和密钥。")
@@ -262,11 +264,11 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                                 val turns = engine.replies(app, conv)
                                 if (turns.size > before) return@withContext turns.last()
                                 if (engine.running(app, conv)) idle = 0 else idle++
-                                if (idle >= 8) return@withContext null
+                                if (idle >= 24) throw ChatProblem("小U 任务服务没有响应，请稍后重试。")
                                 delay(500)
                             }
-                            null
-                        } ?: throw ChatProblem("小U 没有开始处理，请检查模型配置后再试。")
+                            throw ChatProblem("这一轮处理超过 15 分钟，请稍后重试。")
+                        }
                         val answer = turn.outcome.ifBlank { if (turn.status == "failed") "这次没办成，稍后再试。" else "已完成。" }
                         save(lines + user + ChatLine("assistant", answer))
                     } else {
@@ -338,11 +340,11 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                     val turns = engine.replies(app, conv)
                     if (turns.size > before) return@withContext turns.last()
                     if (engine.running(app, conv)) idle = 0 else idle++
-                    if (idle >= 8) return@withContext null
+                    if (idle >= 24) throw ChatProblem("小U 任务服务没有响应，请稍后重试。")
                     delay(500)
                 }
-                null
-            } ?: throw ChatProblem("小U 没有开始处理，请检查模型配置后再试。")
+                throw ChatProblem("这一轮处理超过 15 分钟，请稍后重试。")
+            }
             val answer = turn.outcome.ifBlank { if (turn.status == "failed") "这次没办成，换个说法再试试。" else "已完成。" }
             save(lines + user + ChatLine("assistant", answer))
             return answer

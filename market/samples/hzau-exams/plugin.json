@@ -1,8 +1,8 @@
 {
   "id": "hzau.exams",
   "name": "考试与蹭课助手",
-  "description": "聚合期末考试时间/考场地点/座位号查询、狮山有你成绩与加权 GPA 速查以及免登录全校蹭课检索。",
-  "version": "2.3.0",
+  "description": "聚合期末考试查询、狮山有你成绩与加权 GPA 速查，以及带好课热度榜和真实课表查询的华农全校蹭课。",
+  "version": "2.3.1",
   "apiVersion": 2,
   "type": "native",
   "entry": "classes.dex",

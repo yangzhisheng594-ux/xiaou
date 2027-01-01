@@ -40,17 +40,34 @@
             android:textSize="10.5sp"
             android:textStyle="bold" />
 
-        <TextView
+        <FrameLayout
             android:id="@+id/weekly_refresh"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="26dp"
+            android:layout_height="22dp"
             android:background="@drawable/widget_status_badge_bg"
-            android:paddingHorizontal="7dp"
-            android:paddingVertical="2dp"
-            android:text="刷新"
-            android:textColor="@color/widget_accent_blue"
-            android:textSize="10.5sp"
-            android:textStyle="bold" />
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="4dp">
+
+            <ImageView
+                android:id="@+id/weekly_refresh_icon"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:contentDescription="刷新"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_refresh" />
+
+            <ProgressBar
+                android:id="@+id/weekly_refresh_spinner"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:indeterminate="true"
+                android:indeterminateTint="@color/widget_accent_blue"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
 
     <ImageView

@@ -129,7 +129,7 @@ fun ImportSheet(
                             text = if (campusAccount?.isConfigured == true) {
                                 "已登录：${campusAccount.displayName.ifBlank { campusAccount.username }}"
                             } else {
-                                "使用设置中的华农统一账号直接拉取课表，无需打开浏览器"
+                                "未登录"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
@@ -203,12 +203,6 @@ fun ImportSheet(
                     subtitle = "",
                     enabled = !importing,
                 ) { customUrlOpen = true }
-                Text(
-                    text = "统一认证登录可能需要短信验证；登录并打开课表页后再点导入",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                )
 
                 Hint("账号导入")
                 if (loading) {

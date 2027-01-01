@@ -250,11 +250,6 @@ fun TimetableSettingsScreen(
                                 .padding(start = 10.dp),
                         ) {
                             Text("课表壁纸", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                text = "与全局壁纸统一管理，可为课表页单独设置",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                         Icon(
                             Icons.Filled.ChevronRight,
@@ -777,11 +772,6 @@ private fun PeriodDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("顺延后面的节次", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "时长变化后，后续节次一起平移",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                     Switch(
                         checked = shiftFollowing,

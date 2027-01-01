@@ -40,6 +40,7 @@ class GomokuAi(private val random: Random = Random.Default) {
         deadline: TimeMark? = null,
     ): Pair<Int, Int> {
         val human = board.opponentOf(aiPlayer)
+        if (board.isFull()) return -1 to -1
 
         if (board.moveCount() == 0) {
             val mid = board.size / 2
@@ -111,13 +112,17 @@ class GomokuAi(private val random: Random = Random.Default) {
                 val scored = candidates.map { (r, c) ->
                     board.place(r, c, ai)
                     zobrist = zobrist xor ZobristTable.keyFor(r, c, ai)
-                    val score = -negamax(
-                        board, human, ai, depth - 1,
-                        -SCORE_WIN, SCORE_WIN, table, zobrist, deadline,
-                    )
-                    zobrist = zobrist xor ZobristTable.keyFor(r, c, ai)
-                    board.undoLast()
-                    (r to c) to score
+                    try {
+                        val score = -negamax(
+                            board, human, ai, depth - 1,
+                            -SCORE_WIN, SCORE_WIN, table, zobrist, deadline,
+                        )
+                        (r to c) to score
+                    } finally {
+                        // 超时异常也必须撤回试落和 Zobrist 键，否则棋盘会残留额外棋子
+                        zobrist = zobrist xor ZobristTable.keyFor(r, c, ai)
+                        board.undoLast()
+                    }
                 }.sortedByDescending { it.second }
                 bestMove = scored.first().first
                 candidates = scored.map { it.first }
@@ -190,8 +195,10 @@ class GomokuAi(private val random: Random = Random.Default) {
             }
         }
         if (scored.isEmpty()) {
-            val mid = board.size / 2
-            return listOf(mid to mid)
+            for (r in 0 until board.size) for (c in 0 until board.size) {
+                if (board.isEmpty(r, c)) return listOf(r to c)
+            }
+            return emptyList()
         }
         return scored.sortedByDescending { it.third }.take(MAX_CANDIDATES).map { it.first to it.second }
     }

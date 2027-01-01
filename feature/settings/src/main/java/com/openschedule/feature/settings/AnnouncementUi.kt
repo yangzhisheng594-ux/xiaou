@@ -1,10 +1,13 @@
 package com.openschedule.feature.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openschedule.core.data.Announcement
 import com.openschedule.core.data.AnnouncementStore
 import com.openschedule.core.ui.EmptyState
+import com.openschedule.core.ui.LiquidGlassCard
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.ScreenHeader
 import kotlinx.coroutines.launch
@@ -58,19 +63,23 @@ fun AnnouncementDialog(
     openSource: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
+    val hasExternalLink = isValidHttpUrl(announcement.linkUrl)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
                 Text(announcement.title)
-                if (announcement.date.isNotBlank()) {
-                    Text(
-                        text = announcement.date,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
+                val meta = buildList {
+                    if (announcement.date.isNotBlank()) add(announcement.date)
+                    add(if (announcement.sourceUrl.isBlank()) "小U精选" else "官方通知")
+                    if (announcement.category.isNotBlank()) add(announcement.category)
+                }.joinToString(" · ")
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         },
         text = {
@@ -86,8 +95,16 @@ fun AnnouncementDialog(
             }
         },
         dismissButton = {
-            if (openSource != null && com.openschedule.core.data.verifiedNoticeUrl(announcement.sourceUrl)) {
-                TextButton({ onDismiss(); openSource(announcement.sourceUrl) }) { Text("学校原文") }
+            when {
+                openSource != null && hasExternalLink -> {
+                    TextButton({ onDismiss(); openSource(announcement.linkUrl) }) {
+                        Text(announcement.linkLabel.ifBlank { "查看详情" })
+                    }
+                }
+                openSource != null && com.openschedule.core.data.verifiedNoticeUrl(announcement.sourceUrl) -> {
+                    TextButton({ onDismiss(); openSource(announcement.sourceUrl) }) { Text("学校原文") }
+                }
+                else -> Unit
             }
         },
         confirmButton = {
@@ -107,7 +124,18 @@ fun AnnouncementHistoryScreen(
     val unreadCount = announcements.count { it.id !in readIds }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current.applicationContext
     var selected by remember { mutableStateOf<Announcement?>(null) }
+    val openSource: (String) -> Unit = { url ->
+        if (isValidHttpUrl(url)) {
+            val opened = runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.isSuccess
+            if (!opened) scope.launch { snackbar.showSnackbar("没有可用的浏览器，无法打开链接") }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val ok = store.refresh()
@@ -207,9 +235,16 @@ fun AnnouncementHistoryScreen(
     selected?.let { announcement ->
         AnnouncementDialog(
             announcement = announcement,
+            openSource = openSource,
             onDismiss = { selected = null },
         )
     }
+}
+
+private fun isValidHttpUrl(raw: String): Boolean {
+    val uri = runCatching { Uri.parse(raw.trim()) }.getOrNull() ?: return false
+    val scheme = uri.scheme.orEmpty().lowercase()
+    return (scheme == "https" || scheme == "http") && !uri.host.isNullOrBlank()
 }
 
 @Composable
@@ -218,15 +253,13 @@ private fun AnnouncementCard(
     unread: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
                 if (unread) {
                     Box(
                         modifier = Modifier
@@ -260,6 +293,5 @@ private fun AnnouncementCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
     }
 }

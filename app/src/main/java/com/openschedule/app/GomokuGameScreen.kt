@@ -29,8 +29,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.app.games.GameCloud
 import com.openschedule.app.gomoku.GOMOKU_BOARD_SIZE
 import com.openschedule.app.gomoku.GOMOKU_EMPTY
 import com.openschedule.app.gomoku.GOMOKU_SJTU
@@ -54,6 +56,11 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
     val haptics = rememberGameHaptics()
+    var online by rememberSaveable { mutableStateOf(false) }
+    if (online) {
+        GomokuOnlineScreen(onBack = { online = false })
+        return
+    }
     val board = remember { GomokuBoard() }
     var version by remember { mutableIntStateOf(0) }
     var turn by remember { mutableIntStateOf(GOMOKU_XJTU) }
@@ -104,6 +111,7 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
      */
     fun undo() {
         if (thinking || board.moveCount() == 0) return
+        val wasAiWin = aiMode && outcome == GomokuOutcome.XJTU_WIN
         if (aiMode) {
             board.undoLast()
             if (turn == GOMOKU_XJTU && board.moveCount() > 0) board.undoLast()
@@ -113,14 +121,19 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
             turn = if (turn == GOMOKU_XJTU) GOMOKU_SJTU else GOMOKU_XJTU
         }
         outcome = GomokuOutcome.ONGOING
+        if (wasAiWin && wins > 0) {
+            wins--
+            prefs.edit().putInt("gomoku_wins", wins).apply()
+        }
         version++
         haptics.tick()
     }
 
     LaunchedEffect(turn, version, aiMode, hard) {
         if (aiMode && turn == GOMOKU_SJTU && outcome == GomokuOutcome.ONGOING) {
+            val started = System.nanoTime()
             thinking = true
-            delay(180)
+            delay(220)
             val snapshot = board.copy()
             val difficulty = if (hard) GomokuDifficulty.HARD else GomokuDifficulty.EASY
             val move = withContext(Dispatchers.Default) {
@@ -131,6 +144,7 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
                     if (hard) TimeSource.Monotonic.markNow() + 1_200.milliseconds else null,
                 )
             }
+            waitAiThink(started, 950L)
             thinking = false
             if (outcome == GomokuOutcome.ONGOING && board.isEmpty(move.first, move.second)) {
                 place(move.first, move.second, GOMOKU_SJTU)
@@ -158,11 +172,14 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
         },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(aiMode, { aiMode = true; reset() }, { Text("人机对战") })
-            FilterChip(!aiMode, { aiMode = false; reset() }, { Text("双人同屏") })
+            FilterChip(aiMode, { if (!aiMode) { aiMode = true; reset() } }, { Text("人机对战") })
+            FilterChip(!aiMode, { if (aiMode) { aiMode = false; reset() } }, { Text("双人同屏") })
+            if (GameCloud.enabled) {
+                FilterChip(online, { online = true }, { Text("联机对战") })
+            }
             if (aiMode) {
-                FilterChip(!hard, { hard = false }, { Text("简单") })
-                FilterChip(hard, { hard = true }, { Text("困难") })
+                FilterChip(!hard, { if (hard) hard = false }, { Text("简单") })
+                FilterChip(hard, { if (!hard) hard = true }, { Text("困难") })
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -174,6 +191,10 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
             status,
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
             color = if (outcome != GomokuOutcome.ONGOING) Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
         )
         Canvas(
@@ -227,17 +248,13 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
                 drawCircle(brush = brush, radius = radius, center = center)
                 if (last != null && last.first == r && last.second == c) {
                     drawCircle(
-                        color = if (stone == GOMOKU_XJTU) Color(0xFFFFC857) else Color(0xFFD64545),
+                        color = if (stone == GOMOKU_XJTU) Color(0xFF6DAFFD) else Color(0xFFD64545),
                         radius = cell * 0.1f,
                         center = center,
                     )
                 }
             }
         }
-        Text(
-            if (aiMode) "点棋盘落子；悔棋会连同小U的应手一起退回。简单档适合新手，困难档会多算几步。" else "两人轮流点同一块棋盘，黑先白后。",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
     }
 }

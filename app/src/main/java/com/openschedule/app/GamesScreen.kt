@@ -2,18 +2,37 @@ package com.openschedule.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,20 +40,61 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import com.openschedule.core.ui.CardZoomHost
+import com.openschedule.core.ui.CardZoomOrigins
+import com.openschedule.core.ui.LocalIsDarkTheme
+import com.openschedule.core.ui.XiaouInk
+import com.openschedule.core.ui.ZoomFace
+import com.openschedule.core.ui.liquidGlassFill
+import com.openschedule.core.ui.luminousGlassHalo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import com.openschedule.app.games.G2048Dir
+import com.openschedule.app.games.GameCloud
+import com.openschedule.app.games.GamesApi
+import com.openschedule.app.games.G2048Snapshot
+import com.openschedule.app.games.G2048TileKind
+import com.openschedule.app.games.G2048UiTile
+import com.openschedule.app.games.G2048_UNDO_LIMIT
+import com.openschedule.app.games.g2048ApplyMove
+import com.openschedule.app.games.g2048Move
+import com.openschedule.app.games.g2048NewGame
+import com.openschedule.app.games.g2048NextTiles
+import com.openschedule.app.games.g2048SfxEvents
+import com.openschedule.app.games.g2048TraceMove
+import com.openschedule.app.games.resolveG2048Swipe
 import com.openschedule.app.hop.HopScreen
 import com.openschedule.app.hop.rememberHopLandmarks
+import com.openschedule.app.hop.GameSound
+import com.openschedule.app.hop.Sfx
+import com.openschedule.app.hop.rememberGameHaptics
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 
 internal fun gamePrefs(context: Context): SharedPreferences =
     context.getSharedPreferences("xiaou_games", Context.MODE_PRIVATE)
@@ -48,254 +108,878 @@ internal fun GamesScreen(onBack: () -> Unit) {
         com.openschedule.app.hop.GameSound.prepare()
     }
     var game by rememberSaveable { mutableStateOf("") }
-    BackHandler(game.isNotEmpty()) { game = "" }
-    when (game) {
-        "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
-        "2048" -> Game2048(onBack = { game = "" })
-        "slide" -> SlidingPuzzleGame(onBack = { game = "" })
-        "sokoban" -> SokobanGame(onBack = { game = "" })
-        "minesweeper" -> MinesweeperGame(onBack = { game = "" })
-        "tic" -> TicTacToeGame(onBack = { game = "" })
-        "gomoku" -> GomokuGameScreen(onBack = { game = "" })
-        "xiangqi" -> XiangqiGameScreen(onBack = { game = "" })
-        "go" -> GoGameScreen(onBack = { game = "" })
-        "memory" -> MemoryGame(onBack = { game = "" })
-        "reaction" -> ReactionGame(onBack = { game = "" })
-        else -> GamesHub(onBack = onBack, open = { game = it })
+    val playingGame = game.isNotEmpty() && game != "minigames"
+    val exitGuard = rememberDoubleBackExitState(game)
+    BackHandler(game.isNotEmpty()) {
+        if (playingGame) exitGuard.back { game = if (game.startsWith("mall/")) "minigames" else "" } else game = ""
+    }
+    // 小游戏页滚动位置放到内层 CardZoomHost 外面，进出单个游戏返回时不丢滚动位置/不闪回顶部。
+    val hubScroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+        CardZoomHost(
+            targetState = game,
+            stateKey = { it },
+            depthOf = { if (it.isEmpty()) 0 else 1 },
+            modifier = Modifier.fillMaxSize(),
+            pageBackground = MaterialTheme.colorScheme.background,
+        ) { currentGame ->
+            when (currentGame) {
+                "hop" -> HopScreen(onBack = { game = "" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
+                "mall/hop" -> HopScreen(onBack = { game = "minigames" }, landmarkImages = rememberHopLandmarks(LocalContext.current))
+                "2048" -> Game2048(onBack = { game = "" })
+                "slide" -> SlidingPuzzleGame(onBack = { game = "" })
+                "sokoban" -> SokobanGame(onBack = { game = "" })
+                "minesweeper" -> MinesweeperGame(onBack = { game = "" })
+                "tic" -> TicTacToeGame(onBack = { game = "" })
+                "gomoku" -> GomokuGameScreen(onBack = { game = "" })
+                "xiangqi" -> XiangqiGameScreen(onBack = { game = "" })
+                "go" -> GoGameScreen(onBack = { game = "" })
+                "memory" -> MemoryGame(onBack = { game = "" })
+                "reaction" -> ReactionGame(onBack = { game = "" })
+                "minigames" -> MinigameHall(onBack = { game = "" }, onOpenOfficial = { id ->
+                    game = when (id) {
+                        "hop" -> "mall/hop"
+                        "drop2026" -> "mall/drop2026"
+                        else -> id
+                    }
+                })
+                "drop2026" -> NewYearGameScreen(onBack = { game = "" })
+                "mall/drop2026" -> NewYearGameScreen(onBack = { game = "minigames" })
+                else -> GamesHub(onBack = onBack, open = { game = it }, scroll = hubScroll)
+            }
+        }
+        DoubleBackExitHint(
+            visible = exitGuard.showHint,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 168.dp),
+        )
     }
 }
 
+internal data class GameItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val art: GameArt,
+    val color: Color,
+    val record: String,
+)
+
+internal fun hopGameItem(prefs: android.content.SharedPreferences): GameItem = GameItem(
+    "hop", "跳一跳", "华农地标 · 蓄力起跳", GameArt.HOP, Color(0xFF1E8FD8),
+    prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过",
+)
+
+internal fun drop2026Record(prefs: android.content.SharedPreferences): String =
+    prefs.getInt("minigame_best_${com.openschedule.app.games.MinigameStore.DROP2026_ID}", 0)
+        .takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局"
+
 @Composable
-private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit) {
+private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollState) {
     val context = LocalContext.current
     val prefs = remember { gamePrefs(context) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CampusTitle("小游戏", onBack)
-        Text("课间几分钟，离线也能玩。最高记录只保存在这台手机上。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-        GameCard("跳一跳", "华农地标 · 蓄力起跳", Icons.Rounded.EmojiEvents, listOf(Color(0xFF6C63FF), Color(0xFF3B3FA8)),
-            prefs.getInt("hop_best", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过") { open("hop") }
-        GameCard("合成华农", "2048 · 华农风物", Icons.Rounded.GridView, listOf(Color(0xFF2E9B6E), Color(0xFF145C4A)),
-            prefs.getInt("best_2048", 0).takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过") { open("2048") }
-        GameCard("数字华容道", "3×3 / 4×4 滑块拼图", Icons.Rounded.Dashboard, listOf(Color(0xFF2F7F8F), Color(0xFF1B4F5C)),
-            prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过") { open("slide") }
-        GameCard("推箱子", "经典仓库益智关卡", Icons.Rounded.Widgets, listOf(Color(0xFF8B6B3F), Color(0xFF5A3F1F)),
-            prefs.getInt("sokoban_cleared", 0).takeIf { it > 0 }?.let { "已通关 $it 关" } ?: "还没玩过") { open("sokoban") }
-        GameCard("扫雷", "8×8 / 10×10 · 首次必安全", Icons.Rounded.BugReport, listOf(Color(0xFF4B6BFB), Color(0xFF243FA8)),
-            prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过") { open("minesweeper") }
-        GameCard("井字棋", "人机 / 双人三连", Icons.Rounded.Apps, listOf(Color(0xFF3D8B7D), Color(0xFF1F5B54)),
-            prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过") { open("tic") }
-        GameCard("五子棋", "15 路 · 人机 / 双人", Icons.Rounded.BlurOn, listOf(Color(0xFF7C6A46), Color(0xFF4C3D24)),
-            prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过") { open("gomoku") }
-        GameCard("中国象棋", "人机 / 双人同屏", Icons.Rounded.SportsEsports, listOf(Color(0xFFC45A3C), Color(0xFF7A2E1D)),
-            prefs.getInt("xiangqi_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "红先黑后") { open("xiangqi") }
-        GameCard("围棋", "9 路 · 人机 / 双人同屏", Icons.Rounded.Circle, listOf(Color(0xFF3F4A5A), Color(0xFF1E2530)),
-            prefs.getInt("go_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "中国规则") { open("go") }
-        GameCard("记忆翻牌", "校园 emoji 配对", Icons.Rounded.Style, listOf(Color(0xFF22C55E), Color(0xFF0E9F6E)),
-            prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过") { open("memory") }
-        GameCard("反应挑战", "看准变绿立刻点", Icons.Rounded.Bolt, listOf(Color(0xFFF59E0B), Color(0xFFEA580C)),
-            prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过") { open("reaction") }
-        Text("全部离线可玩，不联网、不看广告；成绩只保存在本机。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun GameCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
-                     colors: List<Color>, record: String, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(colors)).clickable(onClick = onClick)) {
-        Icon(icon, null, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 6.dp).size(88.dp), tint = Color.White.copy(alpha = 0.16f))
-        Column(Modifier.padding(18.dp)) {
-            Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(subtitle, color = Color.White.copy(alpha = 0.86f), fontSize = 13.sp)
-            Spacer(Modifier.height(14.dp))
-            Surface(shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = 0.2f)) {
-                Text(record, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    val arcade = listOf(
+        GameItem(
+            "minigames", "小游戏商城", "官方模板 · 作者作品", GameArt.MALL, Color(0xFF2F6FEF),
+            "跳一跳模板",
+        ),
+        hopGameItem(prefs),
+        GameItem(
+            "slide", "数字华容道", "3×3 / 4×4 滑块拼图", GameArt.SLIDE, Color(0xFF7C3AED),
+            prefs.getInt("best_slide3", 0).takeIf { it > 0 }?.let { "3×3 最少 $it 步" } ?: "还没玩过",
+        ),
+        GameItem(
+            "sokoban", "推箱子", "经典仓库益智关卡", GameArt.SOKOBAN, Color(0xFFEA580C),
+            prefs.getInt("sokoban_cleared", 0).takeIf { it > 0 }?.let { "已通关 $it 关" } ?: "还没玩过",
+        ),
+        GameItem(
+            "minesweeper", "扫雷", "8×8 / 10×10 · 首格安全", GameArt.MINES, Color(0xFF0F766E),
+            prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过",
+        ),
+        GameItem(
+            "memory", "记忆翻牌", "校园 emoji 配对", GameArt.MEMORY, Color(0xFFDB2777),
+            prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过",
+        ),
+        GameItem(
+            "reaction", "反应挑战", "看准变绿立刻点", GameArt.REACTION, Color(0xFF16A34A),
+            prefs.getInt("best_reaction", 0).takeIf { it > 0 }?.let { "最快 $it ms" } ?: "还没玩过",
+        ),
+    )
+    val boards = listOf(
+        GameItem(
+            "gomoku", "五子棋", "15 路 · 人机 / 双人", GameArt.GOMOKU, Color(0xFF0D9488),
+            prefs.getInt("gomoku_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过",
+        ),
+        GameItem(
+            "go", "围棋", "9 路 · 人机 / 双人", GameArt.GO, Color(0xFF4F46E5),
+            prefs.getInt("go_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "中国规则",
+        ),
+        GameItem(
+            "xiangqi", "中国象棋", "人机 / 双人同屏", GameArt.XIANGQI, Color(0xFFB91C1C),
+            prefs.getInt("xiangqi_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "红先黑后",
+        ),
+        GameItem(
+            "tic", "井字棋", "人机 / 双人三连", GameArt.TIC, Color(0xFFC2410C),
+            prefs.getInt("tic_wins", 0).takeIf { it > 0 }?.let { "人机胜 $it 局" } ?: "还没玩过",
+        ),
+    )
+    Column(
+        Modifier.fillMaxSize().verticalScroll(scroll)
+            .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CampusTitle("小游戏", onBack, trailing = { GameSoundHubToggle() })
+        // 元旦限定：点掉挂科（内置 H5 像素空战小游戏，约 2 分钟打到 2027）
+        GameFadeIn(0, Modifier.fillMaxWidth()) {
+            GameFeatureCard(
+                title = "点掉挂科",
+                subtitle = "像素空战 · 2 分钟打到 2027",
+                art = GameArt.DROP2026,
+                color = Color(0xFFE11D48),
+                record = drop2026Record(prefs),
+                onClick = { open("drop2026") },
+            )
+        }
+        // 2048 主推大卡：整卡彩色渐变 + 右下角游戏专属图标
+        val best2048 = prefs.getInt("best_2048", 0)
+        GameFadeIn(1, Modifier.fillMaxWidth()) {
+            GameFeatureCard(
+                title = "合成华农",
+                subtitle = "2048 · 华农风物",
+                art = GameArt.HZAU2048,
+                color = Color(0xFFD97706),
+                record = best2048.takeIf { it > 0 }?.let { "最高 $it 分" } ?: "还没玩过 · 点开就开局",
+                onClick = { open("2048") },
+            )
+        }
+        arcade.chunked(2).forEachIndexed { rowIndex, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEachIndexed { colIndex, item ->
+                    GameFadeIn(2 + rowIndex * 2 + colIndex, Modifier.weight(1f)) {
+                        GameColorCard(item, Modifier.fillMaxWidth()) { open(item.id) }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "棋类对弈",
+            fontSize = 20.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 2.dp),
+        )
+        boards.chunked(2).forEachIndexed { rowIndex, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEachIndexed { colIndex, item ->
+                    GameFadeIn(2 + arcade.size + rowIndex * 2 + colIndex, Modifier.weight(1f)) {
+                        GameColorCard(item, Modifier.fillMaxWidth()) { open(item.id) }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
+internal fun gameCardTop(color: Color, dark: Boolean): Color =
+    lerp(color, Color.White, if (dark) 0.08f else 0.16f)
+
+internal fun gameCardBottom(color: Color, dark: Boolean): Color =
+    lerp(color, Color.Black, if (dark) 0.32f else 0.18f)
+
 @Composable
-internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
+internal fun rememberGameCardPress(interaction: MutableInteractionSource) = animateFloatAsState(
+    targetValue = if (interaction.collectIsPressedAsState().value) 0.96f else 1f,
+    animationSpec = spring(dampingRatio = 0.6f, stiffness = 420f),
+    label = "gameCardPress",
+)
+
+@Composable
+internal fun GameFeatureCard(
+    title: String,
+    subtitle: String,
+    art: GameArt,
+    color: Color,
+    record: String,
+    onClick: () -> Unit,
+) {
+    val dark = LocalIsDarkTheme.current
+    val shape = RoundedCornerShape(26.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberGameCardPress(interaction)
+    val pressFade = rememberCardPressFade(interaction)
+    val top = gameCardTop(color, dark)
+    val bottom = gameCardBottom(color, dark)
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current
+    val cornerPx = with(density) { 26.dp.toPx() }
+    val zoomKey = "game_feature:$title"
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 136.dp)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
+            .graphicsLayer {
+                scaleX = press.value
+                scaleY = press.value
+                alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else pressFade
+            }
+            .shadow(
+                5.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.22f else 0.08f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.26f else 0.12f),
+            )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(top, color, bottom)))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = "打开$title",
+                onClick = {
+                    bounds?.let { bounds ->
+                        val contentWidth = with(density) { bounds.width.toDp() }
+                        val contentHeight = with(density) { bounds.height.toDp() }
+                        CardZoomOrigins.arm(
+                            bounds, cornerPx, 0.02f,
+                            face = ZoomFace { m ->
+                                GameFeatureFaceBox(art, title, subtitle, record, top, color, bottom, contentWidth, contentHeight, m)
+                            },
+                            key = zoomKey,
+                        )
+                    }
+                    onClick()
+                },
+            ),
+    ) {
+        GameFeatureCardContent(art, title, subtitle, record)
+    }
+}
+
+@Composable
+private fun BoxScope.GameFeatureCardContent(art: GameArt, title: String, subtitle: String, record: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 18.dp, top = 18.dp, end = 96.dp, bottom = 18.dp),
+    ) {
+        Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.86f))
+        Spacer(Modifier.height(2.dp))
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, color = Color.White)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            record,
+            Modifier
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color.White.copy(alpha = 0.20f))
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Box(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) {
+        GameAppIcon(art, size = 62.dp)
+    }
+}
+
+/** 转场自绘卡面：渐变材质铺满窗口，文字和图标固定按原卡尺寸排在左上。 */
+@Composable
+private fun GameFeatureFaceBox(
+    art: GameArt,
+    title: String,
+    subtitle: String,
+    record: String,
+    top: Color,
+    color: Color,
+    bottom: Color,
+    contentWidth: Dp,
+    contentHeight: Dp,
+    modifier: Modifier,
+) {
+    Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(top, color, bottom)))) {
+        Box(
+            Modifier
+                .width(contentWidth.coerceAtLeast(1.dp))
+                .height(contentHeight.coerceAtLeast(1.dp)),
+        ) {
+            GameFeatureCardContent(art, title, subtitle, record)
+        }
+    }
+}
+
+@Composable
+internal fun GameColorCard(item: GameItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val dark = LocalIsDarkTheme.current
+    val shape = RoundedCornerShape(22.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberGameCardPress(interaction)
+    val pressFade = rememberCardPressFade(interaction)
+    val top = gameCardTop(item.color, dark)
+    val bottom = gameCardBottom(item.color, dark)
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current
+    val cornerPx = with(density) { 22.dp.toPx() }
+    val zoomKey = "game_card:${item.id}"
+    Box(
+        modifier = modifier
+            .height(148.dp)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
+            .graphicsLayer {
+                scaleX = press.value
+                scaleY = press.value
+                alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else pressFade
+            }
+            .shadow(
+                4.dp, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.20f else 0.06f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.24f else 0.10f),
+            )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(top, item.color, bottom)))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = "打开${item.title}",
+                onClick = {
+                    bounds?.let { bounds ->
+                        val contentWidth = with(density) { bounds.width.toDp() }
+                        val contentHeight = with(density) { bounds.height.toDp() }
+                        CardZoomOrigins.arm(
+                            bounds, cornerPx, 0.02f,
+                            face = ZoomFace { m ->
+                                GameColorFaceBox(item, top, bottom, contentWidth, contentHeight, m)
+                            },
+                            key = zoomKey,
+                        )
+                    }
+                    onClick()
+                },
+            ),
+    ) {
+        GameColorCardContent(item)
+    }
+}
+
+@Composable
+private fun BoxScope.GameColorCardContent(item: GameItem) {
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Text(
+            item.title,
+            fontSize = 18.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.1).sp,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            item.subtitle,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            color = Color.White.copy(alpha = 0.84f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            item.record,
+            Modifier
+                .padding(end = 40.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(Color.White.copy(alpha = 0.19f))
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)) {
+        GameAppIcon(item.art, size = 44.dp)
+    }
+}
+
+/** 转场自绘卡面：渐变材质铺满窗口，内容固定按原卡尺寸排在左上。 */
+@Composable
+private fun GameColorFaceBox(
+    item: GameItem,
+    top: Color,
+    bottom: Color,
+    contentWidth: Dp,
+    contentHeight: Dp,
+    modifier: Modifier,
+) {
+    Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(top, item.color, bottom)))) {
+        Box(
+            Modifier
+                .width(contentWidth.coerceAtLeast(1.dp))
+                .height(contentHeight.coerceAtLeast(1.dp)),
+        ) {
+            GameColorCardContent(item)
+        }
+    }
+}
+
+
+
+@Composable
+internal fun GameShell(title: String, onBack: () -> Unit, subtitle: String = "", trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CampusTitle(title, onBack, trailing = trailing)
-        if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        CampusTitle(title, onBack, trailing = {
+            trailing()
+            GameSoundToggleButton()
+        })
+        if (subtitle.isNotBlank()) {
+            Text(
+                subtitle,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
         content()
     }
 }
 
-/* ---------------- 2048 ---------------- */
-
-private fun new2048(): IntArray {
-    val board = IntArray(16)
-    repeat(2) { spawnTile(board) }
-    return board
+/** 小游戏音效总开关（全局）：所有原生小游戏和玩家 H5 小游戏共用同一个静音状态，记在本机。 */
+@Composable
+internal fun GameSoundToggleButton(modifier: Modifier = Modifier, size: Dp = 36.dp) {
+    val haptics = rememberGameHaptics()
+    val on = GameSound.enabled
+    com.openschedule.core.ui.DzhzGlassIconButton(
+        icon = if (on) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+        contentDescription = if (on) "关闭小游戏声音" else "打开小游戏声音",
+        onClick = {
+            GameSound.toggle()
+            haptics.tick()
+            if (GameSound.enabled) GameSound.play(Sfx.POP, 0.6f)
+        },
+        modifier = modifier,
+        iconSize = (size * 0.58f).coerceIn(18.dp, 24.dp),
+        iconTint = if (on) Color(0xFF2F7CF6) else Color(0xFF9CA3AF),
+    )
 }
 
-private fun spawnTile(board: IntArray): Boolean {
-    val empty = board.indices.filter { board[it] == 0 }
-    if (empty.isEmpty()) return false
-    board[empty[Random.nextInt(empty.size)]] = if (Random.nextInt(10) == 0) 4 else 2
-    return true
-}
-
-private fun slideLine(line: List<Int>): Pair<List<Int>, Int> {
-    val nums = line.filter { it != 0 }.toMutableList()
-    var gained = 0
-    var i = 0
-    while (i < nums.size - 1) {
-        if (nums[i] == nums[i + 1]) {
-            nums[i] *= 2
-            gained += nums[i]
-            nums.removeAt(i + 1)
-        }
-        i++
+/** 游戏大厅顶部的全局音效开关，带文字，一眼看出现在是不是静音。 */
+@Composable
+private fun GameSoundHubToggle() {
+    val haptics = rememberGameHaptics()
+    val on = GameSound.enabled
+    TextButton(onClick = {
+        GameSound.toggle()
+        haptics.tick()
+        if (GameSound.enabled) GameSound.play(Sfx.POP, 0.6f)
+    }) {
+        Icon(
+            if (on) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(if (on) "全部音效开" else "全部静音", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
-    while (nums.size < 4) nums.add(0)
-    return nums to gained
 }
 
-private enum class MoveDir { LEFT, RIGHT, UP, DOWN }
+/* ---------------- 合成华农 2048（音效/动效对齐岱宗 GPA 2048） ---------------- */
 
-private fun move2048(board: IntArray, dir: MoveDir): Pair<IntArray, Int> {
-    val out = board.copyOf()
-    var gained = 0
-    for (i in 0 until 4) {
-        val original = when (dir) {
-            MoveDir.LEFT -> List(4) { c -> board[i * 4 + c] }
-            MoveDir.RIGHT -> List(4) { c -> board[i * 4 + (3 - c)] }
-            MoveDir.UP -> List(4) { r -> board[r * 4 + i] }
-            MoveDir.DOWN -> List(4) { r -> board[(3 - r) * 4 + i] }
-        }
-        val (slid, g) = slideLine(original)
-        gained += g
-        for (k in 0 until 4) {
-            when (dir) {
-                MoveDir.LEFT -> out[i * 4 + k] = slid[k]
-                MoveDir.RIGHT -> out[i * 4 + (3 - k)] = slid[k]
-                MoveDir.UP -> out[k * 4 + i] = slid[k]
-                MoveDir.DOWN -> out[(3 - k) * 4 + i] = slid[k]
-            }
-        }
-    }
-    return out to gained
-}
+private const val G2048_SLIDE_MS = 110
+private val G2048_GAP = 8.dp
+private val G2048_DRAG_THRESHOLD = 24.dp
 
-private fun canMove2048(board: IntArray): Boolean {
-    if (board.any { it == 0 }) return true
-    for (r in 0 until 4) for (c in 0 until 4) {
-        val v = board[r * 4 + c]
-        if (c < 3 && board[r * 4 + c + 1] == v) return true
-        if (r < 3 && board[(r + 1) * 4 + c] == v) return true
-    }
-    return false
-}
-
+// 合成华农牌面：由浅到深的蓝灰单色阶，起始牌保留清晰色块，不接近纯白
 private fun tileColor(v: Int): Color = when (v) {
-    0 -> Color(0xFFE8EFE4)
-    2 -> Color(0xFFF6FBF2)
-    4 -> Color(0xFFE2F3D4)
-    8 -> Color(0xFFC7E8AE)
-    16 -> Color(0xFFA3DB84)
-    32 -> Color(0xFF7FC85D)
-    64 -> Color(0xFF58AE45)
-    128 -> Color(0xFF2E9B6E)
-    256 -> Color(0xFF18856B)
-    512 -> Color(0xFFE0B23C)
-    1024 -> Color(0xFFD88A2B)
-    2048 -> Color(0xFFC45A23)
-    else -> Color(0xFF8C2F39)
+    0 -> Color(0xFFEEF1F5)
+    2 -> Color(0xFFC9D9EC)
+    4 -> Color(0xFFB9CCE5)
+    8 -> Color(0xFFA7BEDA)
+    16 -> Color(0xFF93AECF)
+    32 -> Color(0xFF7E9EC3)
+    64 -> Color(0xFF688DB6)
+    128 -> Color(0xFF547DA9)
+    256 -> Color(0xFF436C98)
+    512 -> Color(0xFF355C86)
+    1024 -> Color(0xFF284C72)
+    2048 -> Color(0xFF1D3C5D)
+    else -> Color(0xFF12263D)
 }
 
-private fun hzauTileName(v: Int): String = when (v) {
+private fun hzauTileLabel(v: Int): String = when (v) {
     2 -> "种子"
     4 -> "嫩芽"
     8 -> "叶片"
     16 -> "幼苗"
     32 -> "稻穗"
-    64 -> "柑橘"
-    128 -> "银杏"
-    256 -> "南湖"
-    512 -> "狮子山"
-    1024 -> "主楼"
-    2048 -> "校训石"
-    else -> "华农大"
+    64 -> "银杏"
+    128 -> "图书馆"
+    256 -> "西大门"
+    512 -> "主楼"
+    1024 -> "校训石"
+    else -> "华中农业大学"
+}
+
+private val TILE_CROP_FILES = listOf("seed.png", "sprout.png", "leaf.png", "seedling.png", "rice.png", "ginkgo.png")
+
+private fun hzauTileCrop(v: Int): Int? = when (v) {
+    2 -> 0
+    4 -> 1
+    8 -> 2
+    16 -> 3
+    32 -> 4
+    64 -> 5
+    else -> null
+}
+
+private fun hzauTileLandmark(v: Int): Int? = when (v) {
+    128 -> 0
+    512 -> 2
+    1024 -> 5
+    else -> null
 }
 
 @Composable
 private fun Game2048(onBack: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { gamePrefs(context) }
-    var board by remember { mutableStateOf(new2048()) }
-    var score by remember { mutableIntStateOf(0) }
-    var best by remember { mutableIntStateOf(prefs.getInt("best_2048", 0)) }
-    var reached by remember { mutableStateOf(board.any { it >= 2048 }) }
-    val over = !canMove2048(board)
-    val move: (MoveDir) -> Unit = { dir ->
-        if (!over) {
-            val (next, gained) = move2048(board, dir)
-            if (!next.contentEquals(board)) {
-                spawnTile(next)
-                board = next
-                score += gained
-                if (score > best) { best = score; prefs.edit().putInt("best_2048", best).apply() }
-                if (next.any { it >= 2048 }) reached = true
-            }
+    var showBoard by remember { mutableStateOf(false) }
+    val uid = remember { GameCloud.uid(context) }
+    val landmarks = rememberHopLandmarks(context)
+    val haptics = rememberGameHaptics()
+    val crops = remember {
+        TILE_CROP_FILES.mapNotNull { name ->
+            runCatching {
+                context.assets.open("tiles/$name").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+            }.getOrNull()
         }
     }
-    GameShell("合成华农 2048", onBack, if (reached) "已合成校训石，可继续冲 4096「华农大」" else "滑动或点方向键合并相同风物，从种子一路合成到校训石",
+    val gate = remember {
+        runCatching { context.assets.open("tiles/gate.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+    }
+    val prefs = remember { gamePrefs(context) }
+
+    var nextId by remember { mutableStateOf(0L) }
+    var stamp by remember { mutableIntStateOf(0) }
+    fun tilesOf(board: List<Int>, kind: G2048TileKind): List<G2048UiTile> =
+        board.mapIndexedNotNull { i, v -> if (v > 0) G2048UiTile(nextId++, v, i, kind, stamp) else null }
+
+    var state by remember { mutableStateOf(g2048NewGame()) }
+    var tiles by remember { mutableStateOf(tilesOf(state.board, G2048TileKind.SPAWN)) }
+    var history by remember { mutableStateOf(listOf<G2048Snapshot>()) }
+    var undoLeft by remember { mutableIntStateOf(G2048_UNDO_LIMIT) }
+    var best by remember { mutableIntStateOf(prefs.getInt("best_2048", 0)) }
+    if (showBoard) {
+        LeaderboardPage(GameCloud.GAME_2048, "合成华农", uid, localBest = best, onBack = { showBoard = false })
+        return
+    }
+    var lastGain by remember { mutableIntStateOf(0) }
+    var gainStamp by remember { mutableIntStateOf(0) }
+    var winDismissed by remember { mutableStateOf(false) }
+    var confirmRestart by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var boardResult by remember { mutableStateOf<GamesApi.SubmitResult?>(null) }
+    var askNick by remember { mutableStateOf(false) }
+
+    // 只在整局结束时报榜；失败静默，不打扰玩家。够前 100 且还没设过昵称才问一次
+    LaunchedEffect(state.isOver) {
+        boardResult = null
+        if (state.isOver && state.score > 0 && GameCloud.enabled) {
+            val nick = GameCloud.nick(context).ifBlank { "匿名玩家" }
+            val res = withContext(Dispatchers.IO) { GamesApi.submitScore(GameCloud.GAME_2048, uid, nick, state.score).getOrNull() }
+            boardResult = res
+            if (res != null && res.top100 && GameCloud.nick(context).isBlank()) askNick = true
+        }
+    }
+
+    // 合并时被吃掉的那块当影子垫底滑到目标格，滑到位就撤掉
+    LaunchedEffect(stamp) {
+        delay(G2048_SLIDE_MS + 40L)
+        if (tiles.any { it.kind == G2048TileKind.GHOST }) tiles = tiles.filter { it.kind != G2048TileKind.GHOST }
+    }
+
+    fun restart() {
+        stamp++
+        state = g2048NewGame()
+        tiles = tilesOf(state.board, G2048TileKind.SPAWN)
+        history = emptyList()
+        undoLeft = G2048_UNDO_LIMIT
+        winDismissed = false
+        lastGain = 0
+    }
+
+    fun undo() {
+        val snap = history.lastOrNull() ?: return
+        if (undoLeft <= 0) return
+        stamp++
+        history = history.dropLast(1)
+        state = snap.state
+        tiles = snap.tiles.map { it.copy(kind = G2048TileKind.STILL, stamp = stamp) }
+        undoLeft--
+        lastGain = 0
+        if (!snap.state.hasWon) winDismissed = false
+    }
+
+    val move: (G2048Dir) -> Unit = move@{ dir ->
+        val before = state
+        if (before.isOver) return@move
+        val res = g2048Move(before.board, dir)
+        // 无效滑动直接 return：不发声、不震动（与 GPA 2048 一致）
+        if (!res.moved) return@move
+        val trace = g2048TraceMove(before.board, dir)
+        val after = g2048ApplyMove(before, dir, Random.Default)
+        stamp++
+        val live = tiles.filter { it.kind != G2048TileKind.GHOST }
+        val (next, id) = g2048NextTiles(live, res.board, after.board, trace, stamp, nextId)
+        nextId = id
+        history = (history + G2048Snapshot(before, live)).takeLast(G2048_UNDO_LIMIT)
+        state = after
+        tiles = next
+        if (res.gained > 0) {
+            lastGain = res.gained
+            gainStamp++
+            haptics.tick()
+        }
+        // 有合并只「啵」一次（按最高合并档变调）；只是滑动就「沙沙」一下
+        val topMerge = next.filter { it.kind == G2048TileKind.MERGED }.maxOfOrNull { it.value }
+        g2048SfxEvents(before, after, topMerge).forEach { ev -> GameSound.play(Sfx.valueOf(ev.sfx), ev.volume, ev.rate) }
+        if (after.isOver) haptics.error()
+        if (after.hasWon && !before.hasWon) haptics.success()
+        if (after.score > best) {
+            best = after.score
+            prefs.edit().putInt("best_2048", best).apply()
+        }
+    }
+    val latestMove by rememberUpdatedState(move)
+    val inProgress = state.score > 0 && !state.isOver
+
+    GameShell("合成华农 2048", onBack, if (state.hasWon) "已合成「华中农业大学」" else "从种子一路合成到华中农业大学",
         trailing = {
-            TextButton({ board = new2048(); score = 0; reached = false }) { Text("新开一局") }
+            if (GameCloud.enabled) TextButton({ showBoard = true }) { Text("排行榜") }
+            TextButton({ if (inProgress) confirmRestart = true else restart() }) { Text("新开一局") }
         }) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatChip("得分", score.toString(), Modifier.weight(1f))
+            Box(Modifier.weight(1f)) {
+                StatChip("得分", state.score.toString(), Modifier.fillMaxWidth())
+                // 加分飘字：每次合成从得分卡右上角向上冒 18dp 再淡出，650ms
+                if (lastGain > 0) {
+                    val anim = remember(gainStamp) { Animatable(0f) }
+                    LaunchedEffect(gainStamp) { anim.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
+                    Text(
+                        "+$lastGain",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 6.dp).graphicsLayer {
+                            translationY = -18.dp.toPx() * anim.value
+                            alpha = 1f - anim.value
+                        },
+                    )
+                }
+            }
             StatChip("最高", best.toString(), Modifier.weight(1f))
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFFD5E3D0))
-            .pointerInput(over) {
-                var dx = 0f; var dy = 0f
-                detectDragGestures(
-                    onDragStart = { dx = 0f; dy = 0f },
-                    onDragEnd = {
-                        if (abs(dx) > 50f || abs(dy) > 50f) {
-                            move(if (abs(dx) > abs(dy)) (if (dx > 0) MoveDir.RIGHT else MoveDir.LEFT) else (if (dy > 0) MoveDir.DOWN else MoveDir.UP))
-                        }
-                    },
-                ) { change, drag -> change.consume(); dx += drag.x; dy += drag.y }
-            }) {
-            val gap = 8.dp
-            Column(Modifier.fillMaxSize().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                for (r in 0 until 4) {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        for (c in 0 until 4) {
-                            val v = board[r * 4 + c]
-                            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(tileColor(v)), contentAlignment = Alignment.Center) {
-                                if (v > 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(v.toString(), fontSize = if (v >= 1024) 20.sp else 26.sp, fontWeight = FontWeight.Bold,
-                                        color = if (v <= 4) Color(0xFF2B3B55) else Color.White, maxLines = 1)
-                                    if (v >= 32) Text(hzauTileName(v), fontSize = 10.sp,
-                                        color = if (v <= 4) Color(0xFF2B3B55) else Color.White.copy(alpha = 0.88f), maxLines = 1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("滑动合并相同风物", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TextButton(onClick = { undo() }, enabled = undoLeft > 0 && history.isNotEmpty()) {
+                Text("撤销 $undoLeft", fontSize = 13.sp)
+            }
+        }
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color(0xFFE4EAF2))
+                .pointerInput(Unit) {
+                    // 超过 24dp 拖动中就立刻响应、不等抬手；一次手势只触发一次
+                    val threshold = G2048_DRAG_THRESHOLD.toPx()
+                    var dx = 0f
+                    var dy = 0f
+                    var fired = false
+                    detectDragGestures(
+                        onDragStart = { dx = 0f; dy = 0f; fired = false },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dx += amount.x
+                            dy += amount.y
+                            if (!fired) {
+                                resolveG2048Swipe(dx, dy, threshold)?.let { dir ->
+                                    fired = true
+                                    latestMove(dir)
                                 }
                             }
+                        },
+                    )
+                },
+        ) {
+            val density = LocalDensity.current
+            val gapPx = with(density) { G2048_GAP.roundToPx() }
+            val cellPx = ((constraints.maxWidth - gapPx * 5) / 4f).roundToInt().coerceAtLeast(1)
+            val cellDp = with(density) { cellPx.toDp() }
+            for (i in 0 until 16) {
+                val r = i / 4
+                val c = i % 4
+                Box(
+                    Modifier
+                        .offset { IntOffset(gapPx + c * (cellPx + gapPx), gapPx + r * (cellPx + gapPx)) }
+                        .size(cellDp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tileColor(0)),
+                )
+            }
+            // 影子先画，压在留下来的那块下面
+            tiles.sortedBy { if (it.kind == G2048TileKind.GHOST) 0 else 1 }.forEach { tile ->
+                key(tile.id) { Tile2048View(tile, cellDp, cellPx, gapPx, crops, landmarks, gate) }
+            }
+            val overAnim = remember { Animatable(0f) }
+            LaunchedEffect(state.isOver) { overAnim.animateTo(if (state.isOver) 1f else 0f, tween(220)) }
+            if (state.isOver || overAnim.value > 0f) {
+                val overlayColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                val overlayInk = MaterialTheme.colorScheme.onSurface
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    alpha = overAnim.value
+                    scaleX = 0.92f + 0.08f * overAnim.value
+                    scaleY = 0.92f + 0.08f * overAnim.value
+                }.background(overlayColor), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("没有可合并的风物了", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = overlayInk)
+                        if (boardResult != null) {
+                            val r = boardResult!!
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (r.improved) "全服第 ${r.rank} 名" else "历史最佳 ${r.best} 分 · 全服第 ${r.rank} 名",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button({ restart() }) { Text("再来一局") }
+                        if (GameCloud.enabled) TextButton({ showBoard = true }) { Text("查看排行榜") }
+                    }
+                }
+            } else if (state.hasWon && !winDismissed) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("已合成「华中农业大学」", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton({ winDismissed = true }) { Text("继续玩") }
+                            Button({ restart() }) { Text("重新开始") }
                         }
                     }
                 }
             }
-            if (over) Box(Modifier.fillMaxSize().background(Color(0xCCFFFFFF)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("没有可合并的风物了", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Button({ board = new2048(); score = 0; reached = false }) { Text("再来一局") }
-                }
-            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            TextButton({ move(MoveDir.LEFT) }) { Text("← 左", fontSize = 16.sp) }
-            TextButton({ move(MoveDir.UP) }) { Text("↑ 上", fontSize = 16.sp) }
-            TextButton({ move(MoveDir.DOWN) }) { Text("↓ 下", fontSize = 16.sp) }
-            TextButton({ move(MoveDir.RIGHT) }) { Text("右 →", fontSize = 16.sp) }
+            TextButton({ move(G2048Dir.LEFT) }) { Text("← 左", fontSize = 16.sp) }
+            TextButton({ move(G2048Dir.UP) }) { Text("↑ 上", fontSize = 16.sp) }
+            TextButton({ move(G2048Dir.DOWN) }) { Text("↓ 下", fontSize = 16.sp) }
+            TextButton({ move(G2048Dir.RIGHT) }) { Text("右 →", fontSize = 16.sp) }
+        }
+    }
+    if (confirmRestart) {
+        AlertDialog(
+            onDismissRequest = { confirmRestart = false },
+            title = { Text("重新开始？") },
+            text = { Text("本局 ${state.score} 分还没结束，重开会清零。") },
+            confirmButton = { TextButton({ confirmRestart = false; restart() }) { Text("重开") } },
+            dismissButton = { TextButton({ confirmRestart = false }) { Text("继续") } },
+        )
+    }
+    if (askNick) {
+        NickDialog(
+            current = "",
+            onDismiss = { askNick = false },
+            onSave = { name ->
+                askNick = false
+                GameCloud.setNick(context, name)
+                val scoreNow = state.score
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) { GamesApi.submitScore(GameCloud.GAME_2048, uid, name, scoreNow).getOrNull() }
+                    if (res != null) boardResult = res
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Tile2048View(
+    tile: G2048UiTile,
+    cell: Dp,
+    cellPx: Int,
+    gapPx: Int,
+    crops: List<ImageBitmap>,
+    landmarks: List<ImageBitmap>,
+    gate: ImageBitmap?,
+) {
+    val r = tile.index / 4
+    val c = tile.index % 4
+    val target = IntOffset(gapPx + c * (cellPx + gapPx), gapPx + r * (cellPx + gapPx))
+    val pos by animateIntOffsetAsState(target, tween(G2048_SLIDE_MS, easing = FastOutSlowInEasing), label = "tile2048")
+    val scale = remember { Animatable(if (tile.kind == G2048TileKind.SPAWN) 0f else 1f) }
+    LaunchedEffect(tile.stamp, tile.kind) {
+        when (tile.kind) {
+            G2048TileKind.SPAWN -> {
+                // 先等旧方块滑完（110ms）再从 0 弹到 1
+                delay(G2048_SLIDE_MS.toLong())
+                scale.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
+            }
+            G2048TileKind.MERGED -> {
+                // 滑动快到位时先弹到 1.14 倍再回落——「合成的时候动一下」
+                delay(G2048_SLIDE_MS - 20L)
+                scale.animateTo(1.14f, tween(80))
+                scale.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
+            }
+            // 连滑太快时上一段弹跳/冒出还没播完就被打断，直接归位，别卡在半大不小
+            else -> scale.snapTo(1f)
+        }
+    }
+    val v = tile.value
+    Box(
+        Modifier
+            .offset { pos }
+            .size(cell)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .clip(RoundedCornerShape(12.dp))
+            .background(tileColor(v)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val crop = hzauTileCrop(v)?.takeIf { it < crops.size }
+        val landmark = hzauTileLandmark(v)?.takeIf { it < landmarks.size }
+        when {
+            (v == 256 || v >= 2048) && gate != null -> Image(
+                bitmap = gate,
+                contentDescription = hzauTileLabel(v),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(if (v == 256) 8.dp else 6.dp),
+            )
+            crop != null -> Image(
+                bitmap = crops[crop],
+                contentDescription = hzauTileLabel(v),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(
+                    when (crop) { 0 -> 18.dp; 1 -> 12.dp; 2 -> 6.dp; 3 -> 8.dp; else -> 6.dp },
+                ),
+            )
+            landmark != null -> Image(
+                bitmap = landmarks[landmark],
+                contentDescription = hzauTileLabel(v),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            v >= 2048 -> Icon(
+                imageVector = Icons.Rounded.School,
+                contentDescription = hzauTileLabel(v),
+                tint = Color.White,
+                modifier = Modifier.size(58.dp),
+            )
         }
     }
 }
@@ -303,10 +987,10 @@ private fun Game2048(onBack: () -> Unit) {
 @Composable
 internal fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
-            Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -322,6 +1006,8 @@ private fun newMemoryDeck(): List<MemCard> = (MEM_EMOJIS + MEM_EMOJIS).shuffled(
 @Composable
 private fun MemoryGame(onBack: () -> Unit) {
     val context = LocalContext.current
+    val dark = LocalIsDarkTheme.current
+    val haptics = rememberGameHaptics()
     val prefs = remember { gamePrefs(context) }
     var deck by remember { mutableStateOf(newMemoryDeck()) }
     var open by remember { mutableStateOf<List<Int>>(emptyList()) }
@@ -338,6 +1024,12 @@ private fun MemoryGame(onBack: () -> Unit) {
             val (a, b) = open
             delay(650)
             val match = deck[a].emoji == deck[b].emoji
+            if (match) {
+                GameSound.play(Sfx.COIN, 0.55f)
+                haptics.tick()
+            } else {
+                GameSound.play(Sfx.TICK, 0.25f, 0.8f)
+            }
             deck = deck.mapIndexed { i, c ->
                 when {
                     i == a || i == b -> c.copy(matched = match, flipped = match)
@@ -352,6 +1044,10 @@ private fun MemoryGame(onBack: () -> Unit) {
             best = moves
             prefs.edit().putInt("best_memory", best).apply()
         }
+        if (won) {
+            GameSound.play(Sfx.TADA, 0.8f)
+            haptics.success()
+        }
     }
     GameShell("记忆翻牌", onBack, "翻开两张相同图案就配对，步数越少越好",
         trailing = { TextButton({
@@ -363,8 +1059,8 @@ private fun MemoryGame(onBack: () -> Unit) {
             StatChip("最少", if (best > 0) "${best}步" else "-", Modifier.weight(1f))
         }
         if (won) {
-            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFFDCFCE7)) {
-                Text("全部配对完成！用了 $moves 步、$seconds 秒。", Modifier.fillMaxWidth().padding(12.dp), color = Color(0xFF166534), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Surface(shape = RoundedCornerShape(16.dp), color = if (dark) Color(0xFF203044) else Color(0xFFEAF3FF)) {
+                Text("全部配对完成！用了 $moves 步、$seconds 秒。", Modifier.fillMaxWidth().padding(12.dp), color = if (dark) Color(0xFFB9D8FF) else XiaouInk, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -380,21 +1076,25 @@ private fun MemoryGame(onBack: () -> Unit) {
                                     if (!started) started = true
                                     val next = open + index
                                     open = next
+                                    GameSound.play(Sfx.TICK, 0.4f)
+                                    haptics.lowTick()
                                     if (next.size == 2) moves++
                                 }
                             },
                             modifier = Modifier.weight(1f).aspectRatio(0.86f),
                             shape = RoundedCornerShape(16.dp),
                             color = when {
-                                card.matched -> Color(0xFFDCFCE7)
-                                shown -> Color(0xFFEAF1FF)
-                                else -> Color(0xFF3F6FE8)
+                                card.matched -> if (dark) Color(0xFF223247) else Color(0xFFE3EEFB)
+                                shown -> if (dark) Color(0xFF1B2029) else Color.White
+                                else -> if (dark) Color(0xFF2A3749) else Color(0xFFB9CBE0)
                             },
-                            border = BorderStroke(1.dp, if (shown) Color(0xFFBFD3FF) else Color.Transparent),
+                            border = BorderStroke(1.dp, if (shown) {
+                                if (dark) Color(0xFF355178) else Color(0xFFD3DFEE)
+                            } else Color.Transparent),
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 if (shown) Text(card.emoji, fontSize = 30.sp)
-                                else Icon(Icons.Rounded.Style, null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(24.dp))
+                                else Icon(Icons.Rounded.Style, null, tint = if (dark) Color(0xFFB9D8FF).copy(alpha = 0.78f) else Color(0xFF1F3B63).copy(alpha = 0.68f), modifier = Modifier.size(24.dp))
                             }
                         }
                     }
@@ -409,6 +1109,7 @@ private fun MemoryGame(onBack: () -> Unit) {
 @Composable
 private fun ReactionGame(onBack: () -> Unit) {
     val context = LocalContext.current
+    val haptics = rememberGameHaptics()
     val prefs = remember { gamePrefs(context) }
     var phase by remember { mutableStateOf("idle") } // idle, wait, go, early, done
     var readyAt by remember { mutableLongStateOf(0L) }
@@ -417,21 +1118,43 @@ private fun ReactionGame(onBack: () -> Unit) {
     LaunchedEffect(phase) {
         if (phase == "wait") {
             delay(Random.nextLong(1500, 4500))
-            if (phase == "wait") { readyAt = System.currentTimeMillis(); phase = "go" }
+            if (phase == "wait") {
+                readyAt = SystemClock.elapsedRealtime()
+                phase = "go"
+                GameSound.play(Sfx.CHIME, 0.75f)
+                haptics.tick()
+            }
         }
     }
     val tap: () -> Unit = {
         when (phase) {
-            "idle", "early", "done" -> phase = "wait"
-            "wait" -> phase = "early"
+            "idle", "early", "done" -> {
+                result = 0
+                phase = "wait"
+                GameSound.play(Sfx.TICK, 0.4f)
+                haptics.lowTick()
+            }
+            "wait" -> {
+                phase = "early"
+                GameSound.play(Sfx.SAD_TROMBONE, 0.55f)
+                haptics.error()
+            }
             "go" -> {
-                result = (System.currentTimeMillis() - readyAt).toInt().coerceAtLeast(1)
-                if (best == 0 || result < best) { best = result; prefs.edit().putInt("best_reaction", best).apply() }
+                result = (SystemClock.elapsedRealtime() - readyAt).toInt().coerceAtLeast(1)
+                haptics.tick()
+                if (best == 0 || result < best) {
+                    best = result
+                    prefs.edit().putInt("best_reaction", best).apply()
+                    GameSound.play(Sfx.COIN, 0.7f)
+                    haptics.success()
+                } else {
+                    GameSound.play(Sfx.POP, 0.65f)
+                }
                 phase = "done"
             }
         }
     }
-    GameShell("反应挑战", onBack, "点击开始，等屏幕变绿后立刻点一下；抢跑要重来") {
+    GameShell("反应挑战", onBack, "") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatChip("最快", if (best > 0) "${best}ms" else "-", Modifier.weight(1f))
             StatChip("本次", if (result > 0) "${result}ms" else "-", Modifier.weight(1f))
@@ -440,12 +1163,12 @@ private fun ReactionGame(onBack: () -> Unit) {
             Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(0.9f).clip(RoundedCornerShape(24.dp))
                 .background(
                     when (phase) {
-                        "go" -> Brush.linearGradient(listOf(Color(0xFF22C55E), Color(0xFF15803D)))
-                        "wait" -> Brush.linearGradient(listOf(Color(0xFF3B6EF5), Color(0xFF2448B8)))
-                        "early" -> Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFB91C1C)))
-                        else -> Brush.linearGradient(listOf(Color(0xFF8FA8D8), Color(0xFF5B78B5)))
+                        "go" -> Brush.linearGradient(listOf(Color(0xFF34C759), Color(0xFF15803D)))
+                        "wait" -> Brush.linearGradient(listOf(Color(0xFF4C5A6D), Color(0xFF2E3845)))
+                        "early" -> Brush.linearGradient(listOf(Color(0xFFE05245), Color(0xFFA82E24)))
+                        else -> Brush.linearGradient(listOf(Color(0xFF8A94A3), Color(0xFF606A78)))
                     },
-                ).clickable(onClick = tap),
+                ).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "反应区", onClick = tap),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(20.dp)) {
@@ -463,6 +1186,5 @@ private fun ReactionGame(onBack: () -> Unit) {
                 )
             }
         }
-        Text("这是纯娱乐的小测试，不联网、不上传成绩。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

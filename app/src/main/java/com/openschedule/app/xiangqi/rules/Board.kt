@@ -161,7 +161,7 @@ class Board {
             fenString += " - - 0 1"
         }
 
-        val parts = fenString.split(" ")
+        val parts = fenString.split(Regex("\\s+"))
         if (parts.size != 6) {
             // 原库在这里打 android.util.Log —— 规则引擎一旦碰 android.*，JVM 单测就跑不起来，
             // 而 FEN 解析失败本来只是「返回 false 让调用方换一条路」，日志不参与判断。
@@ -169,34 +169,43 @@ class Board {
         }
 
         val side = parts[1].lowercase()
-        if (side == "w" || side == "r") {
-            bRedGo = true
-        } else if (side == "b") {
-            bRedGo = false
-        } else {
-            return false
+        val nextRedGo = when (side) {
+            "w", "r" -> true
+            "b" -> false
+            else -> return false
         }
+        val nextRounds = parts[5].toIntOrNull() ?: return false
 
-        rounds = parts[5].toIntOrNull() ?: return false
-
+        // 先在副本上解析，整盘合法后再覆盖当前棋盘，避免坏 FEN 把旧棋局写花/越界崩溃。
+        val next = Array(BOARD_PIECE_HEIGHT) { IntArray(BOARD_PIECE_WIDTH) }
         val fen = parts[0]
         var x = 0
         var y = 0
-        for (i in fen.indices) {
-            val c = fen[i]
-            if (c == '/') {
-                x = 0
-                y++
-            } else if (c in '0'..'9') {
-                for (k in 0 until (c - '0')) {
-                    piece[y][x] = 0
+        for (c in fen) {
+            when {
+                c == '/' -> {
+                    if (x != BOARD_PIECE_WIDTH || y >= BOARD_PIECE_HEIGHT - 1) return false
+                    x = 0
+                    y++
+                }
+                c in '1'..'9' -> {
+                    x += c - '0'
+                    if (x > BOARD_PIECE_WIDTH) return false
+                }
+                else -> {
+                    val p = Piece.getValueByChar(c)
+                    if (!Piece.isValid(p) || x >= BOARD_PIECE_WIDTH || y >= BOARD_PIECE_HEIGHT) return false
+                    next[y][x] = p
                     x++
                 }
-            } else {
-                piece[y][x] = Piece.getValueByChar(c)
-                x++
             }
         }
+        if (y != BOARD_PIECE_HEIGHT - 1 || x != BOARD_PIECE_WIDTH) return false
+        for (row in 0 until BOARD_PIECE_HEIGHT) {
+            for (col in 0 until BOARD_PIECE_WIDTH) piece[row][col] = next[row][col]
+        }
+        bRedGo = nextRedGo
+        rounds = nextRounds
         return true
     }
 

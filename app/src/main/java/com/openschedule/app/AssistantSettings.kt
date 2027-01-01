@@ -33,13 +33,19 @@ internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设
     "workspace" to "校园小窗", "device" to "无线调试", "role" to "系统数字助理")
 
 @Composable
-internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
+internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit, quickOnly: Boolean = false) {
     val notes by s.memory.items.collectAsState()
     val active by s.personas.activeId.collectAsState()
-    Text("小U 助手", Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Text(if (quickOnly) "小U 助手" else "小U 助手与扩展", Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Column {
-            (panelNames + mapOf("portal" to "校园门户", "plugins" to "插件管理")).forEach { (id, label) ->
+            val rows = if (quickOnly) {
+                listOf("model" to "模型设置", "persona" to "回复风格")
+            } else {
+                panelNames.toList() + listOf("portal" to "校园门户", "plugins" to "插件管理")
+            }
+            rows.forEachIndexed { index, (id, label) ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().clickable { if (id in panelNames) s.panel = id else open(id) }
                     .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f))
@@ -66,6 +72,7 @@ internal fun AssistantSettings(s: AssistantState, open: (String) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ModelSettings(s: AssistantState, close: () -> Unit) {
     val current = s.config
@@ -77,8 +84,7 @@ internal fun ModelSettings(s: AssistantState, close: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var removing by remember { mutableStateOf(false) }
     val reuse = current.key.isNotEmpty() && current.base == base.trim() && provider == current.provider
-    Text("密钥加密保存在本机。联网对话由所填地址的服务商处理，请确认域名和收费标准。国内兼容接口选 OpenAI。")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Provider.entries.forEach { option ->
             FilterChip(provider == option, {
                 if (provider != option) { provider = option; base = option.base; name = option.defaultModel; secret = ""; error = "" }
@@ -97,7 +103,6 @@ internal fun ModelSettings(s: AssistantState, close: () -> Unit) {
     }, Modifier.fillMaxWidth(), enabled = !s.busy) { Text("保存配置") }
     if (current.key.isNotBlank()) TextButton({ removing = true }, enabled = !s.busy) { Text("删除模型配置") }
     if (removing) AlertDialog(onDismissRequest = { removing = false }, title = { Text("删除本机密钥和配置？") },
-        text = { Text("以后联网需要重新配置。历史对话仍可在本机查看。") },
         confirmButton = { TextButton({ s.configure(ModelConfig(Provider.OPENAI, Provider.OPENAI.base, Provider.OPENAI.defaultModel, "")); close() }) { Text("删除") } },
         dismissButton = { TextButton({ removing = false }) { Text("取消") } })
 }
@@ -109,7 +114,6 @@ internal fun MemorySettings(s: AssistantState) {
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<MemoryNote?>(null) }
-    Text("说「记住我喜欢分步说明」即可添加。偏好长期保留在本机，清空对话不会删除偏好。")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("向当前模型发送最近 10 条偏好", Modifier.weight(1f))
         Switch(s.sharePrefs, { s.sharePrefs = it; s.saveBall() }, enabled = s.config.url() != null)
@@ -145,7 +149,6 @@ internal fun MemorySettings(s: AssistantState) {
 internal fun PersonaSettings(s: AssistantState) {
     val choices by s.personas.personas.collectAsState()
     val active by s.personas.activeId.collectAsState()
-    Text("对本机办事指南和下次联网回答生效，课表按原始数据展示。")
     (listOf(null) + choices).forEach { choice ->
         Row(Modifier.fillMaxWidth().clickable { s.personas.setActive(choice?.id) }, verticalAlignment = Alignment.CenterVertically) {
             RadioButton(active == choice?.id, { s.personas.setActive(choice?.id) })
@@ -165,7 +168,6 @@ internal fun BallSettings(s: AssistantState) {
             FilterChip(s.size == dp, { s.size = dp; s.saveBall() }, { Text(text) })
         }
     }
-    Text("拖动换位置，轻点打字，长按调用系统语音服务。语音服务可能联网。隐藏后可从「我的」打开对话。")
     OutsideBallSetting(s.outside)
     OutlinedButton({ s.x = .96f; s.y = .93f; s.size = 54; s.visible = true; s.saveBall() }) { Text("恢复默认位置和大小") }
 }

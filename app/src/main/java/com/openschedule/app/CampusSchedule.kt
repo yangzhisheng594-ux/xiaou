@@ -109,7 +109,6 @@ internal fun CampusSchedule(table: Timetable, manage: () -> Unit, login: () -> U
                         else -> "这一周没有课"
                     }, style = MaterialTheme.typography.titleMedium)
                     if (table.courses.isEmpty()) {
-                        Text("登录华农账号后从教务导入，也可以手动添加课程。校外请先连接 aTrust。")
                         Row { Button(onImport) { Text("导入课表") }; TextButton(login) { Text("去登录") } }
                     } else if (current == null) TextButton(manage) { Text("管理课表") }
                 } }

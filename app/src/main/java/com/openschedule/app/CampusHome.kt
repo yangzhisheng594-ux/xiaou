@@ -1,5 +1,8 @@
 package com.openschedule.app
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -8,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,24 +35,57 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.openschedule.core.data.Announcement
-import com.openschedule.core.ui.LiquidGlassTabBar
+import com.openschedule.core.ui.CardZoomHost
+import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LiquidGlassSurface
+import com.openschedule.core.ui.ZoomFace
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 internal const val STUDY_URL = "https://jyjx.hzau.edu.cn/personal-center"
-internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/main.html"
+internal const val PORTAL_URL = "https://portal-paas.hzau.edu.cn/"
 internal const val CARD_URL = "https://ykt.hzau.edu.cn/"
 internal const val PHONE_URL = "https://www.hzau.edu.cn/info/1036/11994.htm"
+
+/** 校外外链优先交给夸克；未安装夸克时再走系统默认浏览器；失败时返回 false 由调用方兜底。 */
+internal fun openSchoolUrl(context: Context, url: String): Boolean {
+    val uri = Uri.parse(url)
+    val scheme = uri.scheme.orEmpty().lowercase()
+    if (scheme != "https" && scheme != "http") return false
+    val quark = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, uri)
+                .setPackage("com.quark.browser")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+    if (quark) return true
+    return runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+}
 internal data class CampusTool(val key: String, val title: String, val icon: ImageVector, val hint: String = "")
 internal val sections = linkedMapOf(
     "教务与课程" to listOf(
-        CampusTool("timetable", "我的课表", Icons.Rounded.CalendarMonth, "导入 课程"),
+        CampusTool("timetable", "我的课表", Icons.Rounded.CalendarMonth, "手动 添加"),
         CampusTool("scores", "成绩", Icons.Rounded.BarChart, "绩点 GPA 成绩查询"),
         CampusTool("hzau.exams", "考试安排", Icons.AutoMirrored.Rounded.Assignment, "考场 蹭课"),
         CampusTool("hzau.calendar", "校历", Icons.Rounded.DateRange),
@@ -59,7 +96,7 @@ internal val sections = linkedMapOf(
         CampusTool("hzau.freeroom", "空教室", Icons.Rounded.MeetingRoom, "自习 空闲教室"),
         CampusTool("hzau.library", "图书馆", Icons.Rounded.LocalLibrary, "借书 续借 座位"),
         CampusTool("materials", "资料库", Icons.Rounded.Folder, "课件 历年卷 笔记"),
-        CampusTool("rain", "雨课堂", Icons.Rounded.Cloud, "作业"),
+        CampusTool("rain", "长江雨课堂", Icons.Rounded.Cloud, "作业"),
         CampusTool("guide", "办事指南", Icons.Rounded.Explore, "报修 请假 证明 转专业 毕业 奖学金"),
         CampusTool("portal", "校园门户", Icons.Rounded.Language),
     ),
@@ -82,7 +119,7 @@ internal fun pins(raw: String?): List<String> = (raw.orEmpty().split(',') + DEFA
 
 @Composable
 internal fun tone(index: Int): Color {
-    val hues = listOf(0xFF3273D9, 0xFF009978, 0xFF9460D6, 0xFFE58132, 0xFFD95378, 0xFF108DA9)
+    val hues = listOf(0xFF2F6FD6, 0xFF4F6B8A, 0xFF5B6B82, 0xFF3F6E8A, 0xFF5A6B9A, 0xFF4E7C8A)
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.45f
     return lerp(Color(hues[index.mod(hues.size)]), if (dark) Color.White else Color.Black, if (dark) 0.42f else 0.12f)
 }
@@ -101,18 +138,75 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boo
     entries.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             row.forEach { item ->
-                val color = tone(tools.indexOf(item))
-                Box(Modifier.weight(1f).testTag("campus_${item.key}").height(if (columns == 4) 84.dp else 76.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
-                    .clickable { click(item) }.padding(10.dp)) {
-                    Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
-                    if (item.key == "scores" && unreadScores) {
-                        Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
-                    }
-                    Icon(item.icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
-                }
+                ToolTile(item, columns, unreadScores, click)
             }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.ToolTile(item: CampusTool, columns: Int, unreadScores: Boolean, click: (CampusTool) -> Unit) {
+    val color = tone(tools.indexOf(item))
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current
+    val cornerPx = with(density) { 18.dp.toPx() }
+    val showBadge = item.key == "scores" && unreadScores
+    val zoomKey = "campus_tool:${item.key}"
+    Box(Modifier.weight(1f).testTag("campus_${item.key}").height(if (columns == 4) 84.dp else 76.dp)
+        .onGloballyPositioned { bounds = it.boundsInRoot() }
+        .graphicsLayer {
+            alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else 1f
+        }
+        .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
+        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+            bounds?.let { bounds ->
+                val contentWidth = with(density) { bounds.width.toDp() }
+                val contentHeight = with(density) { bounds.height.toDp() }
+                CardZoomOrigins.arm(
+                    bounds = bounds,
+                    cornerPx = cornerPx,
+                    insetFraction = 0.02f,
+                    face = ZoomFace { m ->
+                        ToolTileFaceBox(color, item.title, item.icon, showBadge, contentWidth, contentHeight, m)
+                    },
+                    key = zoomKey,
+                )
+            }
+            click(item)
+        }.padding(10.dp)) {
+        Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
+        if (showBadge) {
+            Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
+        }
+        Icon(item.icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
+    }
+}
+
+/** 转场里的自绘工具卡：底色铺满窗口，标题保持原尺寸排在左上，图标留在右下。 */
+@Composable
+private fun ToolTileFaceBox(
+    color: Color,
+    title: String,
+    icon: ImageVector,
+    showBadge: Boolean,
+    contentWidth: Dp,
+    contentHeight: Dp,
+    modifier: Modifier,
+) {
+    val bg = lerp(MaterialTheme.colorScheme.surface, color, 0.115f)
+    Box(modifier.fillMaxSize().background(bg)) {
+        Box(
+            Modifier
+                .width(contentWidth.coerceAtLeast(1.dp))
+                .height(contentHeight.coerceAtLeast(1.dp))
+                .padding(10.dp),
+        ) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
+            if (showBadge) {
+                Badge(Modifier.align(Alignment.TopEnd).semantics { contentDescription = "有新成绩" })
+            }
+            Icon(icon, null, Modifier.align(Alignment.BottomEnd).size(25.dp), tint = color)
         }
     }
 }
@@ -123,98 +217,115 @@ internal fun CampusHome(
     announcements: List<Announcement>, readIds: Set<String>,
     show: (Announcement) -> Unit, launch: (String) -> Unit, ask: (String) -> Unit,
     refresh: () -> Unit, refreshing: Boolean, campusStatus: String, showTasks: Boolean, unreadScores: Boolean,
-    open: (String) -> Unit, consumed: () -> Unit,
+    open: (String) -> Unit, consumed: () -> Unit, onImmersiveChange: (Boolean) -> Unit = {},
+    pageBackground: Color = Color.White,
+    homeScroll: ScrollState = rememberScrollState(),
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
     var pinned by remember { mutableStateOf(pins(prefs.getString("pins", null))) }
     var page by rememberSaveable { mutableStateOf("") }
     var keyword by rememberSaveable { mutableStateOf("") }
-    var todo by rememberSaveable { mutableStateOf(false) }
+    var todoReturn by rememberSaveable { mutableStateOf("") }
     var guide by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(showTasks) {
-        if (showTasks) { guide = -1; page = "消息"; todo = true; keyword = ""; consumed() }
+        if (showTasks) { guide = -1; todoReturn = ""; page = "待办"; keyword = ""; consumed() }
     }
     var tasks by remember { mutableStateOf(prefs.getString("tasks", "").orEmpty().lines().filter { it.isNotBlank() }) }
     fun saveTasks(next: List<String>) { tasks = next; prefs.edit().putString("tasks", tasks.joinToString("\n")).apply() }
     val back = { page = ""; keyword = "" }
-    BackHandler(page.isNotEmpty(), back)
+    BackHandler(page.isNotEmpty() || guide >= 0) { if (guide >= 0) guide = -1 else back() }
+    LaunchedEffect(page == "消息" || page == "待办") { onImmersiveChange(page == "消息" || page == "待办") }
+    DisposableEffect(Unit) { onDispose { onImmersiveChange(false) } }
     val featured = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val select: (CampusTool) -> Unit = { item -> launch(item.key) }
-    val scroll = rememberScrollState()
+    val scroll = homeScroll
     val pageScroll = rememberScrollState()
     LaunchedEffect(page) { pageScroll.scrollTo(0) }
-    if (guide >= 0) {
-        GuideList({ guide = -1 }, open, ask, guide)
-        return
+    val routeKey = when {
+        guide >= 0 -> "guide:$guide"
+        page == "消息" -> "消息"
+        page == "待办" -> "待办"
+        else -> page
     }
-    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.verticalScroll(if (page.isEmpty()) scroll else pageScroll)
-        .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 138.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when (page) {
-            "查找" -> {
-                CampusTitle("搜索学堂", back)
-                OutlinedTextField(keyword, { keyword = it.take(120) }, Modifier.fillMaxWidth().testTag("campus_search_field"), singleLine = true,
-                    placeholder = { Text("搜服务、指南、公告和资料") }, shape = CircleShape)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pinned.forEach { id ->
-                        val item = tools.first { it.key == id }
-                        AssistChip({ select(item) }, { Text(item.title) })
+    // 页内二级页（搜索/编辑/通知/指南详情）也按岱宗式「卡片 → 整页」形变，返回时缩回原处。
+    CardZoomHost(
+        targetState = routeKey,
+        stateKey = { it },
+        depthOf = { key ->
+            when {
+                key.startsWith("guide:") -> 2
+                key.isNotEmpty() -> 1
+                else -> 0
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+        pageBackground = pageBackground,
+        pageBackgroundOf = { route -> if (route == "消息" || route == "待办") Color(0xFFF0F1F2) else pageBackground },
+    ) { route ->
+        when {
+            route.startsWith("guide:") -> GuideList({ guide = -1 }, open, ask, route.removePrefix("guide:").toIntOrNull() ?: 0)
+            route == "消息" -> Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                NoticeCenter(
+                    announcements = announcements,
+                    readIds = readIds,
+                    show = show,
+                    refresh = refresh,
+                    refreshing = refreshing,
+                    campusStatus = campusStatus,
+                    tasks = tasks,
+                    onOpenTodo = { todoReturn = "消息"; page = "待办" },
+                    onBack = back,
+                )
+            }
+            route == "待办" -> NoticeTodoPage(
+                tasks = tasks,
+                onSaveTasks = ::saveTasks,
+                onBack = { val target = todoReturn; todoReturn = ""; page = target },
+            )
+            else -> Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.verticalScroll(if (route.isEmpty()) scroll else pageScroll)
+                .padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 138.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (route) {
+                    "查找" -> {
+                        CampusTitle("搜索学堂", back)
+                        OutlinedTextField(keyword, { keyword = it.take(120) }, Modifier.fillMaxWidth().testTag("campus_search_field"), singleLine = true,
+                            placeholder = { Text("搜服务、指南、公告和资料") }, shape = CircleShape)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pinned.forEach { id ->
+                                val item = tools.first { it.key == id }
+                                AssistChip({ select(item) }, { Text(item.title) })
+                            }
+                        }
+                        FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth(), enabled = keyword.isNotBlank()) { Text("问小U") }
+                        val query = keyword.trim()
+                        val results = tools.filter { (it.title + it.hint).contains(query, true) }
+                        if (query.isNotEmpty()) ResourceResults(query, results.isEmpty(), announcements, show) { guide = it }
+                        ToolTiles(results, 3, unreadScores, select)
+                    }
+                    "编辑" -> {
+                        CampusTitle("常用功能", back)
+                        var draft by remember { mutableStateOf(pinned) }
+                        Button({ pinned = draft; prefs.edit().putString("pins", draft.joinToString(",")).apply(); back() },
+                            enabled = draft.size == 4) { Text("保存（${draft.size}/4）") }
+                        tools.forEach { item ->
+                            val selected = item.key in draft
+                            FilterChip(selected, { draft = if (selected) draft - item.key else draft + item.key },
+                                label = { Text(if (selected) "${draft.indexOf(item.key) + 1}  ${item.title}" else item.title) },
+                                enabled = selected || draft.size < 4, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    else -> {
+                        SchoolHome(
+                            announcements = announcements, readIds = readIds, timetable = timetable,
+                            unreadScores = unreadScores, tasks = tasks,
+                            onSearch = { page = "查找" },
+                            onMessages = { page = "消息" },
+                            onOpenTodo = { todoReturn = ""; page = "待办" },
+                            onOpenTimetable = { launch("timetable") },
+                            launch = launch, show = show, onAsk = ask,
+                        )
                     }
                 }
-                FilledTonalButton({ ask(keyword) }, Modifier.fillMaxWidth()) { Text("问小U") }
-                val query = keyword.trim()
-                val results = tools.filter { (it.title + it.hint).contains(query, true) }
-                if (query.isNotEmpty()) ResourceResults(query, results.isEmpty(), announcements, show) { guide = it }
-                ToolTiles(results, 3, unreadScores, select)
-            }
-            "消息" -> {
-                CampusTitle("通知中心", back) { IconButton(refresh, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, "刷新公告") } }
-                LiquidGlassTabBar(
-                    titles = listOf("公告", "待办 · ${tasks.size}"),
-                    selectedIndex = if (todo) 1 else 0,
-                    onSelect = { todo = it == 1 },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (todo) {
-                    OutlinedTextField(keyword, { keyword = it.lineSequence().first().take(120) }, Modifier.fillMaxWidth(), singleLine = true,
-                        placeholder = { Text("添加待办") }, trailingIcon = {
-                            IconButton({ saveTasks((tasks + keyword.trim()).distinct()); keyword = "" }, enabled = keyword.isNotBlank()) {
-                                Icon(Icons.Rounded.Add, "添加")
-                            }
-                        })
-                    if (tasks.isEmpty()) Text("还没有待办")
-                    tasks.forEach { task -> key(task) { TaskItem(task) { saveTasks(tasks - task) } } }
-                } else {
-                    if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(campusStatus.ifBlank { "网络不可用时保留最近一次公告。" }, style = MaterialTheme.typography.bodySmall)
-                    announcements.forEach { item -> ListItem(
-                        headlineContent = { Text(item.title, fontWeight = if (item.id in readIds) FontWeight.Normal else FontWeight.Bold) },
-                        supportingContent = { Text((if (item.sourceUrl.isEmpty()) "小U" else "华农官网") + " · " + item.date) }, modifier = Modifier.clickable { show(item) }) }
-                }
-            }
-            "编辑" -> {
-                CampusTitle("常用功能", back)
-                Text("选择四个入口，按勾选顺序排列。")
-                var draft by remember { mutableStateOf(pinned) }
-                Button({ pinned = draft; prefs.edit().putString("pins", draft.joinToString(",")).apply(); back() },
-                    enabled = draft.size == 4) { Text("保存（${draft.size}/4）") }
-                tools.forEach { item ->
-                    val selected = item.key in draft
-                    FilterChip(selected, { draft = if (selected) draft - item.key else draft + item.key },
-                        label = { Text(if (selected) "${draft.indexOf(item.key) + 1}  ${item.title}" else item.title) },
-                        enabled = selected || draft.size < 4, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            else -> {
-                SchoolHome(
-                    announcements = announcements, readIds = readIds, timetable = timetable,
-                    unreadScores = unreadScores, tasks = tasks,
-                    onSearch = { page = "查找" },
-                    onMessages = { todo = false; page = "消息" },
-                    onOpenTodo = { todo = true; page = "消息" },
-                    onOpenTimetable = { launch("timetable") },
-                    launch = launch, show = show, onAsk = ask,
-                )
             }
         }
     }
@@ -235,7 +346,7 @@ private fun ResourceResults(query: String, noTools: Boolean, announcements: List
     val links = remember(materials, query) { materials.orEmpty().filter { it.matches(query) } }
     if (error) Text("无法读取本机资料，请到资料库重新导入清单。")
     if (noTools && articles.isEmpty() && notices.isEmpty() && links.isEmpty() && materials != null) {
-        Text("没有匹配的内容，可以换个词或问小U。")
+        Text("没有匹配的内容")
     }
     if (articles.isNotEmpty()) {
         Text("办事指南", fontWeight = FontWeight.Bold)
@@ -252,7 +363,6 @@ private fun ResourceResults(query: String, noTools: Boolean, announcements: List
     if (links.isNotEmpty()) {
         Text("本机资料 · ${links.size} 条", fontWeight = FontWeight.Bold)
         links.take(5).forEach { MaterialRow(it) }
-        if (links.size > 5) Text("仅列出前 5 条，输入更完整的名称可缩小范围。")
     }
     if (!noTools) Text("校园服务", fontWeight = FontWeight.Bold)
 }

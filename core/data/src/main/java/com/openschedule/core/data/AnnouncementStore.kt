@@ -21,6 +21,9 @@ data class Announcement(
     val date: String = "",
     val pinned: Boolean = false,
     val sourceUrl: String = "",
+    val category: String = "",
+    val linkLabel: String = "",
+    val linkUrl: String = "",
 )
 
 @Serializable
@@ -146,6 +149,7 @@ class AnnouncementStore(context: Context) {
         json.decodeFromString(AnnouncementFeed.serializer(), raw)
             .announcements
             .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+            .distinctBy { it.id }
             .sortedByDescending { it.date }
 
     private companion object {

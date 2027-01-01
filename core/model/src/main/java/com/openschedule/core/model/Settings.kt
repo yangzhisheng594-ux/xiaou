@@ -19,6 +19,14 @@ data class NavSlot(
 @Serializable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** 自选浅色主题色，格式 #RRGGBB；null 表示用品牌蓝。 */
+    val customAccentLight: String? = null,
+    /** 自选深色主题色，格式 #RRGGBB；null 表示用品牌蓝。 */
+    val customAccentDark: String? = null,
+    /** 简化光效：关闭卡片高光、折射与底部图标透镜，保留基础质感。 */
+    val reducedEffects: Boolean = false,
+    /** 界面质感：false = 通透玻璃，true = 纯色扁平。 */
+    val flatSurface: Boolean = false,
     /** ISO day the week starts on. */
     val weekStartDay: Int = 1,
     val showWeekend: Boolean = true,

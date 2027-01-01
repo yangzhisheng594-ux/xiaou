@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -375,7 +376,7 @@ internal fun HopScreen(
                 Text("最高 ${if (inProgress) maxOf(best, score) else best}", fontSize = 12.sp, color = ink.copy(alpha = 0.55f))
                 if (streak >= 2) Text("完美 ×$streak", fontSize = 14.sp, fontWeight = FontWeight.Black, color = Color(0xFFF2A413))
             }
-            IconButton({ if (inProgress) { game.cancelCharge(); paused = true } else restart() }) {
+            IconButton({ if (inProgress) restartKeepingScore() else restart() }) {
                 Icon(Icons.Rounded.Refresh, "重新开始", tint = ink, modifier = Modifier.size(22.dp))
             }
             IconButton({ GameSound.toggle(); haptics.tick() }) {
@@ -427,8 +428,16 @@ internal fun HopScreen(
                 Text(if (score >= best && score > 0) "新纪录！" else "最高 $best", color = ink.copy(alpha = 0.6f), fontSize = 14.sp)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextButton({ restart() }, Modifier.weight(1f)) { Text("再来一局") }
-                    TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("退出") }
+                    TextButton(
+                        { restart() },
+                        Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(contentColor = ink),
+                    ) { Text("再来一局") }
+                    TextButton(
+                        onClick = onBack,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(contentColor = ink),
+                    ) { Text("退出") }
                 }
             }
         } else if (paused) {
@@ -438,9 +447,21 @@ internal fun HopScreen(
                 Text("最高 ${maxOf(best, score)}", color = ink.copy(alpha = 0.6f), fontSize = 14.sp)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton({ paused = false }, Modifier.weight(1f)) { Text("继续") }
-                    TextButton({ restartKeepingScore() }, Modifier.weight(1f)) { Text("重开") }
-                    TextButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("退出") }
+                    TextButton(
+                        { paused = false },
+                        Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(contentColor = ink),
+                    ) { Text("继续") }
+                    TextButton(
+                        { restartKeepingScore() },
+                        Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(contentColor = ink),
+                    ) { Text("重开") }
+                    TextButton(
+                        onClick = onBack,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(contentColor = ink),
+                    ) { Text("退出") }
                 }
             }
         }
