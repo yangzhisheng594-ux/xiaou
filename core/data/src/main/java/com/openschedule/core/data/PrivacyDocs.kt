@@ -6,7 +6,7 @@ package com.openschedule.core.data
  */
 object PrivacyDocs {
 
-    const val AUTHOR = "华中农业大学狮山百事通优秀校园团队 · 杨志胜"
+    const val AUTHOR = "友友校园 · 狮山百事通团队（第一作者：杨志胜）"
     const val EFFECTIVE_DATE = "2027-01-01"
     const val CONTACT = "微信公众号「狮山百事通」、邮箱 1562602410@qq.com、代码仓库 github.com/yangzhisheng594-ux/xiaou"
 
@@ -16,7 +16,7 @@ object PrivacyDocs {
 一句话看懂：课表、成绩、待办、资料等数据默认只保存在这台手机本地；只有你同意后，才会发送不含个人内容的匿名使用统计和崩溃诊断信息，而且都能在「设置 → 隐私与合规」里随时关闭。
 
 一、谁在提供服务
-小U（包名 com.youyou.xiaou）由${AUTHOR}开发维护。
+小U（包名 com.youyou.xiaou）由${AUTHOR}开发维护，团队成员共同参与开发、运营与维护。
 联系渠道：$CONTACT。
 
 二、处理哪些信息

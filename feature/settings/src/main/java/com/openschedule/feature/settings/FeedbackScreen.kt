@@ -228,7 +228,7 @@ internal fun FeedbackFormScreen(
                         Text("提反馈", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "有话直说，提交后会直接送达狮山百事通团队，不用再转发给任何人。",
+                            text = "有话直说，提交后会直接送达友友校园 · 狮山百事通团队，不用再转发给任何人。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = muted,
@@ -394,7 +394,7 @@ internal fun FeedbackFormScreen(
                         Text("反馈已提交", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "已送达狮山百事通团队，感谢你的反馈。",
+                            text = "已送达友友校园 · 狮山百事通团队，感谢你的反馈。",
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
                             color = muted,
@@ -617,7 +617,7 @@ private fun FbContactCard(
             .background(cardBg)
             .padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
-        Text("直接联系狮山百事通团队", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink)
+        Text("直接联系友友校园 · 狮山百事通团队", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink)
         Spacer(Modifier.height(4.dp))
         Text("不想填表？直接找我，点任意一行可复制。", fontSize = 12.sp, lineHeight = 17.sp, color = muted)
         Spacer(Modifier.height(8.dp))
@@ -721,7 +721,7 @@ private fun FbHistoryCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(FbPrimary))
                     Spacer(Modifier.width(5.dp))
-                    Text("已送达狮山百事通团队", fontSize = 12.sp, color = muted)
+                    Text("已送达友友校园 · 狮山百事通团队", fontSize = 12.sp, color = muted)
                 }
             }
         }
