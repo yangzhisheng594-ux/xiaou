@@ -1,6 +1,6 @@
 {
  "repo": "yangzhisheng594-ux/xiaou",
- "generated": "2027-01-01 15:54",
+ "generated": "2027-01-01 15:55",
  "stars": 0,
  "forks": 0,
  "releases": [
@@ -176,152 +176,10 @@
    "apk": ""
   }
  ],
- "views": [
-  {
-   "timestamp": "2026-12-18T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-19T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-20T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-21T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-22T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-23T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-24T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-25T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-26T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-27T00:00:00Z",
-   "count": 2,
-   "uniques": 2
-  },
-  {
-   "timestamp": "2026-12-28T00:00:00Z",
-   "count": 7,
-   "uniques": 7
-  },
-  {
-   "timestamp": "2026-12-29T00:00:00Z",
-   "count": 7,
-   "uniques": 7
-  },
-  {
-   "timestamp": "2026-12-30T00:00:00Z",
-   "count": 13,
-   "uniques": 13
-  },
-  {
-   "timestamp": "2026-12-31T00:00:00Z",
-   "count": 3,
-   "uniques": 3
-  }
- ],
- "clones": [
-  {
-   "timestamp": "2026-12-18T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-19T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-20T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-21T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-22T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-23T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-24T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-25T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-26T00:00:00Z",
-   "count": 0,
-   "uniques": 0
-  },
-  {
-   "timestamp": "2026-12-27T00:00:00Z",
-   "count": 56,
-   "uniques": 26
-  },
-  {
-   "timestamp": "2026-12-28T00:00:00Z",
-   "count": 38,
-   "uniques": 22
-  },
-  {
-   "timestamp": "2026-12-29T00:00:00Z",
-   "count": 92,
-   "uniques": 38
-  },
-  {
-   "timestamp": "2026-12-30T00:00:00Z",
-   "count": 62,
-   "uniques": 32
-  },
-  {
-   "timestamp": "2026-12-31T00:00:00Z",
-   "count": 308,
-   "uniques": 114
-  }
- ],
- "views_total": 32,
- "views_uniq": 32,
- "clones_total": 556,
- "clones_uniq": 212
+ "views": [],
+ "clones": [],
+ "views_total": 0,
+ "views_uniq": 0,
+ "clones_total": 0,
+ "clones_uniq": 0
 }
