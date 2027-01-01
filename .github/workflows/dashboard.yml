@@ -25,9 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch GitHub stats
+      - name: Fetch self-hosted ops stats
         env:
-          GH_TOKEN: ${{ secrets.DASHBOARD_TOKEN || secrets.GITHUB_TOKEN }}
+          OPS_ADMIN_KEY: ${{ secrets.OPS_ADMIN_KEY }}
         run: python3 scripts/fetch_dashboard_stats.py
 
       - name: Commit data.json

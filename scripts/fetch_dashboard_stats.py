@@ -1,97 +1,60 @@
 #!/usr/bin/env python3
-"""拉取 GitHub 仓库数据，生成 docs/dashboard/data.json，供 GitHub Pages 上的看板读取。
+"""拉取小U 自建统计（api.aijiayouzhan.com 运营埋点），生成 docs/dashboard/data.json 供 GitHub Pages 看板读取。
 
-数据来源（全部 GitHub REST API）：
-- GET /repos/{repo}                     stars / forks
-- GET /repos/{repo}/releases           每个版本的 APK 大小、下载量
-- GET /repos/{repo}/traffic/views      近 14 天访问量（GITHUB_TOKEN 无权限，需 PAT；失败时沿用 data.json 里上一次的值）
-- GET /repos/{repo}/traffic/clones     近 14 天克隆量（同上）
+数据来源：GET {OPS_API_BASE}/api/ops/stats?days=30（Header X-Admin-Key）
+只统计已同意匿名统计的小U 设备上报的 first_open / launch / feature 事件，不含学号姓名等个人信息。
 
 环境变量：
-- GH_TOKEN：GitHub Token（Actions 里优先 secrets.DASHBOARD_TOKEN，退回 secrets.GITHUB_TOKEN；本地用 gh auth token）
-- DASHBOARD_REPO：仓库，默认 yangzhisheng594-ux/xiaou
+- OPS_ADMIN_KEY：后台密钥（GitHub Actions 用 secrets.OPS_ADMIN_KEY）
+- OPS_API_BASE：后端地址，默认 https://api.aijiayouzhan.com
+- OPS_DAYS：统计窗口天数，默认 30
 """
 import datetime
 import json
 import os
+import sys
 import urllib.request
 from pathlib import Path
 
-REPO = os.environ.get("DASHBOARD_REPO", "yangzhisheng594-ux/xiaou")
-API = "https://api.github.com"
+BASE = os.environ.get("OPS_API_BASE", "https://api.aijiayouzhan.com").rstrip("/")
+DAYS = int(os.environ.get("OPS_DAYS", "30"))
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "dashboard" / "data.json"
 
 
-def get(path, token):
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "xiaou-dashboard",
-    }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(API + path, headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.load(resp)
-
-
 def main():
-    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    key = os.environ.get("OPS_ADMIN_KEY", "").strip()
+    if not key:
+        print("OPS_ADMIN_KEY is empty", file=sys.stderr)
+        sys.exit(1)
 
-    repo = get(f"/repos/{REPO}", token)
-
-    releases_raw = get(f"/repos/{REPO}/releases?per_page=100", token)
-    releases = []
-    for r in releases_raw:
-        apk = [a for a in r.get("assets", []) if a["name"].endswith(".apk")]
-        releases.append({
-            "tag": r["tag_name"],
-            "short": r["tag_name"].replace("v0.1.0-", ""),
-            "name": r.get("name") or "",
-            "pub": r.get("published_at") or "",
-            "dl": sum(a.get("download_count", 0) for a in apk),
-            "size": apk[0].get("size", 0) if apk else 0,
-            "apk": apk[0]["name"] if apk else "",
-        })
-    releases.sort(key=lambda x: x["pub"], reverse=True)
-
-    try:
-        views = get(f"/repos/{REPO}/traffic/views", token)
-    except Exception as exc:
-        print("traffic/views failed:", exc)
-        views = {}
-    try:
-        clones = get(f"/repos/{REPO}/traffic/clones", token)
-    except Exception as exc:
-        print("traffic/clones failed:", exc)
-        clones = {}
-
-    prev = {}
-    if OUT.exists():
-        try:
-            prev = json.loads(OUT.read_text(encoding="utf-8"))
-        except Exception:
-            prev = {}
+    req = urllib.request.Request(
+        f"{BASE}/api/ops/stats?days={DAYS}",
+        headers={"X-Admin-Key": key, "User-Agent": "xiaou-dashboard"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        raw = json.load(resp)
+    if not raw.get("ok"):
+        print(f"ops stats not ok: {raw}", file=sys.stderr)
+        sys.exit(1)
 
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
     data = {
-        "repo": REPO,
         "generated": now.strftime("%Y-%m-%d %H:%M"),
-        "stars": repo.get("stargazers_count", 0),
-        "forks": repo.get("forks_count", 0),
-        "releases": releases,
-        "views": views.get("views", prev.get("views", [])),
-        "clones": clones.get("clones", prev.get("clones", [])),
-        "views_total": views.get("count", prev.get("views_total", 0)),
-        "views_uniq": views.get("uniques", prev.get("views_uniq", 0)),
-        "clones_total": clones.get("count", prev.get("clones_total", 0)),
-        "clones_uniq": clones.get("uniques", prev.get("clones_uniq", 0)),
+        "range": raw.get("range", {"days": DAYS}),
+        "totalDevices": raw.get("totalDevices", 0),
+        "crashes": raw.get("crashes", 0),
+        "daily": raw.get("daily", []),
+        "retention": raw.get("retention", []),
+        "versions": raw.get("versions", []),
+        "features": raw.get("features", []),
+        "snapshots": raw.get("snapshots", []),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     print(
-        f"wrote {OUT}: releases={len(releases)} downloads={sum(r['dl'] for r in releases)} "
-        f"views={data['views_total']} clones={data['clones_total']}"
+        f"wrote {OUT}: devices={data['totalDevices']} daily={len(data['daily'])} "
+        f"versions={len(data['versions'])} features={len(data['features'])}"
     )
 
 
