@@ -1,8 +1,16 @@
 package com.openschedule.app
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +39,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -97,6 +107,7 @@ private val AgentMutedLight = Color(0xFF6E737D)
 private val AgentLineLight = Color(0xFFE8EAEE)
 
 @Composable private fun agentAccent(): Color = if (LocalIsDarkTheme.current) AgentAccentDark else AgentAccentLight
+@Composable private fun agentWarn(): Color = if (LocalIsDarkTheme.current) Color(0xFFFFB454) else Color(0xFFC46A00)
 @Composable private fun agentInk(): Color = if (LocalIsDarkTheme.current) Color(0xFFF3F5F8) else AgentInkLight
 @Composable private fun agentMuted(): Color = if (LocalIsDarkTheme.current) Color(0xFFA4ABB7) else AgentMutedLight
 @Composable private fun agentLine(): Color = if (LocalIsDarkTheme.current) Color(0xFF2C323D) else AgentLineLight
@@ -586,18 +597,30 @@ private fun Chat(
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 10.dp)) {
         // 顶部：新 Logo 圆章 + 状态，右四个白底圆钮（问这一屏 / 通话 / 模型设置 / 清空）
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painter = painterResource(R.drawable.xiaou_brand),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(38.dp).clip(CircleShape).border(1.5.dp, XiaouBlue.copy(alpha = 0.55f), CircleShape),
-            )
+            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                Image(
+                    painter = painterResource(R.drawable.xiaou_brand),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(38.dp).clip(CircleShape).border(1.5.dp, XiaouBlue.copy(alpha = 0.55f), CircleShape),
+                )
+                if (s.busy) AgentAvatarHalo(waiting = s.prompt != null)
+            }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("小U", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = agentInk())
+                val status = when {
+                    s.busy && s.prompt != null -> "停下来，等你处理"
+                    s.busy && s.liveSteps.isNotEmpty() -> "正在处理 · 第 ${s.liveSteps.size} 步"
+                    s.busy -> "正在处理…"
+                    s.config.url() == null -> "本机可查课表、公告和办事指南"
+                    else -> "已接 ${s.config.model.ifBlank { "模型" }}"
+                }
                 Text(
-                    if (s.config.url() == null) "本机可查课表、公告和办事指南" else "已接 ${s.config.model.ifBlank { "模型" }}",
-                    fontSize = 11.sp, color = agentMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    status,
+                    fontSize = 11.sp,
+                    color = if (s.busy) (if (s.prompt != null) agentWarn() else agentAccent()) else agentMuted(),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -740,10 +763,10 @@ private fun Chat(
 
         if (s.busy) {
             Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = agentAccent(), trackColor = agentAccent().copy(alpha = 0.14f))
-            if (s.liveText.isNotBlank()) {
-                Text(s.liveText, Modifier.padding(top = 6.dp), fontSize = 12.sp, color = agentMuted(), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+            AgentRunCard(s)
+        } else if (s.lastSummary.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            AgentDoneRow(s.lastSummary)
         }
         s.prompt?.let { prompt ->
             Spacer(Modifier.height(8.dp))
@@ -772,6 +795,195 @@ private fun Chat(
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text("清空本机对话？") },
         text = { Text("已保存的偏好会保留。此操作无法撤销。") }, confirmButton = { TextButton({ s.clear(); clearing = false }) { Text("清空") } },
         dismissButton = { TextButton({ clearing = false }) { Text("取消") } })
+}
+
+/** 顶栏头像在忙时的思考光晕（参考岱宗盒子 PidaiOrb 的旋转弧与呼吸光）：不增加布局高度。 */
+@Composable
+private fun AgentAvatarHalo(waiting: Boolean) {
+    val color = if (waiting) agentWarn() else agentAccent()
+    val t by rememberInfiniteTransition(label = "agentHalo").animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(if (waiting) 1200 else 1900, easing = LinearEasing), RepeatMode.Restart),
+        label = "agentHaloT",
+    )
+    Canvas(Modifier.size(38.dp)) {
+        val r = 18.3.dp.toPx()
+        drawCircle(color.copy(alpha = if (waiting) 0.18f + 0.14f * t else 0.30f * (1f - t)), radius = r, style = Stroke(1.8.dp.toPx()))
+        if (!waiting) {
+            drawArc(
+                color.copy(alpha = 0.85f), startAngle = t * 360f, sweepAngle = 90f, useCenter = false,
+                topLeft = Offset(center.x - r, center.y - r),
+                size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
+                style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+/** 实时计时：每 250ms 刷新一次，只在忙时走。 */
+@Composable
+private fun rememberAgentElapsed(busy: Boolean, startedAt: Long): State<Long> =
+    produceState(initialValue = 0L, busy, startedAt) {
+        if (!busy || startedAt <= 0L) { value = 0L; return@produceState }
+        while (true) {
+            value = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
+            delay(250)
+        }
+    }
+
+/** 执行中 / 等你处理的任务卡：状态点、当前动作、计时、实时步骤、停止。 */
+@Composable
+private fun AgentRunCard(s: AssistantState) {
+    val waiting = s.prompt != null
+    val stopping = s.stopping
+    val accent = if (waiting) agentWarn() else agentAccent()
+    val elapsed by rememberAgentElapsed(s.busy, s.turnStartedAt)
+    var expanded by remember { mutableStateOf(true) }
+    val steps = s.liveSteps
+    val recent = steps.takeLast(4)
+    val title = when {
+        stopping -> "正在停止…"
+        s.prompt is AgentPrompt.Confirm -> "小U 停下来等你确认"
+        s.prompt is AgentPrompt.Input -> "小U 停下来等你回答"
+        s.prompt is AgentPrompt.Takeover -> "小U 停下来等你接手"
+        else -> "小U 正在处理"
+    }
+    val subtitle = when {
+        stopping -> "马上停下来"
+        s.prompt is AgentPrompt.Confirm -> "确认后才会继续执行"
+        s.prompt is AgentPrompt.Input -> "回答后继续处理"
+        s.prompt is AgentPrompt.Takeover -> "你处理完后点继续"
+        s.liveText.isNotBlank() -> s.liveText
+        recent.isNotEmpty() -> "正在继续下一步"
+        else -> "正在准备…"
+    }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = agentCard(),
+        border = BorderStroke(1.dp, if (waiting) accent.copy(alpha = 0.45f) else agentLine()),
+        shadowElevation = if (waiting) 0.dp else 1.dp,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AgentStatusDot(waiting = waiting, stopping = stopping)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (waiting) accent else agentInk())
+                        Text(formatAgentElapsed(elapsed), fontSize = 11.5.sp, color = agentMuted())
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        subtitle, fontSize = 12.5.sp, lineHeight = 18.sp,
+                        color = if (waiting) accent.copy(alpha = 0.9f) else agentMuted(),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (recent.isNotEmpty()) {
+                    IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            if (expanded) "收起步骤" else "展开步骤",
+                            Modifier.size(20.dp), tint = agentMuted(),
+                        )
+                    }
+                }
+            }
+            if (expanded && recent.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                if (steps.size > recent.size) {
+                    Text("前面还有 ${steps.size - recent.size} 步", Modifier.padding(start = 22.dp, bottom = 4.dp), fontSize = 11.sp, color = agentMuted())
+                }
+                recent.forEachIndexed { idx, step ->
+                    AgentStepRow(
+                        text = step,
+                        current = idx == recent.lastIndex && !waiting && !stopping,
+                        last = idx == recent.lastIndex,
+                        accent = accent,
+                    )
+                }
+            }
+            if (s.canStop) {
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+                    Surface(onClick = { s.cancel() }, shape = CircleShape, color = agentField(), border = BorderStroke(1.dp, agentLine())) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Stop, null, Modifier.size(13.dp), tint = agentMuted())
+                            Spacer(Modifier.width(4.dp))
+                            Text("停止", fontSize = 12.sp, color = agentMuted(), fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentStatusDot(waiting: Boolean, stopping: Boolean) {
+    val color = when {
+        stopping -> agentMuted()
+        waiting -> agentWarn()
+        else -> agentAccent()
+    }
+    val t by rememberInfiniteTransition(label = "agentDot").animateFloat(
+        0f, 1f,
+        infiniteRepeatable(
+            tween(if (waiting) 900 else 1700, easing = if (waiting) FastOutSlowInEasing else LinearEasing),
+            if (waiting) RepeatMode.Reverse else RepeatMode.Restart,
+        ),
+        label = "agentDotT",
+    )
+    Canvas(Modifier.size(18.dp)) {
+        val r = 4.dp.toPx()
+        when {
+            stopping -> drawCircle(color.copy(alpha = 0.4f), radius = r + 2.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+            waiting -> drawCircle(color.copy(alpha = 0.32f * t), radius = r + 5.dp.toPx() * t, style = Stroke(1.5.dp.toPx()))
+            else -> drawCircle(color.copy(alpha = 0.5f * (1f - t)), radius = r + 6.dp.toPx() * t, style = Stroke(1.5.dp.toPx()))
+        }
+        drawCircle(color, radius = r)
+    }
+}
+
+@Composable
+private fun AgentStepRow(text: String, current: Boolean, last: Boolean, accent: Color) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Column(Modifier.width(12.dp).padding(start = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(5.dp))
+            if (current) {
+                val t by rememberInfiniteTransition(label = "stepDot").animateFloat(
+                    0.55f, 1f,
+                    infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                    label = "stepDotT",
+                )
+                Box(
+                    Modifier.size(7.dp)
+                        .graphicsLayer { alpha = t; scaleX = 0.85f + 0.15f * t; scaleY = 0.85f + 0.15f * t }
+                        .background(accent, CircleShape),
+                )
+            } else {
+                Box(Modifier.size(6.dp).background(if (last) accent else agentMuted().copy(alpha = 0.45f), CircleShape))
+            }
+            if (!last) Box(Modifier.padding(top = 2.dp).width(1.5.dp).weight(1f).background(agentLine()))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text,
+            Modifier.padding(bottom = if (last) 0.dp else 6.dp).weight(1f),
+            fontSize = 12.5.sp, lineHeight = 18.sp,
+            color = if (current) agentInk() else agentMuted(),
+            fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AgentDoneRow(summary: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.CheckCircle, null, Modifier.size(14.dp), tint = agentMuted())
+        Spacer(Modifier.width(5.dp))
+        Text(summary, fontSize = 11.5.sp, color = agentMuted())
+    }
 }
 
 /** 小U 执行中被 Mika 工具链拦住时的应用内交互卡：确认花钱/删除、回答问题、接手处理。 */

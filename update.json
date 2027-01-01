@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha93",
-  "title": "小U 0.1.0-alpha93 · 关于页头部排版回调",
-  "notes": "小U 0.1.0-alpha93 · 关于页头部排版回调\n1）「设置 → 关于」顶部恢复老样式：Logo 在左 → 小U → 版本号紧跟，箭头在最右，不再居中也不再把版本号甩到最右边留下大空白。\n2）「关于小U」页头同步：Logo 在左 → 小U + 版本号同一行 → 华中农业大学校园助手。\n3）联系渠道等其余内容与 alpha92 一致，未改动。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha93",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha93/xiaou-0.1.0-alpha93.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha93/xiaou-0.1.0-alpha93.apk",
+  "version": "0.1.0-alpha94",
+  "title": "小U 0.1.0-alpha94 · Personal Agent 等待态重做",
+  "notes": "小U 0.1.0-alpha94 · Personal Agent 等待态重做\n1）执行中不再只有一条进度线和灰字，改成任务卡：状态点 + 当前动作 + 实时计时 + 竖向步骤时间线 + 停止按钮。\n2）需要你确认、回答、接手时，卡片切换成橙色等待态，不再同时显示“正在处理”。\n3）顶栏小U头像忙时加思考光晕与旋转弧；完成后显示“已完成 · N 步 · 用时 X 秒”。\n4）点“停止”会真正取消这一轮，对话记为“已停止。”。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha94",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha94/xiaou-0.1.0-alpha94.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha94/xiaou-0.1.0-alpha94.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha93/xiaou-0.1.0-alpha93.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha93/xiaou-0.1.0-alpha93.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha94/xiaou-0.1.0-alpha94.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha94/xiaou-0.1.0-alpha94.apk"
   ],
-  "sha256": "5001906fac080f1f8efb5f72822f02539edcacda9a678760976c8ed5cd707c9f",
-  "sizeBytes": 32671428,
+  "sha256": "660b21287f308385dfbf6fd5a5e6b5d447bf8549c9978e92eb51e260338f5d91",
+  "sizeBytes": 32691908,
   "forced": false
 }

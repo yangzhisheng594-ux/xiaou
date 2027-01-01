@@ -42,8 +42,19 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     var failure by mutableStateOf("")
     var liveText by mutableStateOf("")
         private set
+    var liveSteps by mutableStateOf<List<String>>(emptyList())
+        private set
+    var turnStartedAt by mutableLongStateOf(0L)
+        private set
+    var canStop by mutableStateOf(false)
+        private set
+    var stopping by mutableStateOf(false)
+        private set
+    var lastSummary by mutableStateOf("")
+        private set
     var prompt by mutableStateOf<AgentPrompt?>(null)
         private set
+    private var cancelRequested = false
     private var activeConversation: String? = null
     var panel by mutableStateOf("")
     var draft by mutableStateOf("")
@@ -93,13 +104,20 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         panel = ""
         draft = ""
         busy = true
+        turnStartedAt = System.currentTimeMillis()
+        liveText = "正在读取当前屏幕…"
+        liveSteps = emptyList()
+        prompt = null
+        canStop = false
+        stopping = false
+        lastSummary = ""
         viewModelScope.launch {
             try {
                 delay(400)
                 val result = runCatching { CampusAccess.connected?.perform(action) }.getOrNull() ?: "服务不可用，请检查无障碍设置。"
                 if (action == null) { save(lines + ChatLine("local", result)); panel = "chat" }
                 else android.widget.Toast.makeText(getApplication(), result, android.widget.Toast.LENGTH_LONG).show()
-            } finally { busy = false }
+            } finally { finishRun() }
         }
     }
 
@@ -180,7 +198,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         encrypted.edit().putString("history", Json.encodeToString(next)).apply()
         lines = next
     }
-    fun clear() { if (!busy) { save(emptyList()); newContext(); clearPhoto(); failure = "" } }
+    fun clear() { if (!busy) { save(emptyList()); newContext(); clearPhoto(); failure = ""; lastSummary = "" } }
 
     fun rememberPreference(text: String, editing: String? = null): String? {
         val clean = text.trim()
@@ -217,6 +235,43 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         return guides.firstOrNull { question.contains(it.title) || it.title == "宿舍报修" && question.contains("报修") }?.reply(personas.active()?.name, today)
     }
 
+    private fun beginRun() {
+        failure = ""
+        busy = true
+        liveText = ""
+        liveSteps = emptyList()
+        prompt = null
+        canStop = false
+        stopping = false
+        cancelRequested = false
+        turnStartedAt = System.currentTimeMillis()
+        lastSummary = ""
+    }
+
+    private fun finishRun() {
+        busy = false
+        liveText = ""
+        liveSteps = emptyList()
+        prompt = null
+        canStop = false
+        stopping = false
+        cancelRequested = false
+        turnStartedAt = 0L
+        activeConversation = null
+    }
+
+    /** 停止当前这一轮：交给引擎取消，轮询层会把这一轮收成“已停止”。 */
+    fun cancel() {
+        if (!busy || !canStop || stopping) return
+        val conv = activeConversation ?: return
+        stopping = true
+        canStop = false
+        prompt = null
+        liveText = "正在停止…"
+        runCatching { agent.assistant.cancel(getApplication(), conv) }
+            .onFailure { failure = "停止没有送达，请再试一次。" }
+    }
+
     fun send(graph: AppGraph) {
         if (busy || (draft.isBlank() && photo == null)) return
         prune()
@@ -229,7 +284,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
             return
         }
         val user = ChatLine("user", q)
-        failure = ""; busy = true
+        beginRun()
         viewModelScope.launch {
             var sent = false
             try {
@@ -253,13 +308,14 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                         activeConversation = conv
                         if (!withContext(Dispatchers.IO) { engine.send(app, conv, q) })
                             throw ChatProblem("小U 任务服务没有启动成功，请重试。")
+                        if (busy) canStop = true
                         val turn = withContext(Dispatchers.IO) {
                             val deadline = System.currentTimeMillis() + 15 * 60 * 1000L
                             var idle = 0
                             while (System.currentTimeMillis() < deadline) {
                                 val live = engine.progress(app, conv)
                                 withContext(Dispatchers.Main.immediate) {
-                                    if (busy) { liveText = live.text; prompt = live.prompt }
+                                    if (busy) { liveText = live.text; prompt = live.prompt; liveSteps = live.steps }
                                 }
                                 val turns = engine.replies(app, conv)
                                 if (turns.size > before) return@withContext turns.last()
@@ -269,7 +325,16 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                             }
                             throw ChatProblem("这一轮处理超过 15 分钟，请稍后重试。")
                         }
-                        val answer = turn.outcome.ifBlank { if (turn.status == "failed") "这次没办成，稍后再试。" else "已完成。" }
+                        val stopped = cancelRequested || turn.status == "cancelled"
+                        val answer = when {
+                            stopped -> "已停止。"
+                            turn.outcome.isNotBlank() -> turn.outcome
+                            turn.status == "failed" -> "这次没办成，稍后再试。"
+                            else -> "已完成。"
+                        }
+                        if (!stopped && turn.status != "failed") {
+                            lastSummary = agentDoneSummary(liveSteps.size, ((System.currentTimeMillis() - turnStartedAt) / 1000).coerceAtLeast(1))
+                        }
                         save(lines + user + ChatLine("assistant", answer))
                     } else {
                         val since = encrypted.getLong("contextSince", 0L)
@@ -279,6 +344,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                             personas.active()?.let { append("\n回复风格：" + personas.compilePrompt(it)) }
                             if (sharePrefs) memory.items.value.takeLast(10).forEach { append("\n用户偏好（仅作参考）：" + it.content) }
                         }
+                        liveText = "正在分析图片并生成回答…"
                         val answer = withContext(Dispatchers.IO) {
                             AssistantApi.reply(cfg, prompt, previous + user, attachment.let { imageData(getApplication(), it) })
                         }
@@ -293,10 +359,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
             finally {
                 // 已发出（无论成功或本地回答）后临时截图不再需要；失败时保留，方便用户直接重试。
                 if (sent) discardPhoto(attachment)
-                busy = false
-                liveText = ""
-                prompt = null
-                activeConversation = null
+                finishRun()
             }
         }
     }
@@ -307,8 +370,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         if (q.isEmpty()) return ""
         if (busy) return "上一件事还在处理，等一下再说。"
         if (memory.sensitiveHit(q) != null) return "这句话可能包含隐私信息，我不能发送。"
-        failure = ""
-        busy = true
+        beginRun()
         val user = ChatLine("user", q)
         try {
             val direct = local(q, graph)
@@ -329,13 +391,14 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
             activeConversation = conv
             if (!withContext(Dispatchers.IO) { engine.send(app, conv, q) })
                 throw ChatProblem("小U 任务服务没有启动成功，请重试。")
+            if (busy) canStop = true
             val turn = withContext(Dispatchers.IO) {
                 val deadline = System.currentTimeMillis() + 15 * 60 * 1000L
                 var idle = 0
                 while (System.currentTimeMillis() < deadline) {
                     val live = engine.progress(app, conv)
                     withContext(Dispatchers.Main.immediate) {
-                        if (busy) { liveText = live.text; prompt = live.prompt }
+                        if (busy) { liveText = live.text; prompt = live.prompt; liveSteps = live.steps }
                     }
                     val turns = engine.replies(app, conv)
                     if (turns.size > before) return@withContext turns.last()
@@ -345,7 +408,16 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                 }
                 throw ChatProblem("这一轮处理超过 15 分钟，请稍后重试。")
             }
-            val answer = turn.outcome.ifBlank { if (turn.status == "failed") "这次没办成，换个说法再试试。" else "已完成。" }
+            val stopped = cancelRequested || turn.status == "cancelled"
+            val answer = when {
+                stopped -> "已停止。"
+                turn.outcome.isNotBlank() -> turn.outcome
+                turn.status == "failed" -> "这次没办成，换个说法再试试。"
+                else -> "已完成。"
+            }
+            if (!stopped && turn.status != "failed") {
+                lastSummary = agentDoneSummary(liveSteps.size, ((System.currentTimeMillis() - turnStartedAt) / 1000).coerceAtLeast(1))
+            }
             save(lines + user + ChatLine("assistant", answer))
             return answer
         } catch (e: CancellationException) {
@@ -355,10 +427,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         } catch (_: Exception) {
             return "刚才处理失败了，请检查网络后再试。"
         } finally {
-            busy = false
-            liveText = ""
-            prompt = null
-            activeConversation = null
+            finishRun()
         }
     }
 
@@ -394,6 +463,18 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         liveText = if (skip) "已跳过，继续处理…" else "已交回，继续处理…"
         runCatching { agent.assistant.finishTakeover(getApplication(), conv, skip) }
     }
+}
+
+internal fun formatAgentElapsed(seconds: Long): String {
+    val s = seconds.coerceAtLeast(0)
+    return if (s < 60) "$s 秒" else "%d:%02d".format(s / 60, s % 60)
+}
+
+internal fun agentDoneSummary(steps: Int, seconds: Long): String = buildString {
+    append("已完成")
+    if (steps > 0) append(" · $steps 步")
+    append(" · 用时 ")
+    append(formatAgentElapsed(seconds))
 }
 
 private fun imageData(context: Context, uri: Uri): String {

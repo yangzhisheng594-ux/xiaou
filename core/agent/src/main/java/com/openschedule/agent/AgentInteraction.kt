@@ -3,11 +3,12 @@ package com.openschedule.agent
 import android.content.Context
 import kotlinx.coroutines.flow.Flow
 
-/** 一次任务当前给界面看的实时状态：进行中的一句话，或正在等用户回答/确认/接管。 */
+/** 一次任务当前给界面看的实时状态：进行中的一句话、已经做过的步骤，或正在等用户回答/确认/接管。 */
 data class AgentProgress(
     val running: Boolean = false,
     val text: String = "",
     val prompt: AgentPrompt? = null,
+    val steps: List<String> = emptyList(),
 )
 
 sealed interface AgentPrompt {

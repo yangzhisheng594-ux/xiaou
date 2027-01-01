@@ -6,12 +6,14 @@ import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.model.Capabilities
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.chat.ui.deskActionSteps
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.connect
 import com.wangzan101.mika.task.ConfirmationCopy
 import com.wangzan101.mika.task.ConfirmationNotifier
 import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.task.TaskRun
+import com.wangzan101.mika.ui.ToolLabels
 
 /**
  * 把小U 自写的聊天面板接到 Mika 的 Agent 运行时上：
@@ -22,6 +24,7 @@ import com.wangzan101.mika.task.TaskRun
 object XiaouAgentBridge {
     private const val PREFS = "xiaou_agent_bridge"
     private const val KEY_CONVERSATION = "conversation"
+    private val toolLabels by lazy { ToolLabels() }
 
     private fun app(context: Context): MikaApp? = context.applicationContext as? MikaApp
 
@@ -122,7 +125,11 @@ object XiaouAgentBridge {
             }
             else -> Unit
         }
-        return XiaouProgress(running, text, kind, detail, options, taskWide)
+        val steps = runCatching {
+            deskActionSteps(run.activities.value, toolLabels::label) { pkg -> ConfirmationNotifier.appLabel(a, pkg) }
+                .map { it.text }
+        }.getOrDefault(emptyList())
+        return XiaouProgress(running, text, kind, detail, options, taskWide, steps)
     }
 
     fun confirm(context: Context, conversationId: String, choice: String) {
@@ -160,5 +167,6 @@ object XiaouAgentBridge {
         val detail: String = "",
         val options: List<String> = emptyList(),
         val taskWide: Boolean = false,
+        val steps: List<String> = emptyList(),
     )
 }
