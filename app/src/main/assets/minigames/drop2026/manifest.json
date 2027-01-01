@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "id": "youyou.newyear.drop2026",
-  "name": "雷霆战机甲",
-  "version": "2.1.0",
+  "name": "雷霆战舰",
+  "version": "2.2.0",
   "author": "小U官方",
   "entry": "index.html",
   "icon": "",
-  "description": "像素雷霆战舰：打爆挂科、G点1.0 等坏词，吃满绩回血、满分加火力；暴走为液体波浪充能，满能转金黄燃烧；通关后 7 秒战机离场演出",
+  "description": "像素雷霆战舰：打爆挂科、G点1.0 等坏词，吃满绩回血、满分加火力；暴走为液体波浪充能，满能整球像素烈焰；通关后 7 秒战机离场演出",
   "orientation": "portrait",
   "permissions": ["sound", "haptic", "score"],
   "network": false
