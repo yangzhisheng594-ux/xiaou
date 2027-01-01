@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -70,6 +72,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
@@ -86,6 +90,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.openschedule.BuildConfig
 import com.openschedule.R
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouBlue
@@ -191,7 +197,10 @@ internal fun AssistantOverlay(
     LaunchedEffect(s.panel) {
         if (s.panel.isEmpty()) { focusChat = false; fromChat = false; pokedHint = null }
     }
-    if (s.visible && !sheetMounted) {
+    val pocket = BuildConfig.ASSISTANT_FORM == "pocket"
+    val pocketChatOpen = pocket && s.panel == "chat"
+    val systemBallActive = pocket && s.outside.enabled && android.provider.Settings.canDrawOverlays(context)
+    if (s.visible && !sheetMounted && !pocketChatOpen && !systemBallActive) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(6.dp).padding(bottom = 76.dp)) {
             val w = constraints.maxWidth
             val h = constraints.maxHeight
@@ -286,7 +295,14 @@ internal fun AssistantOverlay(
             )
         }
     }
-    AssistantPanelHost(
+    if (pocketChatOpen) {
+        PocketInAppChatHost(
+            s = s,
+            graph = graph,
+            onDismiss = { fromChat = false; focusChat = false; s.panel = "" },
+            onSettings = { fromChat = true; s.panel = "model" },
+        )
+    } else AssistantPanelHost(
         panel = s.panel,
         focusOnOpen = focusChat,
         dock = dockBounds,
@@ -1043,5 +1059,285 @@ internal fun AgentPromptCard(prompt: AgentPrompt, s: AssistantState) {
                 }
             }
         }
+    }
+}
+
+/** 小U 悬浮对话卡片：ZZ Pocket 式悬浮窗和服务通知共用；在卡片内接着同一份对话记录继续聊。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PocketChatCard(
+    s: AssistantState,
+    graph: AppGraph,
+    onMinimize: () -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    dragModifier: Modifier = Modifier,
+    autoFocus: Boolean = false,
+    onEnableSystemBall: (() -> Unit)? = null,
+) {
+    val dark = LocalIsDarkTheme.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
+    val list = rememberLazyListState()
+    val focusRequester = remember { FocusRequester() }
+    val paper = if (dark) Color(0xF2161A21) else Color(0xF7FFFFFF)
+    val rim = if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFF1C1B18).copy(alpha = 0.08f)
+    val status = when {
+        s.busy && s.prompt != null -> "停下来，等你处理"
+        s.busy && s.liveSteps.isNotEmpty() -> "正在处理 · 第 ${s.liveSteps.size} 步"
+        s.busy -> "正在处理…"
+        s.config.url() == null -> "本机可查课表、公告和办事指南"
+        else -> "已接 ${s.config.model.ifBlank { "模型" }}"
+    }
+    val submit: () -> Unit = {
+        if (!s.busy) {
+            val command = s.draft.trim()
+            if (command.isNotEmpty()) {
+                if (command == "教小U") { s.draft = ""; s.panel = "skills" } else s.send(graph)
+            }
+        }
+    }
+    LaunchedEffect(s.lines.size, s.busy) { if (s.lines.isNotEmpty()) list.scrollToItem(s.lines.lastIndex) }
+    LaunchedEffect(autoFocus) {
+        if (!autoFocus) return@LaunchedEffect
+        delay(180)
+        runCatching { focusRequester.requestFocus() }
+        withFrameNanos { }
+        showKeyboardReliably(view) { keyboard?.show() }
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(26.dp),
+        color = paper,
+        border = BorderStroke(1.dp, rim),
+        shadowElevation = 18.dp,
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().then(dragModifier).padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(R.drawable.xiaou_brand),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(34.dp).clip(CircleShape).border(1.4.dp, XiaouBlue.copy(alpha = 0.55f), CircleShape),
+                    )
+                    if (s.busy) AgentAvatarHalo(waiting = s.prompt != null)
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("小U", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = agentInk())
+                    Text(
+                        status,
+                        fontSize = 11.sp,
+                        color = if (s.busy) (if (s.prompt != null) agentWarn() else agentAccent()) else agentMuted(),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = onSettings, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Tune, "模型设置", Modifier.size(18.dp), tint = agentMuted())
+                }
+                IconButton(onClick = onMinimize, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Remove, "最小化到悬浮球", Modifier.size(20.dp), tint = agentMuted())
+                }
+            }
+            if (onEnableSystemBall != null) {
+                Surface(
+                    onClick = onEnableSystemBall,
+                    shape = RoundedCornerShape(14.dp),
+                    color = agentChip(),
+                    border = BorderStroke(1.dp, agentLine()),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp),
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("开启系统悬浮球，退出小U也能接着聊", Modifier.weight(1f), fontSize = 12.sp, color = agentInk())
+                        Text("去开启 →", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = agentAccent())
+                    }
+                }
+            }
+            if (s.lines.isEmpty()) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text("今天想让我帮你做点什么？", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = agentInk())
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (s.config.url() == null) "先接一个模型，或直接问本机课表、公告" else "小U在悬浮窗里接着聊",
+                        fontSize = 12.sp, color = agentMuted(),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("今天有课吗", "本周课表", "查空教室", "最近有什么公告").forEach { q ->
+                            Surface(
+                                onClick = { if (!s.busy) { s.draft = q; s.send(graph) } },
+                                shape = CircleShape,
+                                color = agentChip(),
+                                border = BorderStroke(1.dp, agentLine()),
+                            ) {
+                                Text(q, Modifier.padding(horizontal = 11.dp, vertical = 7.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = agentInk())
+                            }
+                        }
+                    }
+                    if (s.config.url() == null) {
+                        Spacer(Modifier.height(12.dp))
+                        Surface(
+                            onClick = onSettings,
+                            shape = RoundedCornerShape(16.dp),
+                            color = agentCard(),
+                            border = BorderStroke(1.dp, agentLine()),
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("先接一个模型", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = agentInk())
+                                    Text("填好 API Key 就能开聊，推荐 DeepSeek", fontSize = 11.sp, color = agentMuted())
+                                }
+                                Text("去配置 →", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = agentAccent())
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxWidth().weight(1f).padding(horizontal = 14.dp).padding(top = 4.dp),
+                    state = list,
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(s.lines) { line ->
+                        val mine = line.role == "user" || line.role == "localUser"
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                            if (!mine) Row(verticalAlignment = Alignment.CenterVertically) {
+                                Image(
+                                    painter = painterResource(R.drawable.xiaou_brand),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(20.dp).clip(CircleShape).border(1.dp, XiaouBlue.copy(alpha = 0.45f), CircleShape),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (line.role == "local") "小U · 本机" else "小U · 联网", style = MaterialTheme.typography.labelSmall, color = agentMuted())
+                            }
+                            Surface(
+                                shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp),
+                                color = if (mine) agentUserBubble() else agentCard(),
+                                border = if (mine) null else BorderStroke(1.dp, agentLine()),
+                                shadowElevation = if (mine) 0.dp else 1.dp,
+                            ) {
+                                SelectionContainer {
+                                    Text(
+                                        line.text,
+                                        Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                                        fontSize = 14.sp,
+                                        color = if (mine) Color.White else agentInk(),
+                                        lineHeight = 21.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (s.busy) {
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.padding(horizontal = 12.dp)) { AgentRunCard(s) }
+            } else if (s.lastSummary.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Box(Modifier.padding(horizontal = 14.dp)) { AgentDoneRow(s.lastSummary) }
+            }
+            s.prompt?.let { prompt ->
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.padding(horizontal = 12.dp)) { AgentPromptCard(prompt, s) }
+            }
+            if (s.failure.isNotEmpty()) {
+                Text(s.failure, Modifier.padding(horizontal = 14.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Surface(
+                shape = CircleShape,
+                color = agentField(),
+                border = BorderStroke(1.dp, agentLine()),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(
+                        value = s.draft,
+                        onValueChange = { s.draft = it.take(6000) },
+                        modifier = Modifier.weight(1f).padding(vertical = 9.dp).focusRequester(focusRequester),
+                        textStyle = TextStyle(color = agentInk(), fontSize = 14.sp),
+                        cursorBrush = SolidColor(agentAccent()),
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submit(); keyboard?.hide() }),
+                        decorationBox = { inner ->
+                            if (s.draft.isEmpty()) Text("继续问小U…", color = agentMuted(), fontSize = 14.sp)
+                            inner()
+                        },
+                    )
+                    val canSend = s.draft.isNotBlank() || s.photo != null
+                    IconButton(
+                        onClick = { if (s.busy) s.cancel() else { submit(); keyboard?.hide() } },
+                        enabled = s.busy || canSend,
+                        modifier = Modifier.size(42.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (s.busy) agentWarn() else if (canSend) agentInk() else agentLine(),
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    if (s.busy) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
+                                    if (s.busy) "停止" else "发送",
+                                    Modifier.size(16.dp),
+                                    tint = if (s.busy || canSend) Color.White else agentMuted(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 小U 应用内的悬浮窗形态：点应用内悬浮球后不拉底部弹层，直接在页面中间浮起一张对话卡片。 */
+@Composable
+internal fun PocketInAppChatHost(s: AssistantState, graph: AppGraph, onDismiss: () -> Unit, onSettings: () -> Unit) {
+    val dark = LocalIsDarkTheme.current
+    val context = LocalContext.current
+    var overlayOk by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    LifecycleResumeEffect(Unit) {
+        val ok = android.provider.Settings.canDrawOverlays(context)
+        overlayOk = ok
+        if (ok && !s.outside.enabled) s.outside.change(true)
+        onPauseOrDispose { }
+    }
+    val needSystemBall = !(s.outside.enabled && overlayOk)
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val cardH = minOf(maxHeight * 0.66f, 600.dp, (maxHeight - 74.dp).coerceAtLeast(300.dp)).coerceAtLeast(300.dp)
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = if (dark) 0.44f else 0.28f))
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        )
+        PocketChatCard(
+            s = s,
+            graph = graph,
+            onMinimize = onDismiss,
+            onSettings = onSettings,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 54.dp, start = 12.dp, end = 12.dp).fillMaxWidth().height(cardH),
+            autoFocus = false,
+            onEnableSystemBall = if (needSystemBall) {
+                {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}"),
+                            ),
+                        )
+                    }
+                }
+            } else null,
+        )
     }
 }

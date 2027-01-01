@@ -24,6 +24,15 @@ import java.io.File
 import java.time.LocalDate
 
 internal class AssistantState(app: Application) : AndroidViewModel(app) {
+    companion object {
+        @Volatile private var instance: AssistantState? = null
+
+        /** 进程内唯一一份：小U 界面和悬浮窗服务共用同一份对话/任务状态。 */
+        fun shared(app: Application): AssistantState = instance ?: synchronized(this) {
+            instance ?: AssistantState(app).also { instance = it }
+        }
+    }
+
     private val agent: AgentPlatform = AgentHost.of(app)
     private val encrypted = securePreferences(app, "xiaou_agent_v1")
     private val prefs = app.getSharedPreferences("xiaou_floating", Context.MODE_PRIVATE)

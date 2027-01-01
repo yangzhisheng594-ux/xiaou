@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Toast
+import com.openschedule.BuildConfig
 import com.openschedule.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,14 +30,20 @@ internal class OutsideBall(private val app: OpenScheduleApp, private val prefs: 
     var enabled by mutableStateOf(prefs.getBoolean("outside", false) && Settings.canDrawOverlays(app))
         private set
     init {
-        scope.launch { app.foreground.visible.collect { visible ->
-            if (!visible && enabled) show() else hide()
-        } }
+        if (BuildConfig.ASSISTANT_FORM != "pocket") {
+            scope.launch { app.foreground.visible.collect { visible ->
+                if (!visible && enabled) show() else hide()
+            } }
+        }
     }
     fun change(enable: Boolean) {
         enabled = enable && Settings.canDrawOverlays(app)
         prefs.edit().putBoolean("outside", enabled).apply()
-        if (!enabled) hide()
+        if (BuildConfig.ASSISTANT_FORM == "pocket") {
+            if (enabled) PocketOverlayService.start(app) else PocketOverlayService.stop(app)
+        } else {
+            if (!enabled) hide()
+        }
     }
     fun hide() {
         view?.let { runCatching { wm.removeViewImmediate(it) } }

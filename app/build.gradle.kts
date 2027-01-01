@@ -38,8 +38,8 @@ android {
         minSdk = 29
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 132
-        versionName = "0.1.0-alpha95"
+        versionCode = 133
+        versionName = "0.1.0-alpha96"
         // 小游戏云服务地址（排行榜/投稿/联机），由 gradle.properties 的 xiaou.gameApiBase 注入；留空则相关入口隐藏
         buildConfigField("String", "GAME_API_BASE", "\"${(project.findProperty("xiaou.gameApiBase") as String?)?.trim().orEmpty()}\"")
         // 瘦身：只打真机在用的 arm64，去掉 x86/x86_64/armeabi-v7a 三套 .so（约 -158MB）
@@ -73,6 +73,22 @@ android {
             if (keystorePropertiesFile.isFile) {
                 signingConfig = signingConfigs.getByName("release")
             }
+        }
+    }
+
+    // 两版助手弹窗形态并行试用：sheet=岱宗盒子式底部弹层（沿用原包名，升级保留数据）；pocket=ZZ Pocket 式悬浮对话窗，独立包名可同装对比。
+    flavorDimensions += "assistantForm"
+    productFlavors {
+        create("sheet") {
+            dimension = "assistantForm"
+            versionNameSuffix = "-sheet"
+            buildConfigField("String", "ASSISTANT_FORM", "\"sheet\"")
+        }
+        create("pocket") {
+            dimension = "assistantForm"
+            applicationIdSuffix = ".pocket"
+            versionNameSuffix = "-pocket"
+            buildConfigField("String", "ASSISTANT_FORM", "\"pocket\"")
         }
     }
 

@@ -603,9 +603,7 @@ fun AppShell(
             }
         }
     }
-    val assistant = rememberedViewModel(AssistantState::class.java, "xiaou") {
-        AssistantState(context.applicationContext as android.app.Application)
-    }
+    val assistant = remember { AssistantState.shared(context.applicationContext as android.app.Application) }
     var showTasks by rememberSaveable { mutableStateOf(false) }
     var campusImmersive by remember { mutableStateOf(false) }
     var profileAllSettingsOpen by remember { mutableStateOf(false) }

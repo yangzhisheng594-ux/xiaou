@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.openschedule.BuildConfig
 import com.openschedule.core.data.PrivacyConsent
 import com.openschedule.core.model.ThemeMode
 import com.openschedule.core.ui.OpenScheduleTheme
@@ -32,6 +33,12 @@ class MainActivity : ComponentActivity() {
         }
 
         val graph = (application as OpenScheduleApp).graph
+        if (BuildConfig.ASSISTANT_FORM == "pocket") {
+            val prefs = getSharedPreferences("xiaou_floating", MODE_PRIVATE)
+            if (prefs.getBoolean("outside", false) && android.provider.Settings.canDrawOverlays(this)) {
+                PocketOverlayService.start(this)
+            }
+        }
 
         setContent {
             val settings by graph.settingsStore.settings.collectAsStateWithLifecycle()

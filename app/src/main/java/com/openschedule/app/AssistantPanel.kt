@@ -208,8 +208,8 @@ internal fun AssistantPanelHost(
             if (!visible) {
                 state.reset()
                 landed = false
-                // 从悬浮球点进对话：先只出输入框，和键盘一起升起，不先弹一整张 80% 白卡再等键盘。
-                val barOpen = focusOnOpen && panel == "chat"
+                // 岱宗盒子式底弹版：点悬浮球直接把 80% 对话弹层从底部弹出来，接着看上一条继续聊，不再先缩成单条输入胶囊。
+                val barOpen = false
                 collapsed = barOpen
                 hintShown = barOpen && collapsedHint.isNotEmpty()
                 if (barOpen) state.target = AssistantDetent.BAR
