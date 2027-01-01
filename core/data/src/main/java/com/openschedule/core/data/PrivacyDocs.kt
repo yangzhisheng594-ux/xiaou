@@ -10,7 +10,11 @@ object PrivacyDocs {
     const val AUTHOR = "友友校园 · 狮山百事通"
     const val FIRST_AUTHOR = "杨志胜"
     const val EFFECTIVE_DATE = "2027-01-01"
-    const val CONTACT = "微信公众号「狮山百事通」、邮箱 1562602410@qq.com、代码仓库 github.com/yangzhisheng594-ux/xiaou"
+    const val OFFICIAL_ACCOUNT = "狮山百事通"
+    const val EMAIL = "1562602410@qq.com"
+    const val REPO_URL = "https://github.com/yangzhisheng594-ux/xiaou"
+    const val REPO_LABEL = "github.com/yangzhisheng594-ux/xiaou"
+    const val CONTACT = "微信公众号「$OFFICIAL_ACCOUNT」、邮箱 $EMAIL、代码仓库 $REPO_LABEL"
 
     const val INTRO = "小U 是华中农业大学校园里的全能助手：课表、成绩、资料库、公告、教务与生活服务入口、小游戏和 AI 助手都装进一个 App。课表支持教务导入与考试自动入表；学堂聚齐华农常用校园入口与资料库；本地数据只保存在本机。"
     const val VISION = "让华农同学的四年校园生活装进一个 App：查课表、找资料、办事情，打开小U 就够了。团队会持续把校园里最麻烦的流程做成一键完成，把最常用的信息服务做得好用、开放、免费。"

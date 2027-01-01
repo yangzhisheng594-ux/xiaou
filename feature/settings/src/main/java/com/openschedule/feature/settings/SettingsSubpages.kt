@@ -19,13 +19,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Feedback
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.School
@@ -50,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -385,12 +389,12 @@ internal fun AboutSettingsContent(
     onOpenAboutApp: () -> Unit,
 ) {
     SettingsCard {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(role = Role.Button, onClick = onOpenAboutApp)
-                .padding(vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (profileLogoRes != null) {
                 Image(
@@ -398,29 +402,31 @@ internal fun AboutSettingsContent(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp)),
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(20.dp)),
                 )
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.height(12.dp))
             }
-            Text(
-                "小U",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "v$versionName",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "小U",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "v$versionName",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 
@@ -481,13 +487,15 @@ internal fun AboutSettingsContent(
 internal fun AboutAppContent(
     versionName: String,
     profileLogoRes: Int?,
+    onOpenUrl: (String) -> Unit,
+    onCopy: (label: String, text: String) -> Unit,
 ) {
     SettingsCard {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (profileLogoRes != null) {
                 Image(
@@ -495,21 +503,23 @@ internal fun AboutAppContent(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(18.dp)),
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(20.dp)),
                 )
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.height(12.dp))
             }
-            Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("小U", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    PrivacyDocs.SUBTITLE,
-                    style = MaterialTheme.typography.bodyMedium,
+                    "v$versionName",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Spacer(Modifier.height(2.dp))
             Text(
-                "v$versionName",
+                PrivacyDocs.SUBTITLE,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -545,8 +555,74 @@ internal fun AboutAppContent(
         AboutInfoLine("第一作者", PrivacyDocs.FIRST_AUTHOR)
         SettingsDivider()
         AboutInfoLine("团队分工", "团队成员共同参与开发、运营与维护")
+    }
+
+    SectionTitle("联系渠道")
+    SettingsCard {
+        AboutContactRow(
+            icon = Icons.Rounded.Forum,
+            tint = SettingsColors.Green,
+            label = "微信公众号",
+            value = PrivacyDocs.OFFICIAL_ACCOUNT,
+            onClick = { onCopy("公众号", PrivacyDocs.OFFICIAL_ACCOUNT) },
+            onCopy = { onCopy("公众号", PrivacyDocs.OFFICIAL_ACCOUNT) },
+        )
         SettingsDivider()
-        AboutInfoLine("联系渠道", PrivacyDocs.CONTACT)
+        AboutContactRow(
+            icon = Icons.Rounded.Mail,
+            tint = SettingsColors.Blue,
+            label = "邮箱",
+            value = PrivacyDocs.EMAIL,
+            onClick = { onOpenUrl("mailto:${PrivacyDocs.EMAIL}") },
+            onCopy = { onCopy("邮箱", PrivacyDocs.EMAIL) },
+        )
+        SettingsDivider()
+        AboutContactRow(
+            icon = Icons.Rounded.Code,
+            tint = SettingsColors.Indigo,
+            label = "代码仓库",
+            value = PrivacyDocs.REPO_LABEL,
+            onClick = { onOpenUrl(PrivacyDocs.REPO_URL) },
+            onCopy = { onCopy("仓库链接", PrivacyDocs.REPO_URL) },
+        )
+    }
+}
+
+@Composable
+private fun AboutContactRow(
+    icon: ImageVector,
+    tint: Color,
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsIcon(icon, tint)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = onCopy) {
+            Text("复制", style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

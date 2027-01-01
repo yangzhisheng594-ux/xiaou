@@ -413,6 +413,14 @@ fun SettingsScreen(
                         SettingsPage.ABOUT_APP -> AboutAppContent(
                             versionName = versionName,
                             profileLogoRes = profileLogoRes,
+                            onOpenUrl = { url -> openUrl(url) },
+                            onCopy = { label, text ->
+                                runCatching {
+                                    context.getSystemService(ClipboardManager::class.java)
+                                        ?.setPrimaryClip(ClipData.newPlainText(label, text))
+                                }
+                                scope.launch { snackbar.showSnackbar("已复制$label：$text") }
+                            },
                         )
 
                         SettingsPage.CREDITS -> CreditsSettingsContent(

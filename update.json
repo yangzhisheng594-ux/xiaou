@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha91",
-  "title": "小U 0.1.0-alpha91 · 安装包瘦身 50MB → 31MB",
-  "notes": "小U 0.1.0-alpha91 · 安装包瘦身 50MB → 31MB\n1）dex 改为压缩存储（classes.dex+classes2.dex 原 21.9MB 未压缩，压缩后约 10.2MB）。\n2）移除 ar/fa/ja/ko/ru/tr/ug/vi/es/pt 等多语言资源，只保留 zh/en：resources.arsc 7.47MB → 0.80MB。\n3）R8 加全量优化规则（-allowaccessmodification / -repackageclasses）。\n4）功能无删减：语音离线识别、OCR、插件、小游戏全部保留；无界面改动。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha91",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha91/xiaou-0.1.0-alpha91.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha91/xiaou-0.1.0-alpha91.apk",
+  "version": "0.1.0-alpha92",
+  "title": "小U 0.1.0-alpha92 · 关于页排版与联系渠道改版",
+  "notes": "小U 0.1.0-alpha92 · 关于页排版与联系渠道改版\n1）「设置 → 关于」顶部卡片改为居中排布：Logo 居中、小U + 版本号并排紧随其后，左右对称，不再左重右空。\n2）「关于小U」顶部同步改为居中样式（Logo / 小U + 版本号 / 华中农业大学校园助手）。\n3）联系渠道拆成三行独立条目，并新增「联系渠道」分组：\n   · 微信公众号「狮山百事通」：点整行或「复制」都复制公众号名，去微信搜索关注。\n   · 邮箱 1562602410@qq.com：点整行直接调起邮件应用，点「复制」复制邮箱。\n   · 代码仓库 github.com/yangzhisheng594-ux/xiaou：点整行直接跳浏览器打开，点「复制」复制链接。\n4）复制成功底部有提示；其余功能无改动。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha92",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha92/xiaou-0.1.0-alpha92.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha92/xiaou-0.1.0-alpha92.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha91/xiaou-0.1.0-alpha91.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha91/xiaou-0.1.0-alpha91.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha92/xiaou-0.1.0-alpha92.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha92/xiaou-0.1.0-alpha92.apk"
   ],
-  "sha256": "bd338c9035f338704d88ee74835cfc6b1a2c5ae54050af72ad51c33a1888a99b",
+  "sha256": "b6f3bd4545ec6c8bc4107aea74b8bccc0f68c4aadc1427d3696bdc3934afd193",
   "sizeBytes": 32671428,
   "forced": false
 }
