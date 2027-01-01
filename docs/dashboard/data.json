@@ -1,17 +1,23 @@
 {
- "generated": "2027-01-01 16:17",
+ "generated": "2027-01-02 03:14",
  "range": {
   "days": 30,
-  "since": "2026-12-03"
+  "since": "2026-12-04"
  },
  "usage": {
-  "totalDevices": 1,
+  "totalDevices": 2,
   "crashes": 109,
   "daily": [
    {
     "day": "2027-01-01",
     "dau": 1,
-    "launches": 4,
+    "launches": 18,
+    "activations": 1
+   },
+   {
+    "day": "2027-01-02",
+    "dau": 2,
+    "launches": 16,
     "activations": 1
    }
   ],
@@ -19,11 +25,33 @@
    {
     "day": "2027-01-01",
     "newDevices": 1,
+    "d1": 1,
+    "d1Rate": 100
+   },
+   {
+    "day": "2027-01-02",
+    "newDevices": 1,
     "d1": 0,
     "d1Rate": 0
    }
   ],
   "versions": [
+   {
+    "ver": "0.1.0-alpha95",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha94",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha93",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha92",
+    "devices": 1
+   },
    {
     "ver": "0.1.0-alpha90",
     "devices": 1
@@ -35,23 +63,51 @@
    {
     "ver": "0.1.0-alpha88",
     "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha103-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha102-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha102-pocket",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha101-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha101-pocket",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha100-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha100-pocket",
+    "devices": 1
    }
   ],
   "features": [
    {
     "name": "tab_timetable",
-    "users": 1,
-    "hits": 1
+    "users": 2,
+    "hits": 11
    },
    {
     "name": "tab_settings",
-    "users": 1,
-    "hits": 6
+    "users": 2,
+    "hits": 14
    },
    {
     "name": "tab_home",
-    "users": 1,
-    "hits": 7
+    "users": 2,
+    "hits": 34
    }
   ],
   "dailyCrashes": [
@@ -77,13 +133,41 @@
   "repo": "yangzhisheng594-ux/xiaou",
   "stars": 0,
   "forks": 0,
-  "apkDownloads": 36,
+  "apkDownloads": 52,
   "releases": [
+   {
+    "tag": "v0.1.0-alpha95",
+    "name": "小U 0.1.0-alpha95 · 助手文本聊天改走 Mika 前台",
+    "pub": "2027-01-01T10:08:23Z",
+    "dl": 3,
+    "size": 32691908
+   },
+   {
+    "tag": "v0.1.0-alpha94",
+    "name": "小U 0.1.0-alpha94 · Personal Agent 等待态重做",
+    "pub": "2027-01-01T09:23:48Z",
+    "dl": 2,
+    "size": 32691908
+   },
+   {
+    "tag": "v0.1.0-alpha93",
+    "name": "v0.1.0-alpha93",
+    "pub": "2027-01-01T08:41:42Z",
+    "dl": 4,
+    "size": 32671428
+   },
+   {
+    "tag": "v0.1.0-alpha92",
+    "name": "v0.1.0-alpha92",
+    "pub": "2027-01-01T08:18:33Z",
+    "dl": 4,
+    "size": 32671428
+   },
    {
     "tag": "v0.1.0-alpha91",
     "name": "v0.1.0-alpha91",
     "pub": "2027-01-01T08:10:22Z",
-    "dl": 0,
+    "dl": 3,
     "size": 32671428
    },
    {
@@ -216,13 +300,6 @@
     "tag": "runtime-v1",
     "name": "小U 运行环境（按需下载）",
     "pub": "2026-12-28T06:59:28Z",
-    "dl": 0,
-    "size": 0
-   },
-   {
-    "tag": "v0.1.0-alpha92",
-    "name": "v0.1.0-alpha92",
-    "pub": "",
     "dl": 0,
     "size": 0
    }
