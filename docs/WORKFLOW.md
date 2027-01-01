@@ -63,3 +63,43 @@ git worktree add D:\work\xiaou-<任务> -b agent/<任务> origin/main
 ## 反复修不好时的止损规则
 
 同一问题连续两轮没修好，不再换实现，先按四条根因排查并写结论：需求是否只是症状？哪里的事实源过期？缺少哪条门禁？隔离是否出错？结论写进 handoff 后再动手。
+
+## CI 门禁（待启用）
+
+`agent/alpha85-release` 已备好 workflow，但推送令牌（gh OAuth App）缺 `workflow` scope，GitHub 拒绝推送 `.github/workflows/`。启用方式二选一：给 gh 令牌补 `workflow` 权限（`gh auth refresh -s workflow`）后由任一窗口推送；或在 GitHub 网页端新建 `.github/workflows/android-ci.yml` 粘贴下内容。
+
+```yaml
+name: Android CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform and build-tools
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Compile, unit tests, lint, APK check
+        run: python3 scripts/verify_android.py
+```
