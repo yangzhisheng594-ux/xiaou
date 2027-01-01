@@ -784,6 +784,12 @@ fun AppShell(
                     settings = settings,
                     store = graph.timetableStore,
                     defaultShareName = campusAccount.displayName.ifBlank { campusAccount.username },
+                    campusAccountStore = graph.campusAccountStore,
+                    onCampusLoggedIn = {
+                        graph.nativePlugins.emitHostEvent(CampusAccountStore.EVENT_ACCOUNT_UPDATED)
+                        autoImportTimetable(true, true)
+                    },
+                    onCampusSyncRequested = { autoImportTimetable(true, true) },
                 )
             },
         ),

@@ -41,6 +41,7 @@ import com.openschedule.app.hop.rememberGameHaptics
 import com.openschedule.app.xiangqi.engine.EndReason
 import com.openschedule.app.xiangqi.engine.Side
 import com.openschedule.app.xiangqi.engine.XiangqiAi
+import com.openschedule.app.xiangqi.engine.XiangqiDifficulty
 import com.openschedule.app.xiangqi.engine.XiangqiGame
 import com.openschedule.app.xiangqi.engine.XiangqiStatus
 import com.openschedule.app.xiangqi.rules.Piece
@@ -78,6 +79,8 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     var selected by remember { mutableStateOf<Position?>(null) }
     var targets by remember { mutableStateOf<List<Position>>(emptyList()) }
     var aiMode by rememberSaveable { mutableStateOf(true) }
+    var difficultyName by rememberSaveable { mutableStateOf(XiangqiDifficulty.HARD.name) }
+    val difficulty = XiangqiDifficulty.entries.firstOrNull { it.name == difficultyName } ?: XiangqiDifficulty.HARD
     var thinking by remember { mutableStateOf(false) }
     var winRecorded by remember { mutableStateOf(false) }
     var wins by remember { mutableIntStateOf(prefs.getInt("xiangqi_wins", 0)) }
@@ -105,7 +108,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
             val started = System.nanoTime()
             delay(240)
             val s = game.snapshot()
-            val best = withContext(Dispatchers.Default) { XiangqiAi.findMove(s, Side.BLACK, 1100L) }
+            val best = withContext(Dispatchers.Default) { XiangqiAi.findMove(s, Side.BLACK, difficulty) }
             waitAiThink(started, 1250L)
             if (best != null && game.status() == XiangqiStatus.Playing && game.sideToMove == Side.BLACK) {
                 val captured = s.pieces[best.second.y][best.second.x] != Piece.EMPTY
@@ -157,7 +160,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     GameShell(
         "中国象棋",
         onBack,
-        if (aiMode) "人机对战 · 你执红先手，小U执黑应手；点自己的棋子，再点带提示点的落点"
+        if (aiMode) "人机对战 · ${difficulty.label} · 你执红先手，小U执黑应手；点自己的棋子，再点带提示点的落点"
         else "双人同屏 · 红先黑后；点自己的棋子，再点带提示点的落点",
         trailing = {
             TextButton({
@@ -195,6 +198,22 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
             FilterChip(selected = !aiMode, onClick = { if (aiMode) { aiMode = false; reset() } }, label = { Text("双人同屏") })
             if (GameCloud.enabled) {
                 FilterChip(selected = online, onClick = { online = true }, label = { Text("联机对战") })
+            }
+        }
+        if (aiMode) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                XiangqiDifficulty.entries.forEach { level ->
+                    FilterChip(
+                        selected = difficulty == level,
+                        onClick = {
+                            if (difficulty != level) {
+                                difficultyName = level.name
+                                reset()
+                            }
+                        },
+                        label = { Text(level.label) },
+                    )
+                }
             }
         }
         Row(Modifier.fillMaxWidth()) {

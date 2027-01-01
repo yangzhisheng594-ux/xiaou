@@ -66,7 +66,8 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
     var turn by remember { mutableIntStateOf(GOMOKU_XJTU) }
     var outcome by remember { mutableStateOf(GomokuOutcome.ONGOING) }
     var aiMode by rememberSaveable { mutableStateOf(true) }
-    var hard by rememberSaveable { mutableStateOf(false) }
+    var difficultyName by rememberSaveable { mutableStateOf(GomokuDifficulty.HARD.name) }
+    val difficulty = GomokuDifficulty.entries.firstOrNull { it.name == difficultyName } ?: GomokuDifficulty.HARD
     var thinking by remember { mutableStateOf(false) }
     var wins by remember { mutableIntStateOf(prefs.getInt("gomoku_wins", 0)) }
 
@@ -129,19 +130,22 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
         haptics.tick()
     }
 
-    LaunchedEffect(turn, version, aiMode, hard) {
+    LaunchedEffect(turn, version, aiMode, difficulty) {
         if (aiMode && turn == GOMOKU_SJTU && outcome == GomokuOutcome.ONGOING) {
             val started = System.nanoTime()
             thinking = true
             delay(220)
             val snapshot = board.copy()
-            val difficulty = if (hard) GomokuDifficulty.HARD else GomokuDifficulty.EASY
             val move = withContext(Dispatchers.Default) {
                 GomokuAi().findMove(
                     snapshot,
                     GOMOKU_SJTU,
                     difficulty,
-                    if (hard) TimeSource.Monotonic.markNow() + 1_200.milliseconds else null,
+                    if (difficulty.timeoutMillis > 0) {
+                        TimeSource.Monotonic.markNow() + difficulty.timeoutMillis.milliseconds
+                    } else {
+                        null
+                    },
                 )
             }
             waitAiThink(started, 950L)
@@ -177,9 +181,21 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
             if (GameCloud.enabled) {
                 FilterChip(online, { online = true }, { Text("联机对战") })
             }
-            if (aiMode) {
-                FilterChip(!hard, { if (hard) hard = false }, { Text("简单") })
-                FilterChip(hard, { if (!hard) hard = true }, { Text("困难") })
+        }
+        if (aiMode) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GomokuDifficulty.entries.forEach { level ->
+                    FilterChip(
+                        selected = difficulty == level,
+                        onClick = {
+                            if (difficulty != level) {
+                                difficultyName = level.name
+                                reset()
+                            }
+                        },
+                        label = { Text(level.label) },
+                    )
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

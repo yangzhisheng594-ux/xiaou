@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.app.games.GameCloud
 import com.openschedule.app.go.GoAi
+import com.openschedule.app.go.GoDifficulty
 import com.openschedule.app.go.GoGameState
 import com.openschedule.app.go.GoPhase
 import com.openschedule.app.go.GoPoint
@@ -62,6 +63,8 @@ internal fun GoGameScreen(onBack: () -> Unit) {
     val state = remember { GoGameState(9) }
     var version by remember { mutableIntStateOf(0) }
     var aiMode by rememberSaveable { mutableStateOf(true) }
+    var difficultyName by rememberSaveable { mutableStateOf(GoDifficulty.HARD.name) }
+    val difficulty = GoDifficulty.entries.firstOrNull { it.name == difficultyName } ?: GoDifficulty.HARD
     var thinking by remember { mutableStateOf(false) }
     var wins by remember { mutableIntStateOf(prefs.getInt("go_wins", 0)) }
 
@@ -91,7 +94,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
             val started = System.nanoTime()
             delay(220)
             val snapshot = state.board.deepCopy()
-            val move = withContext(Dispatchers.Default) { GoAi.findMove(snapshot, Stone.WHITE) }
+            val move = withContext(Dispatchers.Default) { GoAi.findMove(snapshot, Stone.WHITE, difficulty = difficulty) }
             waitAiThink(started, 900L)
             if (state.phase == GoPhase.PLAYING && state.turn == Stone.WHITE) {
                 val before = state.board.lastMove
@@ -115,8 +118,13 @@ internal fun GoGameScreen(onBack: () -> Unit) {
 
     LaunchedEffect(phase) {
         if (phase == GoPhase.FINISHED) {
-            GameSound.play(Sfx.TADA, 0.8f)
-            haptics.success()
+            if (state.result != null) {
+                GameSound.play(Sfx.TADA, 0.8f)
+                haptics.success()
+            } else {
+                GameSound.play(Sfx.SAD_TROMBONE, 0.65f)
+                haptics.error()
+            }
         }
     }
 
@@ -154,7 +162,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
     GameShell(
         "围棋 · 9 路",
         onBack,
-        if (aiMode) "人机对战 · 你执黑先手，小U执白；中国规则数子（黑贴 3.75 子）"
+        if (aiMode) "人机对战 · ${difficulty.label} · 你执黑先手，小U执白；中国规则数子（黑贴 3.75 子）"
         else "双人同屏 · 中国规则数子（黑贴 3.75 子）；连续两次虚手后点死子数子",
         trailing = { TextButton({ reset() }) { Text("重开") } },
     ) {
@@ -163,6 +171,22 @@ internal fun GoGameScreen(onBack: () -> Unit) {
             FilterChip(selected = !aiMode, onClick = { if (aiMode) { aiMode = false; reset() } }, label = { Text("双人同屏") })
             if (GameCloud.enabled) {
                 FilterChip(selected = online, onClick = { online = true }, label = { Text("联机对战") })
+            }
+        }
+        if (aiMode) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GoDifficulty.entries.forEach { level ->
+                    FilterChip(
+                        selected = difficulty == level,
+                        onClick = {
+                            if (difficulty != level) {
+                                difficultyName = level.name
+                                reset()
+                            }
+                        },
+                        label = { Text(level.label) },
+                    )
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -275,8 +299,6 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                 TextButton({
                     state.resign(if (aiMode) Stone.BLACK else state.turn)
                     version++
-                    GameSound.play(Sfx.SAD_TROMBONE, 0.65f)
-                    haptics.error()
                 }, enabled = !thinking) { Text(if (aiMode) "认输" else "当前方认输") }
             }
             GoPhase.SCORING -> Button({ state.confirmScore(); version++ }, Modifier.fillMaxWidth()) { Text("确认数子") }

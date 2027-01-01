@@ -75,6 +75,10 @@ class GoBoard(val size: Int, seed: Long = 0xC0FFEE_5A17L) {
 
     fun inBounds(x: Int, y: Int) = x in 0 until size && y in 0 until size
 
+    fun emptyCount(): Int = cells.count { it == Stone.EMPTY }
+
+    fun isFull(): Boolean = emptyCount() == 0
+
     fun stoneAt(x: Int, y: Int): Stone = cells[index(x, y)]
 
     fun snapshotCells(): List<Stone> = cells.toList()

@@ -81,6 +81,7 @@ import com.openschedule.app.newyear.portraitOf
 import com.openschedule.app.newyear.portraitVerdict
 import com.openschedule.app.newyear.shouldAutoFlip
 import com.openschedule.app.newyear.timetableMaxWeek
+import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.TimetableStore
 import com.openschedule.core.model.AppSettings
 import com.openschedule.core.model.Course
@@ -99,7 +100,9 @@ import io.github.dzhz.ui.surface.ContinuousCapsule
 import io.github.dzhz.ui.surface.rememberRimTouch
 import io.github.dzhz.ui.surface.softRim
 import io.github.dzhz.ui.surface.trackRimTouch
+import com.openschedule.feature.settings.CampusLoginSheet
 import com.openschedule.feature.timetable.CourseEditorSheet
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -216,6 +219,9 @@ internal fun XiaouTimetablePage(
     settings: AppSettings,
     store: TimetableStore,
     defaultShareName: String = "",
+    campusAccountStore: CampusAccountStore? = null,
+    onCampusLoggedIn: () -> Unit = {},
+    onCampusSyncRequested: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -268,6 +274,9 @@ internal fun XiaouTimetablePage(
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailId by rememberSaveable(table.id) { mutableStateOf<String?>(null) }
+    var loginSheetOpen by rememberSaveable { mutableStateOf(false) }
+    val campusAccount = campusAccountStore?.account?.collectAsStateWithLifecycle()?.value
+    val campusAuthorized = campusAccount?.isAuthorized == true
 
     // ── 狮山欢乐节特别版：2026 翻成 2027 的整页 3D 翻面 + 跨年分享卡（烟花由 App 打开时自动触发） ──
     val newYearPrefs = remember { context.getSharedPreferences("xiaou_newyear", Context.MODE_PRIVATE) }
@@ -409,7 +418,13 @@ internal fun XiaouTimetablePage(
                                 onSelectDay = { selectedDayIso = it },
                             )
                             if (table.courses.isEmpty()) {
-                                EmptyTimetable(onAdd = { editingId = null; editorOpen = true })
+                                EmptyTimetable(
+                                    campusAuthorized = campusAuthorized,
+                                    onLoginOrSync = {
+                                        if (campusAuthorized) onCampusSyncRequested() else loginSheetOpen = true
+                                    },
+                                    onAdd = { editingId = null; editorOpen = true },
+                                )
                             } else {
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingNavSpace.current + 24.dp)) {
                                     Surface(
@@ -576,6 +591,15 @@ internal fun XiaouTimetablePage(
                 },
         )
     }
+
+    if (loginSheetOpen && campusAccountStore != null) {
+        CampusLoginSheet(
+            store = campusAccountStore,
+            onDismiss = { loginSheetOpen = false },
+            onChanged = {},
+            onLoggedIn = onCampusLoggedIn,
+        )
+    }
 }
 
 @Composable
@@ -675,7 +699,11 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyTimetable(onAdd: () -> Unit) {
+private fun EmptyTimetable(
+    campusAuthorized: Boolean,
+    onLoginOrSync: () -> Unit,
+    onAdd: () -> Unit,
+) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -686,16 +714,32 @@ private fun EmptyTimetable(onAdd: () -> Unit) {
         Text("还没有课程", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(6.dp))
         Text(
-            "不登录也能用，手动添加就行",
+            if (campusAuthorized) "已登录教务，直接同步课程和考试；也可以手动添加"
+            else "登录教务可自动导入课程和考试；没有学号/密码也可以手动添加",
             fontSize = 14.sp,
+            textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Button(
-            onClick = onAdd, shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text("手动添加课程", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            onClick = onLoginOrSync,
+            shape = CircleShape,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Icon(Icons.Rounded.School, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (campusAuthorized) "从教务同步课表" else "登录教务导入课表", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onAdd,
+            shape = CircleShape,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("手动添加课表", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

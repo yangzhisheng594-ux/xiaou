@@ -115,7 +115,13 @@ class GoGameState(size: Int) {
         board.pass()
         turn = turn.opponent()
         version++
-        if (board.consecutivePasses >= 2) phase = GoPhase.SCORING
+        if (board.consecutivePasses >= 2) {
+            phase = GoPhase.SCORING
+            // 棋盘已下满，或双方都没有任何合法落点：不再让用户手动点死子，直接数子判胜负。
+            if (board.isFull() || (!board.hasLegalMove(Stone.BLACK) && !board.hasLegalMove(Stone.WHITE))) {
+                confirmScore()
+            }
+        }
     }
 
     /** 轮到的一方无处可下就替他虚手，免得终盘卡住；两边都无处可下时自然进入数子。 */
@@ -181,7 +187,6 @@ class GoGameState(size: Int) {
         result = r
         winner = r.winner
         phase = GoPhase.FINISHED
-        GameSound.play(Sfx.TADA)
         return r
     }
 
@@ -189,7 +194,6 @@ class GoGameState(size: Int) {
     fun resign(by: Stone) {
         winner = by.opponent()
         phase = GoPhase.FINISHED
-        GameSound.play(Sfx.SAD_TROMBONE, 0.8f)
     }
 }
 

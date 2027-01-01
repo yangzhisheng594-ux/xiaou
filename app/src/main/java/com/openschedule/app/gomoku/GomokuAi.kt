@@ -13,15 +13,22 @@ import kotlin.time.TimeMark
  * 出来的 ThreatUtils/Move，剥离成本比重写还高，这里的 negamax + 置换表是重新写的，
  * 不能算「并入」blackstone 的代码，THIRD_PARTY_NOTICES.gomoku.md 里也不这么写。
  *
- * 三档只是「搜多深、给多久」的区别，共用同一套评估与搜索代码：
- * - 简单：不搜索，只看一步的贪心分 + 一点随机，好让新手也能赢。
- * - 困难：候选点裁剪到已有棋子周围 2 格内、按启发分取前 12 个，alpha-beta 搜 4 层。
- * - 地狱：同上但搜 6 层，另外挂一张 Zobrist 置换表省掉重复局面的计算。
+ * 四档只是「搜多深、给多久、随机扰动多大」的区别，共用同一套评估与搜索代码：
+ * - 简单：不搜索，只看一步的贪心分 + 较多随机，好让新手也能赢。
+ * - 中等：候选点裁剪后 alpha-beta 搜 2 层，带少量随机。
+ * - 难：候选点裁剪到已有棋子周围 2 格内、按启发分取前 12 个，alpha-beta 搜 4 层。
+ * - 困难：同上但搜 6 层，另外挂一张 Zobrist 置换表省掉重复局面的计算。
  */
-enum class GomokuDifficulty(val label: String, val searchDepth: Int, val timeoutMillis: Long) {
-    EASY("简单", 0, 0),
-    HARD("困难", 4, 1_000),
-    HELL("地狱", 6, 3_000),
+enum class GomokuDifficulty(
+    val label: String,
+    val searchDepth: Int,
+    val timeoutMillis: Long,
+    val noiseSpread: Int,
+) {
+    EASY("简单", 0, 0, 24),
+    MEDIUM("中等", 2, 500, 8),
+    HARD("难", 4, 1_000, 2),
+    EXPERT("困难", 6, 2_500, 0),
 }
 
 /** 搜索用完给定时间片仍未收敛时抛出，外层拿当前迭代深度里已经算出的最佳着法兜底。 */
@@ -55,8 +62,11 @@ class GomokuAi(private val random: Random = Random.Default) {
         if (mustBlock != null) return mustBlock
 
         return when (difficulty) {
-            GomokuDifficulty.EASY -> easyMove(board, aiPlayer, human)
-            GomokuDifficulty.HARD, GomokuDifficulty.HELL -> searchMove(board, aiPlayer, human, difficulty, deadline)
+            GomokuDifficulty.EASY -> easyMove(board, aiPlayer, human, difficulty.noiseSpread)
+            GomokuDifficulty.MEDIUM,
+            GomokuDifficulty.HARD,
+            GomokuDifficulty.EXPERT,
+            -> searchMove(board, aiPlayer, human, difficulty, deadline)
         }
     }
 
@@ -75,14 +85,14 @@ class GomokuAi(private val random: Random = Random.Default) {
     }
 
     /** 简单档：贪心只看一步，进攻分（自己连子）和防守分（堵对方）取最大，再加点随机噪声。 */
-    private fun easyMove(board: GomokuBoard, ai: Int, human: Int): Pair<Int, Int> {
+    private fun easyMove(board: GomokuBoard, ai: Int, human: Int, noiseSpread: Int): Pair<Int, Int> {
         val candidates = candidateMoves(board, ai)
         var best = candidates.first()
         var bestScore = Int.MIN_VALUE
         for (move in candidates) {
             val offense = pointScore(board, move.first, move.second, ai)
             val defense = pointScore(board, move.first, move.second, human)
-            val noise = random.nextInt(0, 20)
+            val noise = random.nextInt(0, noiseSpread + 1)
             val score = max(offense, defense) + noise
             if (score > bestScore) {
                 bestScore = score
@@ -99,7 +109,7 @@ class GomokuAi(private val random: Random = Random.Default) {
         difficulty: GomokuDifficulty,
         deadline: TimeMark?,
     ): Pair<Int, Int> {
-        val table = if (difficulty == GomokuDifficulty.HELL) HashMap<Long, TranspositionEntry>() else null
+        val table = if (difficulty == GomokuDifficulty.EXPERT) HashMap<Long, TranspositionEntry>() else null
         var zobrist = if (table != null) ZobristTable.hashOf(board) else 0L
 
         var candidates = candidateMoves(board, ai)

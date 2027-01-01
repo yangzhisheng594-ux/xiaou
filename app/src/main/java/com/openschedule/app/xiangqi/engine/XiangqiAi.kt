@@ -6,6 +6,20 @@ import com.openschedule.app.xiangqi.rules.Piece
 import com.openschedule.app.xiangqi.rules.Position
 import com.openschedule.app.xiangqi.rules.Rule
 import kotlin.math.abs
+import kotlin.random.Random
+
+/** 四档人机强度：逐档加深搜索，低档在靠前着法里保留随机选择。 */
+enum class XiangqiDifficulty(
+    val label: String,
+    val maxDepth: Int,
+    val timeMs: Long,
+    val topChoices: Int,
+) {
+    EASY("简单", 1, 250L, 5),
+    MEDIUM("中等", 2, 550L, 3),
+    HARD("难", 3, 1_050L, 1),
+    EXPERT("困难", 4, 1_600L, 1),
+}
 
 /** 人机象棋：负极大 + Alpha-Beta，带时间上限，保证低端机也不会卡死。 */
 object XiangqiAi {
@@ -16,7 +30,15 @@ object XiangqiAi {
 
     private var nodes = 0
 
-    fun findMove(snapshot: XiangqiSnapshot, side: Side, timeMs: Long = 1200L): Pair<Position, Position>? {
+    fun findMove(snapshot: XiangqiSnapshot, side: Side, timeMs: Long = 1200L): Pair<Position, Position>? =
+        findMove(snapshot, side, XiangqiDifficulty.HARD, timeMs)
+
+    fun findMove(
+        snapshot: XiangqiSnapshot,
+        side: Side,
+        difficulty: XiangqiDifficulty,
+        timeMsOverride: Long? = null,
+    ): Pair<Position, Position>? {
         val board = Board().apply {
             clear()
             for (y in 0 until Board.BOARD_PIECE_HEIGHT) {
@@ -30,33 +52,41 @@ object XiangqiAi {
         if (rootMoves.isEmpty()) return null
         if (rootMoves.size == 1) return rootMoves[0].fromPosition!! to rootMoves[0].toPosition!!
 
+        val timeMs = timeMsOverride ?: difficulty.timeMs
         val deadline = System.nanoTime() + timeMs * 1_000_000L
         var bestMove = rootMoves.first()
         var bestScore = -INF
+        var lastScored: List<Pair<Move, Int>> = emptyList()
         nodes = 0
-        for (depth in 1..3) {
+        for (depth in 1..difficulty.maxDepth) {
             try {
                 val ordered = orderMoves(board, rootMoves)
-                var curBest = ordered.first()
-                var curScore = -INF
                 var alpha = -INF
+                val scored = ArrayList<Pair<Move, Int>>(ordered.size)
                 for (m in ordered) {
                     val child = applyMove(board, m)
                     val score = -negamax(child, side.opposite, depth - 1, -INF, -alpha, deadline, 1)
-                    if (score > curScore) {
-                        curScore = score
-                        curBest = m
-                    }
+                    scored.add(m to score)
                     if (score > alpha) alpha = score
                 }
-                bestMove = curBest
-                bestScore = curScore
+                val sorted = scored.sortedByDescending { it.second }
+                lastScored = sorted
+                bestMove = sorted.first().first
+                bestScore = sorted.first().second
                 if (bestScore > MATE / 2) break
             } catch (_: SearchTimeout) {
                 break
             }
         }
-        return bestMove.fromPosition!! to bestMove.toPosition!!
+        val chosen = if (difficulty.topChoices > 1 && lastScored.size > 1) {
+            val pool = lastScored.take(difficulty.topChoices.coerceAtMost(lastScored.size))
+            // 用局面哈希固定种子：同一局面结果可复现，不同局面会自然换着下。
+            val rng = Random(snapshot.hashCode() * 31 + side.ordinal)
+            pool[rng.nextInt(pool.size)].first
+        } else {
+            bestMove
+        }
+        return chosen.fromPosition!! to chosen.toPosition!!
     }
 
     private fun negamax(

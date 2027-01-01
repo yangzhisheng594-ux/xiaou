@@ -232,7 +232,7 @@ internal fun CampusAccountSettingsCard(
 /** 华农统一登录只支持学号密码；短信仅在密码登录触发二次验证时出现。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CampusLoginSheet(
+fun CampusLoginSheet(
     store: CampusAccountStore,
     onDismiss: () -> Unit,
     onChanged: () -> Unit,
