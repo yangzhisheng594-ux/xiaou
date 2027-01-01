@@ -1,5 +1,6 @@
 package com.openschedule.app
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -41,6 +42,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,7 +92,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.openschedule.BuildConfig
 import com.openschedule.R
 import com.openschedule.core.ui.LocalIsDarkTheme
@@ -199,8 +200,7 @@ internal fun AssistantOverlay(
     }
     val pocket = BuildConfig.ASSISTANT_FORM == "pocket"
     val pocketChatOpen = pocket && s.panel == "chat"
-    val systemBallActive = pocket && s.outside.enabled && android.provider.Settings.canDrawOverlays(context)
-    if (s.visible && !sheetMounted && !pocketChatOpen && !systemBallActive) {
+    if (s.visible && !sheetMounted && !pocketChatOpen) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(6.dp).padding(bottom = 76.dp)) {
             val w = constraints.maxWidth
             val h = constraints.maxHeight
@@ -1073,7 +1073,6 @@ internal fun PocketChatCard(
     modifier: Modifier = Modifier,
     dragModifier: Modifier = Modifier,
     autoFocus: Boolean = false,
-    onEnableSystemBall: (() -> Unit)? = null,
 ) {
     val dark = LocalIsDarkTheme.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -1140,21 +1139,7 @@ internal fun PocketChatCard(
                     Icon(Icons.Rounded.Tune, "模型设置", Modifier.size(18.dp), tint = agentMuted())
                 }
                 IconButton(onClick = onMinimize, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Remove, "最小化到悬浮球", Modifier.size(20.dp), tint = agentMuted())
-                }
-            }
-            if (onEnableSystemBall != null) {
-                Surface(
-                    onClick = onEnableSystemBall,
-                    shape = RoundedCornerShape(14.dp),
-                    color = agentChip(),
-                    border = BorderStroke(1.dp, agentLine()),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp),
-                ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("开启系统悬浮球，退出小U也能接着聊", Modifier.weight(1f), fontSize = 12.sp, color = agentInk())
-                        Text("去开启 →", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = agentAccent())
-                    }
+                    Icon(Icons.Rounded.Remove, "收回悬浮球", Modifier.size(20.dp), tint = agentMuted())
                 }
             }
             if (s.lines.isEmpty()) {
@@ -1299,45 +1284,71 @@ internal fun PocketChatCard(
     }
 }
 
-/** 小U 应用内的悬浮窗形态：点应用内悬浮球后不拉底部弹层，直接在页面中间浮起一张对话卡片。 */
+/**
+ * 小U 应用内悬浮窗形态（参考智在郑大 AssistantBall + MorphAssistantWindow）：
+ * 悬浮球停在页面上时可直接拖动；点开后从球的位置弹性放大成一张悬浮对话卡，
+ * 收回/点空白处时按原路缩回球的位置，全程不申请系统悬浮窗权限。
+ */
 @Composable
 internal fun PocketInAppChatHost(s: AssistantState, graph: AppGraph, onDismiss: () -> Unit, onSettings: () -> Unit) {
     val dark = LocalIsDarkTheme.current
-    val context = LocalContext.current
-    var overlayOk by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
-    LifecycleResumeEffect(Unit) {
-        val ok = android.provider.Settings.canDrawOverlays(context)
-        overlayOk = ok
-        if (ok && !s.outside.enabled) s.outside.change(true)
-        onPauseOrDispose { }
+    var closing by remember { mutableStateOf(false) }
+    val morph = remember { Animatable(0f) }
+    val close: () -> Unit = { if (!closing) closing = true }
+    LaunchedEffect(closing) {
+        if (closing) {
+            runCatching { morph.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 520f)) }
+            onDismiss()
+        } else {
+            morph.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 360f))
+        }
     }
-    val needSystemBall = !(s.outside.enabled && overlayOk)
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        val cardH = minOf(maxHeight * 0.66f, 600.dp, (maxHeight - 74.dp).coerceAtLeast(300.dp)).coerceAtLeast(300.dp)
+        val density = LocalDensity.current
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        val ballPx = with(density) { s.size.dp.toPx() }
+        val topPx = with(density) { 48.dp.toPx() }
+        val edgePx = with(density) { 6.dp.toPx() }
+        val bottomGapPx = with(density) { 76.dp.toPx() }
+        val cardH = minOf(maxHeight * 0.68f, 620.dp, (maxHeight - 62.dp).coerceAtLeast(300.dp)).coerceAtLeast(300.dp)
+        val cardHPx = with(density) { cardH.toPx() }
+        // 球心位置（与 AssistantOverlay 里悬浮球的容器内边距和落点一致）
+        val areaW = (wPx - edgePx * 2f).coerceAtLeast(1f)
+        val areaH = (hPx - edgePx - bottomGapPx).coerceAtLeast(1f)
+        val ballCx = edgePx + (areaW - ballPx) * s.x + ballPx / 2f
+        val ballCy = edgePx + (areaH - ballPx) * s.y + ballPx / 2f
+        val cardCenterX = wPx / 2f
+        val cardCenterY = topPx + cardHPx / 2f
+        val m = morph.value
+        // 遮罩跟着窗口一起淡入淡出；智在郑大是轻遮罩，不压黑整页
         Box(
             Modifier.fillMaxSize()
-                .background(Color.Black.copy(alpha = if (dark) 0.44f else 0.28f))
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+                .background(Color.Black.copy(alpha = (if (dark) 0.42f else 0.24f) * m))
+                .pointerInput(closing) { detectTapGestures { if (!closing) close() } },
         )
-        PocketChatCard(
-            s = s,
-            graph = graph,
-            onMinimize = onDismiss,
-            onSettings = onSettings,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 54.dp, start = 12.dp, end = 12.dp).fillMaxWidth().height(cardH),
-            autoFocus = false,
-            onEnableSystemBall = if (needSystemBall) {
-                {
-                    runCatching {
-                        context.startActivity(
-                            Intent(
-                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                android.net.Uri.parse("package:${context.packageName}"),
-                            ),
-                        )
-                    }
-                }
-            } else null,
-        )
+        Box(
+            Modifier.align(Alignment.TopCenter)
+                .padding(top = 48.dp, start = 12.dp, end = 12.dp)
+                .fillMaxWidth()
+                .height(cardH)
+                .graphicsLayer {
+                    val scale = 0.16f + 0.84f * m
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = (ballCx - cardCenterX) * (1f - m)
+                    translationY = (ballCy - cardCenterY) * (1f - m)
+                    alpha = m.coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin.Center
+                },
+        ) {
+            PocketChatCard(
+                s = s,
+                graph = graph,
+                onMinimize = close,
+                onSettings = onSettings,
+                autoFocus = false,
+            )
+        }
     }
 }

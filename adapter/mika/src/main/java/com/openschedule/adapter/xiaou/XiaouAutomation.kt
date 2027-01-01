@@ -1,4 +1,4 @@
-package com.openschedule.adapter.mika
+package com.openschedule.adapter.xiaou
 
 import android.Manifest
 import android.content.Context
@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class MikaAutomation(context: Context) : AutomationAccess {
+class XiaouAutomation(context: Context) : AutomationAccess {
     private val app = context.applicationContext
     private val monitor = SystemStatusMonitor(app, PhoneServices.of(app).shellControl)
     private val sandboxState = SandboxState.get(app)

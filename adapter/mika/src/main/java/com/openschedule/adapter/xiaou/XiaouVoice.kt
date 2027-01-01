@@ -1,4 +1,4 @@
-package com.openschedule.adapter.mika
+package com.openschedule.adapter.xiaou
 
 import android.content.Context
 import com.openschedule.agent.AgentVoice
@@ -11,7 +11,7 @@ import com.wangzan101.mika.voice.SpeechFailure
 import kotlinx.coroutines.flow.map
 
 /** 把 Mika 的语音输入（系统识别 / 离线语音包 / 服务商转写）接成小U 的语音端口。 */
-class MikaVoice(context: Context) : AgentVoice {
+class XiaouVoice(context: Context) : AgentVoice {
     private val app = context.applicationContext as MikaApp
 
     override fun available(context: Context): Boolean = runCatching { app.voice.spec() !is SpeechEngineSpec.Unavailable }.getOrDefault(false)

@@ -1,4 +1,4 @@
-package com.openschedule.adapter.mika
+package com.openschedule.adapter.xiaou
 
 import android.content.Context
 import com.openschedule.agent.AgentPersona
@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
 
-class MikaPersona(context: Context) : AgentPersona {
+class XiaouPersona(context: Context) : AgentPersona {
     private val store = PersonaStore(File(context.filesDir, "persona").apply { mkdirs() })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

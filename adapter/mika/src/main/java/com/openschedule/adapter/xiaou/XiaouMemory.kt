@@ -1,4 +1,4 @@
-package com.openschedule.adapter.mika
+package com.openschedule.adapter.xiaou
 
 import android.content.Context
 import com.openschedule.agent.AgentMemory
@@ -21,7 +21,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
-class MikaMemory(context: Context) : AgentMemory {
+class XiaouMemory(context: Context) : AgentMemory {
     private val prefs = securePreferences(context, "xiaou_agent_v1")
     private val store = MemoryStore(object : MemoryPersistence {
         override fun load(): List<MemoryItem> = Json.decodeFromString(prefs.getString("memory", "[]")!!)

@@ -1,4 +1,4 @@
-package com.openschedule.adapter.mika
+package com.openschedule.adapter.xiaou
 
 import android.content.Context
 import com.openschedule.agent.AgentAssistant
@@ -8,7 +8,7 @@ import com.openschedule.agent.AgentPrompt
 import com.openschedule.agent.AgentReply
 import com.wangzan101.mika.XiaouAgentBridge
 
-class MikaAssistant : AgentAssistant {
+class XiaouAssistant : AgentAssistant {
     override fun configureModel(context: Context, baseUrl: String, model: String, apiKey: String, vision: Boolean): Boolean =
         XiaouAgentBridge.configureModel(context, baseUrl, model, apiKey, vision)
 

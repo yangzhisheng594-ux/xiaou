@@ -2,8 +2,8 @@ package com.openschedule.app
 
 import android.content.Context
 import com.openschedule.BuildConfig
-import com.openschedule.adapter.mika.MikaHostApplication
-import com.openschedule.adapter.mika.MikaPlatform
+import com.openschedule.adapter.xiaou.XiaouHostApplication
+import com.openschedule.adapter.xiaou.XiaouPlatform
 import com.openschedule.adapter.zhengfang.ZhengfangImporter
 import com.openschedule.agent.AgentHost
 import com.openschedule.agent.AgentPlatform
@@ -22,14 +22,14 @@ import com.openschedule.core.model.TimetableImporter
 import com.openschedule.feature.home.WeatherStore
 import java.io.File
 
-class OpenScheduleApp : MikaHostApplication() {
+class OpenScheduleApp : XiaouHostApplication() {
 
     lateinit var graph: AppGraph
         private set
 
     override fun onCreate() {
         super.onCreate()
-        AgentHost.install(MikaPlatform.create(this))
+        AgentHost.install(XiaouPlatform.create(this))
         AppLog.install(this)
         CrashReporter.install(this)
         graph = AppGraph(this)

@@ -1,4 +1,4 @@
-package com.openschedule.adapter.mika
+package com.openschedule.adapter.xiaou
 
 import android.content.Context
 import com.openschedule.agent.SkillFlow
@@ -20,7 +20,7 @@ import kotlinx.serialization.json.Json
 import java.util.UUID
 
 /** 小U 学堂路线示范：规则、序列化格式和存储键沿用原实现，避免已有路线丢失。 */
-class MikaSkillTeaching(context: Context) : SkillTeaching {
+class XiaouSkillTeaching(context: Context) : SkillTeaching {
     private val prefs = securePreferences(context, "xiaou_agent_v1")
     private var sessions: List<TeachSession> =
         runCatching { Json.decodeFromString<List<TeachSession>>(prefs.getString("skills", "[]")!!) }

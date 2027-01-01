@@ -1,4 +1,4 @@
-package com.openschedule.adapter.mika
+package com.openschedule.adapter.xiaou
 
 import android.content.Context
 import android.content.Intent
@@ -8,7 +8,7 @@ import com.openschedule.agent.DeviceAccess
 import com.wangzan101.mika.XiaouRuntimeBridge
 import com.wangzan101.mika.assistant.AssistantRole
 
-object MikaAssistantRole : DefaultAssistantRole {
+object XiaouAssistantRole : DefaultAssistantRole {
     override fun held(context: Context): Boolean = AssistantRole.held(context)
 
     override fun settingsIntent(context: Context): Intent = AssistantRole.settingsIntent(context)

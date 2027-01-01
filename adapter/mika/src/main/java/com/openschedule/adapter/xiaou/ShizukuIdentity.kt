@@ -1,6 +1,6 @@
 // Copyright 2026 wangzan101. Apache-2.0. Adapted from Mika ShizukuShellUserService
 // and ShizukuController for XiaoU. Only the fixed UID diagnostic is exposed.
-package com.openschedule.adapter.mika
+package com.openschedule.adapter.xiaou
 
 import android.content.ComponentName
 import android.content.Context
