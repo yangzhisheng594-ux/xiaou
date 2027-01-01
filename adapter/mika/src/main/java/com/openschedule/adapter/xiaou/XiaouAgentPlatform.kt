@@ -19,7 +19,7 @@ class XiaouAgentPlatform(context: Context) : AgentPlatform {
     override val memory: AgentMemory by lazy { XiaouMemory(appContext) }
     override val automation: AutomationAccess by lazy { XiaouAutomation(appContext) }
     override val assistantRole: DefaultAssistantRole = XiaouAssistantRole
-    override val device: DeviceAccess = MikaDeviceAccess
+    override val device: DeviceAccess = XiaouDeviceAccess
     override val skills: SkillTeaching by lazy { XiaouSkillTeaching(appContext) }
     override val voice: AgentVoice by lazy { XiaouVoice(appContext) }
 }

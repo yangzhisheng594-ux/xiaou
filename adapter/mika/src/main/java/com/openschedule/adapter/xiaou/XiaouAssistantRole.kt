@@ -14,7 +14,7 @@ object XiaouAssistantRole : DefaultAssistantRole {
     override fun settingsIntent(context: Context): Intent = AssistantRole.settingsIntent(context)
 }
 
-object MikaDeviceAccess : DeviceAccess {
+object XiaouDeviceAccess : DeviceAccess {
     override suspend fun verifyShellIdentity(context: Context): Int? =
         checkShizukuIdentity(context.applicationContext)
 

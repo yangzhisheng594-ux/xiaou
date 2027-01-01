@@ -70,6 +70,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.combinedClickable
@@ -200,7 +201,7 @@ internal fun AssistantOverlay(
     }
     val pocket = BuildConfig.ASSISTANT_FORM == "pocket"
     val pocketChatOpen = pocket && s.panel == "chat"
-    if (s.visible && !sheetMounted && !pocketChatOpen) {
+    if (s.visible && !sheetMounted && s.panel.isEmpty()) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(6.dp).padding(bottom = 76.dp)) {
             val w = constraints.maxWidth
             val h = constraints.maxHeight
@@ -777,10 +778,10 @@ private fun Chat(
             }
         }
 
-        if (s.busy) {
+        if (s.busy && s.prompt == null) {
             Spacer(Modifier.height(8.dp))
             AgentRunCard(s)
-        } else if (s.lastSummary.isNotBlank()) {
+        } else if (!s.busy && s.lastSummary.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             AgentDoneRow(s.lastSummary)
         }
@@ -1221,10 +1222,10 @@ internal fun PocketChatCard(
                     }
                 }
             }
-            if (s.busy) {
+            if (s.busy && s.prompt == null) {
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.padding(horizontal = 12.dp)) { AgentRunCard(s) }
-            } else if (s.lastSummary.isNotBlank()) {
+            } else if (!s.busy && s.lastSummary.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Box(Modifier.padding(horizontal = 14.dp)) { AgentDoneRow(s.lastSummary) }
             }
@@ -1292,63 +1293,77 @@ internal fun PocketChatCard(
 @Composable
 internal fun PocketInAppChatHost(s: AssistantState, graph: AppGraph, onDismiss: () -> Unit, onSettings: () -> Unit) {
     val dark = LocalIsDarkTheme.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var closing by remember { mutableStateOf(false) }
     val morph = remember { Animatable(0f) }
-    val close: () -> Unit = { if (!closing) closing = true }
+    val close: () -> Unit = {
+        if (!closing) {
+            keyboard?.hide()
+            closing = true
+        }
+    }
+    BackHandler(enabled = !closing) { close() }
     LaunchedEffect(closing) {
         if (closing) {
-            runCatching { morph.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 520f)) }
+            morph.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 520f))
             onDismiss()
         } else {
             morph.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 360f))
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        val density = LocalDensity.current
-        val wPx = constraints.maxWidth.toFloat()
-        val hPx = constraints.maxHeight.toFloat()
-        val ballPx = with(density) { s.size.dp.toPx() }
-        val topPx = with(density) { 48.dp.toPx() }
-        val edgePx = with(density) { 6.dp.toPx() }
-        val bottomGapPx = with(density) { 76.dp.toPx() }
-        val cardH = minOf(maxHeight * 0.68f, 620.dp, (maxHeight - 62.dp).coerceAtLeast(300.dp)).coerceAtLeast(300.dp)
-        val cardHPx = with(density) { cardH.toPx() }
-        // 球心位置（与 AssistantOverlay 里悬浮球的容器内边距和落点一致）
-        val areaW = (wPx - edgePx * 2f).coerceAtLeast(1f)
-        val areaH = (hPx - edgePx - bottomGapPx).coerceAtLeast(1f)
-        val ballCx = edgePx + (areaW - ballPx) * s.x + ballPx / 2f
-        val ballCy = edgePx + (areaH - ballPx) * s.y + ballPx / 2f
-        val cardCenterX = wPx / 2f
-        val cardCenterY = topPx + cardHPx / 2f
-        val m = morph.value
-        // 遮罩跟着窗口一起淡入淡出；智在郑大是轻遮罩，不压黑整页
+    Box(Modifier.fillMaxSize()) {
+        // 整屏轻遮罩：连底栏一起压住，避免卡片开着时还能点到底栏切页
         Box(
             Modifier.fillMaxSize()
-                .background(Color.Black.copy(alpha = (if (dark) 0.42f else 0.24f) * m))
+                .graphicsLayer { alpha = (if (dark) 0.42f else 0.24f) * morph.value.coerceIn(0f, 1f) }
+                .background(Color.Black)
                 .pointerInput(closing) { detectTapGestures { if (!closing) close() } },
         )
-        Box(
-            Modifier.align(Alignment.TopCenter)
-                .padding(top = 48.dp, start = 12.dp, end = 12.dp)
-                .fillMaxWidth()
-                .height(cardH)
-                .graphicsLayer {
-                    val scale = 0.16f + 0.84f * m
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = (ballCx - cardCenterX) * (1f - m)
-                    translationY = (ballCy - cardCenterY) * (1f - m)
-                    alpha = m.coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin.Center
-                },
-        ) {
-            PocketChatCard(
-                s = s,
-                graph = graph,
-                onMinimize = close,
-                onSettings = onSettings,
-                autoFocus = false,
-            )
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val density = LocalDensity.current
+            val wPx = constraints.maxWidth.toFloat()
+            val hPx = constraints.maxHeight.toFloat()
+            val ballPx = with(density) { s.size.dp.toPx() }
+            val topPx = with(density) { 48.dp.toPx() }
+            val edgePx = with(density) { 6.dp.toPx() }
+            val bottomGapPx = with(density) { 76.dp.toPx() }
+            // 键盘顶起时可用高度会变小：卡片跟着缩，不把输入条顶出屏幕
+            val availableH = (maxHeight - 56.dp).coerceAtLeast(220.dp)
+            val cardH = minOf(maxHeight * 0.68f, 620.dp, availableH)
+            val cardHPx = with(density) { cardH.toPx() }
+            // 球心位置（与 AssistantOverlay 里悬浮球的容器内边距和落点一致）
+            val areaW = (wPx - edgePx * 2f).coerceAtLeast(1f)
+            val areaH = (hPx - edgePx * 2f - bottomGapPx).coerceAtLeast(1f)
+            val ballCx = edgePx + (areaW - ballPx) * s.x + ballPx / 2f
+            val ballCy = edgePx + (areaH - ballPx) * s.y + ballPx / 2f
+            val cardCenterX = wPx / 2f
+            val cardCenterY = topPx + cardHPx / 2f
+            Box(
+                Modifier.align(Alignment.TopCenter)
+                    .padding(top = 48.dp, start = 12.dp, end = 12.dp)
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .height(cardH)
+                    .graphicsLayer {
+                        val m = morph.value.coerceIn(0f, 1f)
+                        val scale = 0.16f + 0.84f * m
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = (ballCx - cardCenterX) * (1f - m)
+                        translationY = (ballCy - cardCenterY) * (1f - m)
+                        alpha = m
+                        transformOrigin = TransformOrigin.Center
+                    },
+            ) {
+                PocketChatCard(
+                    s = s,
+                    graph = graph,
+                    onMinimize = close,
+                    onSettings = onSettings,
+                    modifier = Modifier.fillMaxSize(),
+                    autoFocus = false,
+                )
+            }
         }
     }
 }
