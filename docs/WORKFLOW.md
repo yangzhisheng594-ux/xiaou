@@ -92,10 +92,11 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install SDK platform and build-tools
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+        run: |
+          SDKM="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-37.0" "build-tools;36.0.0"
 
       - name: Make gradlew executable
         run: chmod +x gradlew
