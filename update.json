@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha90",
-  "title": "小U 0.1.0-alpha90 · 关于页改版",
-  "notes": "小U 0.1.0-alpha90 · 关于页改版\n1）「设置 → 关于」顶部只保留「小U + 版本号」一行，点这一行进入「关于小U」详情页。\n2）「关于小U」详情页顺序：应用介绍 → 应用愿景 → 开发者（作者：友友校园 · 狮山百事通；第一作者：杨志胜；团队成员共同参与开发、运营与维护；联系渠道）。\n3）隐私政策、用户协议里的开发主体同步为「友友校园 · 狮山百事通（第一作者：杨志胜）」。\n4）本版无其他功能改动。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha90",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha90/xiaou-0.1.0-alpha90.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha90/xiaou-0.1.0-alpha90.apk",
+  "version": "0.1.0-alpha91",
+  "title": "小U 0.1.0-alpha91 · 安装包瘦身 50MB → 31MB",
+  "notes": "小U 0.1.0-alpha91 · 安装包瘦身 50MB → 31MB\n1）dex 改为压缩存储（classes.dex+classes2.dex 原 21.9MB 未压缩，压缩后约 10.2MB）。\n2）移除 ar/fa/ja/ko/ru/tr/ug/vi/es/pt 等多语言资源，只保留 zh/en：resources.arsc 7.47MB → 0.80MB。\n3）R8 加全量优化规则（-allowaccessmodification / -repackageclasses）。\n4）功能无删减：语音离线识别、OCR、插件、小游戏全部保留；无界面改动。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha91",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha91/xiaou-0.1.0-alpha91.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha91/xiaou-0.1.0-alpha91.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha90/xiaou-0.1.0-alpha90.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha90/xiaou-0.1.0-alpha90.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha91/xiaou-0.1.0-alpha91.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha91/xiaou-0.1.0-alpha91.apk"
   ],
-  "sha256": "5243aacc994e9cd1f934b9c4de7b95249eb14699c13f7a66bbb68dcbc7c6ad29",
-  "sizeBytes": 52012736,
+  "sha256": "bd338c9035f338704d88ee74835cfc6b1a2c5ae54050af72ad51c33a1888a99b",
+  "sizeBytes": 32671428,
   "forced": false
 }

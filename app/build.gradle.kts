@@ -38,8 +38,8 @@ android {
         minSdk = 29
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 127
-        versionName = "0.1.0-alpha90"
+        versionCode = 128
+        versionName = "0.1.0-alpha91"
         // 小游戏云服务地址（排行榜/投稿/联机），由 gradle.properties 的 xiaou.gameApiBase 注入；留空则相关入口隐藏
         buildConfigField("String", "GAME_API_BASE", "\"${(project.findProperty("xiaou.gameApiBase") as String?)?.trim().orEmpty()}\"")
         // 瘦身：只打真机在用的 arm64，去掉 x86/x86_64/armeabi-v7a 三套 .so（约 -158MB）
@@ -87,6 +87,10 @@ android {
     // 1) Tesseract + uig 模型：仅维吾尔语界面 OCR 用，小U 中文校园场景用不到（约 9.4MB）
     // 2) libjingle：仅 Skydive 网页实时操控用，小U 未接入 Skydive（约 11.8MB）
     packaging {
+        // 瘦身：dex 压缩存储（默认不压缩，classes.dex+classes2.dex 约 22MB），安装体积直降
+        dex {
+            useLegacyPackaging = true
+        }
         jniLibs {
             useLegacyPackaging = true
             excludes += listOf(
@@ -100,6 +104,8 @@ android {
     }
     androidResources {
         ignoreAssetsPatterns += "!uig.traineddata"
+        // 瘦身：小U 只面向中文用户，丢掉 ar/fa/ja/ko/ru/tr/ug/vi/es/pt 等多语言资源
+        localeFilters += listOf("zh", "en")
     }
 
     buildFeatures {

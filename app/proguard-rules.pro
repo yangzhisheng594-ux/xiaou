@@ -32,3 +32,8 @@
 
 # Host-side loader entry points used reflectively by plugins are kept above;
 # plugin classes themselves live in their own APK and are never minified here.
+
+# 瘦身：R8 全量优化（重打包类名/允许跨包改访问权限），缩小 dex
+-allowaccessmodification
+-repackageclasses 'o'
+-optimizationpasses 5
