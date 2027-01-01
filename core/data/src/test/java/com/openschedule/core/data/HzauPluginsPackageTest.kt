@@ -119,7 +119,7 @@ class HzauPluginsPackageTest {
             val actualHash = sha256(pkg)
             val actualSize = pkg.length()
             val expectedGithubUrl = "https://github.com/yangzhisheng594-ux/xiaou/releases/download/plugins-latest/$pkgName"
-            val expectedFallbackUrl = "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/games-platform/plugins/$pkgName"
+            val expectedFallbackUrl = "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/plugins/$pkgName"
 
             listOf(
                 "assets/market_catalog.json" to assetCatalog,

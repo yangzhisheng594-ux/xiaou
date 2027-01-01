@@ -1,4 +1,4 @@
-﻿# 构建并打包全部 9 个华农原生插件为 .osplugin，输出到 plugins/ 与 dist/（不再内嵌进 APK assets），
+# 构建并打包全部 9 个华农原生插件为 .osplugin，输出到 plugins/ 与 dist/（不再内嵌进 APK assets），
 # 并自动刷新 feature/plugins/src/main/assets/market_catalog.json 与 market/catalog.json（Gitee 优先 + GitHub 备用，无示例模块）。
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
@@ -98,7 +98,7 @@ foreach ($spec in $PluginSpecs) {
         category    = $spec.category
         version     = $manifest.version
         url         = "https://github.com/yangzhisheng594-ux/xiaou/releases/download/plugins-latest/$pkgFileName"
-        fallbackUrl = "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/games-platform/plugins/$pkgFileName"
+        fallbackUrl = "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/plugins/$pkgFileName"
         sha256      = $hash
         sizeBytes   = [long]$size
         iconKey     = $manifest.iconKey

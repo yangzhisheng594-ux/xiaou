@@ -2,6 +2,7 @@ package com.openschedule.app
 
 import android.content.Context
 import com.openschedule.core.data.AppLog
+import com.openschedule.core.data.OpsAlert
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +61,7 @@ internal class HotUpdateStore(context: Context) {
         _config.value?.links?.get(key)?.takeIf { it.startsWith("https://") } ?: fallback
 
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
+        var lastError: String? = null
         for (url in HOT_CONFIG_URLS) {
             try {
                 val raw = fetch(url)
@@ -79,8 +81,18 @@ internal class HotUpdateStore(context: Context) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
+                lastError = error.message ?: error.javaClass.simpleName
                 AppLog.w("HotUpdate", "资源热更拉取失败 $url: ${error.message}")
             }
+        }
+        // 全部线路都失败才算真故障：以前只写本地日志，坏了没人知道
+        if (lastError != null) {
+            OpsAlert.report(
+                appContext,
+                "hot_update",
+                "资源热更新全部线路失败：$lastError",
+                "共 ${HOT_CONFIG_URLS.size} 条线路均失败，当前缓存版本 ${_config.value?.version ?: "无"}",
+            )
         }
         false
     }
@@ -133,9 +145,9 @@ internal class HotUpdateStore(context: Context) {
         const val MAX_HOT_CHARS = 1024 * 1024
         const val MAX_HOT_BYTES = 2 * 1024 * 1024
         val HOT_CONFIG_URLS = listOf(
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/hot.json",
-            "https://gh-proxy.com/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/hot.json",
-            "https://ghproxy.net/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/hot.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/hot.json",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/hot.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/hot.json",
         )
     }
 }

@@ -74,6 +74,9 @@ class AnnouncementStore(context: Context) {
             }
             val local = fetchAny(FEED_URLS, ::parseFeed)
                 ?.filter { it.id.startsWith("xiaou-") && it.sourceUrl.isEmpty() }
+            if (local == null) {
+                OpsAlert.report(appContext, "announcement_feed", "公告订阅源全部线路失败")
+            }
             if (campus == null && local == null) return@withContext false
             val next = mergeFeeds(_announcements.value, campus, local)
             _announcements.value = next
@@ -156,10 +159,10 @@ class AnnouncementStore(context: Context) {
         const val PREFS_NAME = "openschedule_announcements"
         const val KEY_READ_IDS = "read_ids"
         const val CACHE_FILE = "announcements.json"
-        // 首选当前试用分支；分支被清理时回退到已发布的不可变标签，避免订阅源静默失效。
+        // 读 main 分支的 announcements.json；旧分支/tag 地址已 404，坏链由静默失败上报兜底。
         val FEED_URLS = listOf(
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/feat/xiaou-android/announcements.json",
-            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/v0.1.0-alpha04/announcements.json",
+            "https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/announcements.json",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/yangzhisheng594-ux/xiaou/main/announcements.json",
         )
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
     }

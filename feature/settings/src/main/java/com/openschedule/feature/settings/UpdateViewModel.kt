@@ -8,6 +8,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openschedule.core.data.AppLog
+import com.openschedule.core.data.OpsAlert
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -112,6 +113,7 @@ class UpdateViewModel(
                 throw error
             } catch (error: Throwable) {
                 AppLog.w("Update", "检查更新失败: ${error.message}")
+                OpsAlert.report(context, "update_check", "检查更新失败：${error.message ?: error.javaClass.simpleName}")
                 _state.value = UpdateState.Failed(
                     error.message ?: "检查更新失败，请检查网络",
                 )
@@ -140,6 +142,12 @@ class UpdateViewModel(
                 throw error
             } catch (error: Throwable) {
                 AppLog.w("Update", "下载更新失败: ${error.message}")
+                OpsAlert.report(
+                    context,
+                    "update_download",
+                    "下载更新失败：${error.message ?: error.javaClass.simpleName}",
+                    "version=${info.version} 全部线路下载失败",
+                )
                 _state.value = UpdateState.DownloadFailed(
                     info = info,
                     message = friendlyDownloadMessage(error),
