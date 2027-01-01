@@ -319,6 +319,9 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                                 }
                                 val turns = engine.replies(app, conv)
                                 if (turns.size > before) return@withContext turns.last()
+                                if (cancelRequested && !engine.running(app, conv)) {
+                                    return@withContext com.openschedule.agent.AgentReply("cancelled", "已停止。")
+                                }
                                 if (engine.running(app, conv)) idle = 0 else idle++
                                 if (idle >= 24) throw ChatProblem("小U 任务服务没有响应，请稍后重试。")
                                 delay(500)
@@ -402,6 +405,9 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                     }
                     val turns = engine.replies(app, conv)
                     if (turns.size > before) return@withContext turns.last()
+                    if (cancelRequested && !engine.running(app, conv)) {
+                        return@withContext com.openschedule.agent.AgentReply("cancelled", "已停止。")
+                    }
                     if (engine.running(app, conv)) idle = 0 else idle++
                     if (idle >= 24) throw ChatProblem("小U 任务服务没有响应，请稍后重试。")
                     delay(500)

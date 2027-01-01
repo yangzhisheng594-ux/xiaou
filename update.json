@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha94",
-  "title": "小U 0.1.0-alpha94 · Personal Agent 等待态重做",
-  "notes": "小U 0.1.0-alpha94 · Personal Agent 等待态重做\n1）执行中不再只有一条进度线和灰字，改成任务卡：状态点 + 当前动作 + 实时计时 + 竖向步骤时间线 + 停止按钮。\n2）需要你确认、回答、接手时，卡片切换成橙色等待态，不再同时显示“正在处理”。\n3）顶栏小U头像忙时加思考光晕与旋转弧；完成后显示“已完成 · N 步 · 用时 X 秒”。\n4）点“停止”会真正取消这一轮，对话记为“已停止。”。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha94",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha94/xiaou-0.1.0-alpha94.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha94/xiaou-0.1.0-alpha94.apk",
+  "version": "0.1.0-alpha95",
+  "title": "小U 0.1.0-alpha95 · 助手文本聊天改走 Mika 前台",
+  "notes": "小U 0.1.0-alpha95 · 助手文本聊天改走 Mika 前台\n1）小U 助手文本聊天不再每条直开任务引擎，改为走 Mika 聊天页同一套前台链路：能直接回答的问题给完整回复，要办事再由前台派给任务引擎。\n2）前台派任务后的「我查一下」不再当作最终答案，等任务汇报后再把完整结果给你。\n3）等待卡同步显示前台思考或后台任务的实时步骤，确认/回答/接手和停止仍可用。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha95",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha95/xiaou-0.1.0-alpha95.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha95/xiaou-0.1.0-alpha95.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha94/xiaou-0.1.0-alpha94.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha94/xiaou-0.1.0-alpha94.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha95/xiaou-0.1.0-alpha95.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha95/xiaou-0.1.0-alpha95.apk"
   ],
-  "sha256": "660b21287f308385dfbf6fd5a5e6b5d447bf8549c9978e92eb51e260338f5d91",
+  "sha256": "e0865115de83a8ec6f2408e3e74a399dcbfc4370789b8efb43953f8117b5b1c4",
   "sizeBytes": 32691908,
   "forced": false
 }

@@ -1,32 +1,44 @@
 package com.wangzan101.mika
 
 import android.content.Context
+import com.wangzan101.mika.chat.ui.deskActionSteps
 import com.wangzan101.mika.core.action.ConfirmChoice
+import com.wangzan101.mika.core.agent.DeskTurn
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.model.Capabilities
 import com.wangzan101.mika.core.model.ModelRole
-import com.wangzan101.mika.chat.ui.deskActionSteps
+import com.wangzan101.mika.frontdesk.DeskTurnSink
+import com.wangzan101.mika.frontdesk.textDeskBrain
 import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.connect
 import com.wangzan101.mika.task.ConfirmationCopy
 import com.wangzan101.mika.task.ConfirmationNotifier
-import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.task.TaskRun
+import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.ui.ToolLabels
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 把小U 自写的聊天面板接到 Mika 的 Agent 运行时上：
- * 任务仍由 Mika 的 TaskService 跑（101 个工具、手机自动化、语音与通话、终端沙箱都在里面），
- * 对话记录落到 Mika 的 ConversationStore，小U 自己的界面只负责展示。
- * 放在 mika-app 模块内，才能访问模块 internal 的任务状态与接口。
+ * 文本聊天走 Mika 聊天页同一条「前台」链路（textDeskBrain + DeskTurns），能直接答就直接完整回答，
+ * 要办事再由前台派给 TaskService 的后台任务；对话记录落到 Mika 的 ConversationStore，小U 界面只负责展示。
+ * 放在 mika-app 模块内，才能访问模块 internal 的对话与接口。
  */
 object XiaouAgentBridge {
     private const val PREFS = "xiaou_agent_bridge"
     private const val KEY_CONVERSATION = "conversation"
     private val toolLabels by lazy { ToolLabels() }
-
-    private fun app(context: Context): MikaApp? = context.applicationContext as? MikaApp
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lives = ConcurrentHashMap<String, LiveTurn>()
 
     /** 小U 面板固定用这一条对话，重启后接着用。 */
     fun conversation(context: Context): String? {
@@ -63,32 +75,88 @@ object XiaouAgentBridge {
         return store.use(ModelRole.Main, provider.id, model, caps)
     }
 
-    fun turns(context: Context, conversationId: String): List<Turn> =
-        app(context)?.conversations?.turns(conversationId).orEmpty()
+    fun turns(context: Context, conversationId: String): List<Turn> {
+        val a = app(context) ?: return emptyList()
+        val raw = a.conversations.turns(conversationId)
+        observe(a, conversationId, raw)
+        return visible(raw)
+    }
 
     fun running(context: Context, conversationId: String): Boolean {
         val a = app(context) ?: return false
-        return a.taskState.run(conversationId) != null
+        if (a.taskState.run(conversationId) != null) return true
+        val raw = a.conversations.turns(conversationId)
+        val live = observe(a, conversationId, raw) ?: return false
+        if (live.cancelled) return false
+        if (live.job?.isActive == true) return true
+        return live.dispatched.isNotEmpty() && !live.reportSeen
     }
 
-    /** 交给 Mika 的任务服务开始干；结果稍后以 Turn 出现在 turns() 里。 */
+    /** 交给 Mika 的前台回话；需要办事时前台自己派给任务服务，结果稍后以 Turn 出现在 turns() 里。 */
     fun send(context: Context, conversationId: String, text: String): Boolean {
         val a = app(context) ?: return false
-        return runCatching {
-            TaskService.start(a, text, conversationId)
-            true
-        }.getOrDefault(false)
+        val brain = runCatching {
+            textDeskBrain(a, conversationId, a.conversations.runMainChoice(conversationId))
+        }.getOrNull() ?: return false
+        val line = runCatching { a.deskTurns.line(conversationId) }.getOrNull() ?: return false
+        val baseline = runCatching { a.conversations.turns(conversationId).size }.getOrDefault(0)
+        val live = LiveTurn(baseline)
+        lives[conversationId] = live
+        val startedAt = System.currentTimeMillis()
+        val runId = DeskTurn.RUN_PREFIX + UUID.randomUUID().toString()
+        runCatching { line.remember(text) }
+        val job = scope.launch {
+            try {
+                line.queue.withLock {
+                    line.reply(brain, text, runId, startedAt, object : DeskTurnSink {
+                        override suspend fun said(now: String) { live.streaming = now }
+                    })
+                }
+            } catch (e: CancellationException) {
+                live.cancelled = true
+                throw e
+            } catch (_: Exception) {
+                // DeskLine.reply 自己会把模型错误写进 Turn(note)；这里是兜底异常，轮询超时后会提示重试。
+            }
+        }
+        live.job = job
+        return true
     }
 
     fun cancel(context: Context, conversationId: String) {
         val a = app(context) ?: return
-        runCatching { TaskService.cancel(a, a.taskState.run(conversationId)?.key) }
+        val raw = a.conversations.turns(conversationId)
+        val live = observe(a, conversationId, raw)
+        if (live != null) {
+            live.cancelled = true
+            live.job?.cancel()
+            live.dispatched.forEach { taskId ->
+                runCatching { a.desks.existing(conversationId)?.cancel(taskId) }
+                runCatching { a.taskState.run(taskId)?.let { TaskService.cancel(a, it.key) } }
+            }
+        }
+        runCatching { a.taskState.run(conversationId)?.let { TaskService.cancel(a, it.key) } }
     }
 
     /** 当前任务在做什么，以及是否停在等用户确认/回答/接管。 */
     fun progress(context: Context, conversationId: String): XiaouProgress {
         val a = app(context) ?: return XiaouProgress()
-        val run = a.taskState.run(conversationId) ?: return XiaouProgress()
+        val raw = a.conversations.turns(conversationId)
+        val live = observe(a, conversationId, raw)
+        val childRun = live?.dispatched?.firstNotNullOfOrNull { a.taskState.run(it) }
+        val run = a.taskState.run(conversationId) ?: childRun
+        if (run != null) return progressOf(a, run)
+        if (live == null || !running(context, conversationId)) return XiaouProgress()
+        val said = live.streaming.trim().lineSequence().lastOrNull { it.isNotBlank() }?.take(80)
+        val text = when {
+            live.dispatched.isNotEmpty() -> "正在处理…"
+            !said.isNullOrBlank() -> "正在回复：$said"
+            else -> "正在思考…"
+        }
+        return XiaouProgress(running = true, text = text)
+    }
+
+    private fun progressOf(a: MikaApp, run: TaskRun): XiaouProgress {
         val state = run.state.value
         val running = state is TaskState.Running || state is TaskState.Held || state is TaskState.WaitingInput ||
             state is TaskState.WaitingConfirmation || state is TaskState.WaitingTakeover
@@ -134,7 +202,7 @@ object XiaouAgentBridge {
 
     fun confirm(context: Context, conversationId: String, choice: String) {
         val a = app(context) ?: return
-        val run = a.taskState.run(conversationId) ?: return
+        val run = activeRun(a, conversationId) ?: return
         val waiting = run.state.value as? TaskState.WaitingConfirmation ?: return
         val mapped = when (choice) {
             "TASK" -> ConfirmChoice.Task
@@ -146,17 +214,57 @@ object XiaouAgentBridge {
 
     fun answer(context: Context, conversationId: String, text: String) {
         val a = app(context) ?: return
-        val run = a.taskState.run(conversationId) ?: return
+        val run = activeRun(a, conversationId) ?: return
         run.answer(text.trim()) { }
     }
 
     fun resume(context: Context, conversationId: String) {
-        app(context)?.taskState?.run(conversationId)?.resume()
+        val a = app(context) ?: return
+        activeRun(a, conversationId)?.resume()
     }
 
     fun finishTakeover(context: Context, conversationId: String, skip: Boolean) {
-        val run = app(context)?.taskState?.run(conversationId) ?: return
+        val a = app(context) ?: return
+        val run = activeRun(a, conversationId) ?: return
         if (skip) run.skip(null) else run.finishedMyself(null)
+    }
+
+    private fun activeRun(a: MikaApp, conversationId: String): TaskRun? {
+        a.taskState.run(conversationId)?.let { return it }
+        val live = observe(a, conversationId, a.conversations.turns(conversationId)) ?: return null
+        return live.dispatched.firstNotNullOfOrNull { a.taskState.run(it) }
+    }
+
+    /** 前台派了任务的「我查一下」先不露给小U 面板，等任务汇报那一行出来再作为这一轮的最终回复。 */
+    private fun visible(raw: List<Turn>): List<Turn> = raw.mapNotNull { turn ->
+        if (turn.status == DeskTurn.STATUS && turn.deskTasks.isNotEmpty()) return@mapNotNull null
+        if (turn.status == DeskTurn.STATUS && turn.outcome.isBlank() && !turn.note.isNullOrBlank()) {
+            turn.copy(status = "failed", outcome = turn.note.orEmpty())
+        } else turn
+    }
+
+    private fun observe(a: MikaApp, conversationId: String, raw: List<Turn>): LiveTurn? {
+        val live = lives[conversationId] ?: return null
+        val fresh = raw.drop(live.rawBaseline)
+        var dispatched = live.dispatched
+        var reportSeen = live.reportSeen
+        for (turn in fresh) {
+            if (turn.status == DeskTurn.STATUS && turn.deskTasks.isNotEmpty()) dispatched = turn.deskTasks
+            if (turn.status == DeskTurn.REPORT_STATUS) reportSeen = true
+        }
+        live.dispatched = dispatched
+        live.reportSeen = reportSeen
+        return live
+    }
+
+    private fun app(context: Context): MikaApp? = context.applicationContext as? MikaApp
+
+    private class LiveTurn(val rawBaseline: Int) {
+        @Volatile var job: Job? = null
+        @Volatile var streaming: String = ""
+        @Volatile var dispatched: List<String> = emptyList()
+        @Volatile var reportSeen: Boolean = false
+        @Volatile var cancelled: Boolean = false
     }
 
     /** 给适配层用的纯数据快照，不让 mika-app 反向依赖业务端口。 */
