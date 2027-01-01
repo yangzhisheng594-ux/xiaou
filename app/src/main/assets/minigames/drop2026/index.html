@@ -1856,7 +1856,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
       t: 0, done: false, still: false,
       x: W * 0.5, y: H * 0.42, wx: W * 0.5, wy: H * 0.42, sc: FLY_SC, ang: FLY_ROT,
       foes: [], gwords: [], slots: [], poolG: FLY_GOOD.slice(),
-      waveOn: false, waveT: 0, killSfx: 0, goodCd: 0.05, lockOn: false, flash: 0
+      waveOn: false, waveT: 0, killSfx: 0, goodCd: 0.04, lockOn: false, flash: 0
     };
     for (let i = F.poolG.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const q = F.poolG[i]; F.poolG[i] = F.poolG[j]; F.poolG[j] = q; }
     // 敌机云：9 行错位铺满全屏，带坏词
@@ -1876,20 +1876,14 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
         });
       }
     }
-    // 金色好词落位槽：5 列 × 16 行铺满全屏，只让出中央椭圆（飞机 + 弧字）
-    for (let r = 0; r < 16; r++) {
-      for (let c = 0; c < 5; c++) {
-        if (Math.random() < 0.07) continue;
-        const x = clamp(51 + c * 95 + rnd(-3.5, 3.5), 51, 429);
-        const y = clamp(44 + r * 51 + rnd(-4, 4), 36, H - 46);
-        if (inCenterZone(x, y, 204, 158)) continue;
-        // 让出弧形祝福语带，避免牌匾与弧字打架
-        const adx = x - W * 0.5;
-        if (Math.abs(adx) < 198) {
-          const acy = H * 0.415 + 300;
-          const ya = acy - Math.sqrt(300 * 300 - adx * adx);
-          if (Math.abs(y - ya) < 29) continue;
-        }
+    // 金色好词落位槽：4/3 列交错大字密铺满全屏（壁纸式），只让出弧字带与飞机轴区
+    for (let r = 0; r < 19; r++) {
+      const xs = (r % 2 === 0) ? [68, 186, 304, 422] : [127, 245, 363];
+      for (const bx of xs) {
+        if (Math.random() < 0.04) continue;
+        const x = clamp(bx + rnd(-3, 3), 64, W - 64);
+        const y = clamp(26 + r * 44 + rnd(-3, 3), 24, H - 24);
+        if (inTitleBand(x, y) || inPlaneZone(x, y)) continue;
         F.slots.push([x, y]);
       }
     }
@@ -1918,7 +1912,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     F.gwords.push({
       txt, sx: F.wx + Math.cos(a) * 34, sy: F.wy + Math.sin(a) * 24,
       tx: s[0], ty: s[1], t: 0, ph: Math.random() * 6.283,
-      rot: rnd(-0.1, 0.1), size: 14.4 + Math.random() * 4.6, sc: 0.5, x: F.wx, y: F.wy, r: 0
+      rot: rnd(-0.08, 0.08), size: 20.5 + Math.random() * 3.0, sc: 0.5, x: F.wx, y: F.wy, r: 0
     });
     if (typeof SFX.flutter === 'function') SFX.flutter();
   }
@@ -1986,7 +1980,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     // 金色好词：大字扑棱扑棱往外溢
     if (t >= FLY_T.good0 && t < FLY_T.good1) {
       F.goodCd -= dt;
-      while (F.goodCd <= 0 && F.slots.length) { spawnGold(F); F.goodCd += 0.047; }
+      while (F.goodCd <= 0 && F.slots.length) { spawnGold(F); F.goodCd += 0.042; }
     }
     for (const w of F.gwords) {
       w.t += dt;
@@ -2183,43 +2177,74 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     u.restore();
   }
 
-  // 弧形金色大字：居中拱形排布，逐字从中间向两侧弹出，盖过飞机
+// 弧形金色大字 v4：2027 艺术数字、“7”超大、紧凑大号、大弧度；好词大字密铺满屏
+  function arcY(x) {
+    const dx = x - W * 0.5, R = 260;
+    if (Math.abs(dx) >= R) return 99999;
+    return H * 0.415 + R - Math.sqrt(R * R - dx * dx);
+  }
+  function inTitleBand(x, y) { return Math.abs(y - arcY(x)) < 48; }
+  function inPlaneZone(x, y) {
+    if (Math.hypot(x - 359, y - 239) < 58) return true;
+    if (Math.hypot(x - 126, y - 472) < 58) return true;
+    return Math.hypot(x - 240, y - 358) < 40;
+  }
+
+  // 弧形金色大字：居中大拱弧形排布，2027 艺术斜体数字+超大“7”，逐字从中间向两侧弹出，盖过飞机
   function drawArcTitle(t) {
     const d = t - FLY_T.title;
     if (d < 0) return;
     const text = FLY_LINE, n = text.length;
-    const cx = W * 0.5, apexY = H * 0.415;
-    const fs = 30, R = 300;
-    const step = (fs * 1.15) / R;
-    const cyc = apexY + R;
+    const cx = W * 0.5, apex = H * 0.415, R = 260, FS = 38;
+    const cyc = apex + R;
+    const adv = [], fsz = [], sty = [];
+    for (let i = 0; i < n; i++) {
+      const ch = text[i];
+      if (ch >= '0' && ch <= '9') {
+        if (ch === '7') { adv.push(FS * 1.04); fsz.push(FS * 1.5); sty.push('seven'); }
+        else { adv.push(FS * 0.66); fsz.push(FS * 1.16); sty.push('digit'); }
+      } else if (ch === '！') { adv.push(FS * 0.9); fsz.push(FS * 1.0); sty.push('cn'); }
+      else { adv.push(FS * 1.0); fsz.push(FS * 1.0); sty.push('cn'); }
+    }
+    let total = 0; for (const a of adv) total += a;
+    let cur = -total / 2;
+    const offs = [];
+    for (let i = 0; i < n; i++) { offs.push(cur + adv[i] / 2); cur += adv[i]; }
+
     const fade = Math.min(1, d / 0.25);
-    // 柔光衬底，强化可读性
-    const glow = u.createRadialGradient(cx * uiScale, (apexY + 26) * uiScale, 0, cx * uiScale, (apexY + 26) * uiScale, 250 * uiScale);
-    glow.addColorStop(0, 'rgba(6,3,18,' + (0.58 * fade).toFixed(3) + ')');
-    glow.addColorStop(0.6, 'rgba(6,3,18,' + (0.36 * fade).toFixed(3) + ')');
+    const glow = u.createRadialGradient(cx * uiScale, (apex + 34) * uiScale, 0, cx * uiScale, (apex + 34) * uiScale, 300 * uiScale);
+    glow.addColorStop(0, 'rgba(6,3,18,' + (0.55 * fade).toFixed(3) + ')');
+    glow.addColorStop(0.6, 'rgba(6,3,18,' + (0.32 * fade).toFixed(3) + ')');
     glow.addColorStop(1, 'rgba(6,3,18,0)');
     u.save();
     u.fillStyle = glow;
-    u.fillRect(0, (apexY - 235) * uiScale, ui.width, 480 * uiScale);
+    u.fillRect(0, 0, ui.width, ui.height);
     u.textAlign = 'center'; u.textBaseline = 'middle';
     u.lineJoin = 'round';
     for (let i = 0; i < n; i++) {
-      const ch = text[i];
+      const ch = text[i], f = fsz[i], st = sty[i];
       const order = Math.abs(i - (n - 1) / 2);
-      const dt0 = d - order * 0.04;
+      const dt0 = d - order * 0.038;
       if (dt0 < 0) continue;
       const k = Math.min(1, dt0 / 0.26);
       const pop = 1 + 0.6 * (1 - k) * Math.sin(k * Math.PI * 0.9) + (1 - k) * 0.35;
-      const phi = (i - (n - 1) / 2) * step;
-      const px = cx + R * Math.sin(phi);
-      const py = cyc - R * Math.cos(phi) + Math.sin(t * 4.2 + i * 0.7) * 1.6;
+      const phi = offs[i] / R;
+      let px = cx + R * Math.sin(phi);
+      let py = cyc - R * Math.cos(phi) + Math.sin(t * 4.2 + i * 0.7) * 1.6;
+      let rot = phi;
+      if (st === 'seven') { rot += 0.09; py -= 5; }
+      else if (st === 'digit') { rot += 0.05; }
       u.save();
       u.translate(px * uiScale, py * uiScale);
-      u.rotate(phi);
-      u.scale(pop, pop);
+      u.rotate(rot);
+      let sc2 = pop;
+      if (st === 'seven') sc2 *= 1 + 0.055 * Math.sin(t * 6.2);
+      u.scale(sc2, sc2);
       if (k < 1) u.globalAlpha = Math.min(1, 0.3 + k * 2);
-      const fpx = Math.round(fs * uiScale);
-      u.font = '900 ' + fpx + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+      const fpx = Math.round(f * uiScale);
+      const fam = (st === 'cn') ? '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif' : '"Arial Black","Impact","Arial",system-ui,sans-serif';
+      u.font = (st === 'cn' ? '900 ' : 'italic 900 ') + fpx + 'px ' + fam;
+      // 白闪爆点
       if (k < 0.4) {
         u.save();
         u.globalCompositeOperation = 'lighter';
@@ -2227,28 +2252,36 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
         u.beginPath(); u.arc(0, 0, fpx * (0.45 + k), 0, Math.PI * 2); u.fill();
         u.restore();
       }
-      u.shadowColor = 'rgba(255,170,30,.95)'; u.shadowBlur = fpx * 0.5;
-      u.lineWidth = fpx * 0.26; u.strokeStyle = '#3d1500';
+      // “7”身后星芒爆闪
+      if (st === 'seven') {
+        u.save();
+        u.globalCompositeOperation = 'lighter';
+        const ray = u.createRadialGradient(0, 0, 0, 0, 0, fpx * 1.0);
+        ray.addColorStop(0, 'rgba(255,240,170,.72)'); ray.addColorStop(1, 'rgba(255,140,20,0)');
+        u.fillStyle = ray; u.beginPath(); u.arc(0, 0, fpx * 1.0, 0, 6.283); u.fill();
+        u.strokeStyle = 'rgba(255,246,200,.85)'; u.lineWidth = Math.max(1.5, fpx * 0.05);
+        for (let q = 0; q < 8; q++) {
+          const a2 = q * Math.PI / 4 + 0.35 + Math.sin(t * 5 + q) * 0.08;
+          const l1 = fpx * (q % 2 ? 0.66 : 0.98);
+          u.beginPath(); u.moveTo(Math.cos(a2) * fpx * 0.36, Math.sin(a2) * fpx * 0.36); u.lineTo(Math.cos(a2) * l1, Math.sin(a2) * l1); u.stroke();
+        }
+        u.restore();
+      }
+      // 外发光 + 深色粗描边
+      u.shadowColor = st === 'cn' ? 'rgba(255,170,30,.95)' : 'rgba(255,110,20,.95)'; u.shadowBlur = fpx * 0.45;
+      u.lineWidth = fpx * 0.28; u.strokeStyle = st === 'cn' ? '#3d1500' : '#4a0d00';
       u.strokeText(ch, 0, 0);
       u.shadowBlur = 0; u.shadowColor = 'transparent';
-      u.lineWidth = fpx * 0.12; u.strokeStyle = '#fff6d2';
+      // 亮内描边
+      u.lineWidth = fpx * 0.12; u.strokeStyle = st === 'cn' ? '#fff6d2' : '#fff1cf';
       u.strokeText(ch, 0, 0);
-      const lg = u.createLinearGradient(0, -fpx * 0.45, 0, fpx * 0.45);
-      lg.addColorStop(0, '#fffde8'); lg.addColorStop(0.42, '#ffe27a'); lg.addColorStop(0.75, '#ffb52e'); lg.addColorStop(1, '#ff7a12');
+      // 渐变填充
+      const lg = u.createLinearGradient(0, -fpx * 0.5, 0, fpx * 0.5);
+      if (st === 'cn') { lg.addColorStop(0, '#fffde8'); lg.addColorStop(0.42, '#ffe27a'); lg.addColorStop(0.75, '#ffb52e'); lg.addColorStop(1, '#ff7a12'); }
+      else { lg.addColorStop(0, '#fffbe0'); lg.addColorStop(0.34, '#ffd83a'); lg.addColorStop(0.66, '#ff8a1e'); lg.addColorStop(1, '#e0301a'); }
       u.fillStyle = lg;
       u.fillText(ch, 0, 0);
       u.restore();
-    }
-    if (d > 0.5) {
-      const a2 = Math.min(1, (d - 0.5) / 0.3);
-      u.globalAlpha = a2;
-      u.font = '800 ' + Math.round(11 * uiScale) + 'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-      u.fillStyle = '#ffe9b0';
-      u.textAlign = 'center';
-      u.lineJoin = 'round'; u.lineWidth = 3.4 * uiScale; u.strokeStyle = 'rgba(10,5,26,.86)';
-      u.strokeText('2027 · 一路顺风 · 满绩上岸', cx * uiScale, (apexY + 96) * uiScale);
-      u.fillText('2027 · 一路顺风 · 满绩上岸', cx * uiScale, (apexY + 96) * uiScale);
-      u.globalAlpha = 1;
     }
     u.restore();
   }
@@ -2363,7 +2396,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     }
 
     // 金色好词（大字铺满，避让中央椭圆）
-    for (const w of F.gwords) { if (inCenterZone(w.x, w.y, 206, 160)) continue; drawGoldWord(w); }
+    for (const w of F.gwords) { if (inPlaneZone(w.x, w.y) || inTitleBand(w.x, w.y)) continue; drawGoldWord(w); }
 
     // 弧形金色祝福大字（盖过飞机，居中拱形）
     drawArcTitle(t);
