@@ -1,9 +1,15 @@
 {
-  "version": "0.1.0-alpha46",
-  "title": "小U · 0.1.0-alpha46 老板反馈 6 项修复：蹭课热度榜/校历节日/优资料网盘/充电桩地图/寝室快选",
-  "notes": "1. 全校蹭课：新增好课热度榜（按公开慕课选课人数真实数据排序，含葡萄酒/植物学/美食鉴赏等），可展开本学期真实课表；搜索命中热度榜的课程优先置顶。2. 校历：标题改为「华农校历（2026-2027-1）」并自动缩字，补全两季三节、12·31 狮山欢乐节、10·31 渔文化节、11·21 狮山园艺节，日历格直接显示节日短标与隔日提醒。3. 资料库：内置优资料 78 条网盘索引，新增资料投稿与勘误反馈入口及鲤鱼鳞式版本更迭勘误提示。4. 充电桩：新增实时地图选站、可等 10/30/60 分钟筛选、桩位明细、高德导航与关注；页面/NOTICE/README 致谢原作者杨卓恺（墨衫）。5. 寝室电费：楼栋 4 列快选+搜索、楼层直点、房间号网格与楼层缓存校验收敛，几秒选到宿舍。6. 修复寝室房间缓存跨楼栋/楼层串用问题。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha46",
-  "apkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha46/xiaou-0.1.0-alpha46.apk",
-  "sha256": "39f9115819965745f7e8467a5a751788deb0081e21e348779f479908aec07afa",
-  "sizeBytes": 50748207
+  "version": "0.1.0-alpha84",
+  "title": "小U 0.1.0-alpha84 · 2027 元旦特别版",
+  "notes": "2027 元旦特别版：课表翻到 2027、跨年烟花与课表续篇分享卡\n朋友圈海报重做：小沙僧铺满蓝底，二维码挪到右上角不再挡头像，去掉二维码中间白圈，标题换圆润艺术字\n成绩页新增 GPA 分级评语，满绩有专属夸赞\n华农校历改 iOS 分组白卡，支持左右滑动切月且寒假状态优先\n校园网站入口、雨课堂扫码登录、教务 CAS 免密自动填单与 aTrust 校外探测提示修复\n点掉挂科 5.3.0：暴走按钮满能改像素烈火",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha84",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha84/xiaou-0.1.0-alpha84.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha84/xiaou-0.1.0-alpha84.apk",
+  "mirrors": [
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha84/xiaou-0.1.0-alpha84.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha84/xiaou-0.1.0-alpha84.apk"
+  ],
+  "sha256": "e89878610096fb534f956fa250af50491db86bb9539f6b816f4db4ac40e61f97",
+  "sizeBytes": 51959488,
+  "forced": false
 }
