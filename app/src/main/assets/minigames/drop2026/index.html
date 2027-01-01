@@ -107,14 +107,15 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     opacity:1;color:#fff1c8;border-color:#ffd166;
     background:radial-gradient(circle at 50% 42%,#2b1004,#170602);
     box-shadow:0 0 40px rgba(255,140,40,.95),inset 0 0 16px rgba(255,240,200,.85);
-    animation:rageShake .26s linear infinite
+    animation:rageShake .18s linear infinite
   }
   #rageBtn.on .lab{font-size:20px;letter-spacing:0}
   @keyframes rageShake{
-    0%,100%{transform:translate(0,0) scale(1.03)}
-    25%{transform:translate(-1.5px,1px) scale(1.06)}
-    50%{transform:translate(1.5px,-1px) scale(1.03)}
-    75%{transform:translate(-1px,-1.5px) scale(1.06)}
+    0%,100%{transform:translate(0,0) rotate(0deg) scale(1.04)}
+    20%{transform:translate(-2.8px,2px) rotate(-2.4deg) scale(1.09)}
+    40%{transform:translate(2.6px,-2.2px) rotate(2.2deg) scale(1.05)}
+    60%{transform:translate(-2px,-1.8px) rotate(-1.6deg) scale(1.11)}
+    80%{transform:translate(2.4px,1.6px) rotate(2deg) scale(1.06)}
   }
   #rageBtn:active{transform:scale(.94)}
 
@@ -1003,7 +1004,19 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   const SFX = {
     shoot() { tone(1240, 0.045, 'square', 0.022, 820); },
     hit() { tone(420, 0.045, 'square', 0.028, 200); tone(1600, 0.03, 'triangle', 0.012); },
-    kill() { noise(0.22, 0.13, 760); tone(200, 0.18, 'sawtooth', 0.04, 60); },
+    kill(elite) {
+      const pt = 0.92 + Math.random() * 0.16;
+      noise(0.07, 0.10, 2600 * pt);
+      noise(0.24, 0.15, 900 * pt);
+      tone(180 * pt, 0.16, 'sawtooth', 0.05, 45);
+      tone(95 * pt, 0.22, 'sine', 0.06, 38);
+      if (elite) {
+        noise(0.42, 0.13, 380);
+        tone(70, 0.5, 'sawtooth', 0.07, 26);
+        setTimeout(() => tone(520, 0.09, 'triangle', 0.04, 640), 40);
+        setTimeout(() => tone(780, 0.1, 'triangle', 0.04, 960), 85);
+      }
+    },
     combo(n) { [740 + n * 22, 1120 + n * 22].forEach((f, i) => setTimeout(() => tone(f, 0.1, 'triangle', 0.055), i * 55)); },
     bigKill() { noise(0.5, 0.16, 420); tone(90, 0.55, 'sawtooth', 0.07, 34); },
     hurt() { tone(150, 0.35, 'square', 0.06, 52); noise(0.25, 0.1, 300); },
@@ -1275,6 +1288,26 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     }
   }
   function ring(x, y, col, r) { rings.push({ x, y, r: r || 4, mr: (r || 4) * 5, life: 1, col }); }
+  // 击杀爆炸：白热闪核 + 冲击波 + 十字星芒 + 带光碎片 + 烟尘
+  function boomFx(x, y, col, s, elite) {
+    rings.push({ x, y, r: s * 0.3, mr: s * (elite ? 1.15 : 0.95), life: 1, decay: 5.5, col: '#fff6d6', w: 0, core: 1 });
+    rings.push({ x, y, r: s * 0.25, mr: s * (elite ? 3.3 : 2.7), life: 1, col, w: elite ? 3 : 2.4 });
+    if (elite) rings.push({ x, y, r: s * 0.1, mr: s * 4.6, life: 1, col: '#ffd166', w: 1.8 });
+    parts.push({ x, y, vx: 0, vy: 0, g: 0, life: 1, col: '#fffbe8', ray: s * 2.1, decay: 4.2 });
+    parts.push({ x, y, vx: 0, vy: 0, g: 0, life: 0.8, col: '#ffd166', ray: s * 1.25, decay: 4.8 });
+    const n = elite ? 26 : 14;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = rnd(1.4, 6.4) * (elite ? 1.25 : 1);
+      parts.push({ x: x + rnd(-2, 2), y: y + rnd(-2, 2), vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.5, g: 0.07,
+        life: 1, decay: 1.7, col: i % 3 === 0 ? '#fff2c4' : i % 3 === 1 ? '#ffb347' : col,
+        big: elite ? 1 : 0.4, sz: rnd(2.4, 4.8), drag: 0.955, glow: i % 3 === 0 });
+    }
+    for (let i = 0; i < (elite ? 8 : 4); i++) {
+      const a = Math.random() * Math.PI * 2, v = rnd(0.3, 1.7);
+      parts.push({ x: x + rnd(-3, 3), y: y + rnd(-3, 3), vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.3, g: -0.012,
+        life: 0.9, decay: 1.1, col: 'rgba(86,58,96,.6)', big: 1, sz: rnd(4, 7), drag: 0.93, smoke: 1 });
+    }
+  }
   function pop(x, y, txt, col, size) { pops.push({ x, y, txt, col: col || '#ffe28a', life: 1, size: size || 11 }); }
   function shake(v) { S.shake = Math.min(20, S.shake + v); }
 
@@ -1776,8 +1809,8 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     } else if (!full) S.rageNotice = 0;
   }
 
-  // ---------- 暴走按钮：液体波浪 + 满能转火 ----------
-  let lvCv = null, lvCtx = null, lvT = 0, lvBurst = -1;
+  // ---------- 暴走按钮：液体波浪充能 → 满能整球烈焰（全部画在球内） ----------
+  let lvCv = null, lvCtx = null, lvT = 0, lvBurst = -1, lvHotPrev = false;
   const LV_R = 33, LV_C = 50;
   function initLv() {
     if (lvCv) return;
@@ -1790,21 +1823,33 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     lvCv = c;
   }
 
-  // 像素火焰：自底向上按行填色块，行内同色批量绘制
-  function pxFire(ctx, cx, baseY, w, hMax, t, heat) {
-    const cell = 2.4;
-    const cols = Math.max(8, Math.round(w / cell));
-    const rows = Math.max(10, Math.round(hMax / cell));
-    const x0 = cx - (cols * cell) / 2;
-    const pal = ['#ffeeb4', '#ffd75e', '#ff9c23', '#ea4709', '#7f1402'];
-    for (let j = 0; j < rows; j++) {
-      const f = 1 - j / rows;
-      ctx.fillStyle = f > 0.88 ? pal[0] : f > 0.66 ? pal[1] : f > 0.42 ? pal[2] : f > 0.2 ? pal[3] : pal[4];
-      for (let i = 0; i < cols; i++) {
-        const n = Math.sin(i * 0.67 + t * 5.2) * 0.52 + Math.sin(i * 1.57 - t * 3.6) * 0.3 + Math.sin(i * 0.29 + t * 2.3) * 0.34;
-        const edge = 1 - Math.pow(Math.abs(i - cols / 2) / (cols / 2), 1.7) * 0.82;
-        const hh = rows * heat * edge * Math.max(0, 0.42 + n * 0.62);
-        if (j < hh) ctx.fillRect(x0 + i * cell, baseY - (j + 1) * cell, cell + 0.5, cell + 0.5);
+  // 球内像素烈焰：一整团火，从球底弧线往上烧、随左右圆弧自然收窄，色带也沿球弧弯曲
+  function pxFireBall(ctx, cx, cy, R, t, heat) {
+    const cell = 2.2;
+    const N = Math.ceil((R * 2) / cell) + 1;
+    const x0 = cx - (N * cell) / 2;
+    const y0 = cy - R;
+    const pal = ['#fffbe6', '#ffe57a', '#ffa82b', '#f2530c', '#9c1c04'];
+    for (let j = 0; j < N; j++) {
+      const py = y0 + j * cell;
+      for (let i = 0; i < N; i++) {
+        const px = x0 + i * cell;
+        const qx = px + cell * 0.5 - cx, qy = py + cell * 0.5 - cy;
+        if (qx * qx + qy * qy > (R - 0.4) * (R - 0.4)) continue;
+        const u = qx / R;
+        const colH = 2 * R * Math.sqrt(Math.max(0, 1 - u * u));
+        const rel = (colH * 0.5 - qy) / colH;
+        const fl = Math.sin(u * 4.3 + t * 6.4) * 0.12
+                 + Math.sin(u * 9.1 - t * 8.8 + 1.3) * 0.08
+                 + Math.sin(u * 15.3 + t * 12.7 + 0.6) * 0.05;
+        const Hn = heat + fl - Math.abs(u) * 0.06;
+        const jit = Math.abs(Math.sin(i * 12.9898 + j * 78.233 + Math.floor(t * 15)) * 43758.5453) % 1;
+        const f = 1 - rel / Math.max(0.2, Hn) - jit * 0.06;
+        if (f <= 0) continue;
+        if (f < 0.07 && jit < 0.5) continue;
+        if (f < 0.16 && jit < 0.28) continue;
+        ctx.fillStyle = f > 0.90 ? pal[0] : f > 0.72 ? pal[1] : f > 0.48 ? pal[2] : f > 0.25 ? pal[3] : pal[4];
+        ctx.fillRect(px, py, cell + 0.4, cell + 0.4);
       }
     }
   }
@@ -1866,56 +1911,86 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     ctx.restore();
     }
 
-    // ===== 满能 / 暴走：像素烈火，猛的一放往上炸 =====
+    // ===== 满能 / 暴走：整球像素烈焰（全部画在球内，不越出球外）=====
     if (hot) {
       if (lvBurst < 0) lvBurst = T;
       const bt = T - lvBurst;
-      const burst = Math.max(0, 1 - bt / (on ? 0.45 : 0.55));
-      // 球内炽红底
-      const bg = ctx.createRadialGradient(LV_C, LV_C + 6, 2, LV_C, LV_C + 6, LV_R * 1.25);
-      bg.addColorStop(0, 'rgba(255,205,110,.95)');
-      bg.addColorStop(0.45, 'rgba(226,84,14,.95)');
-      bg.addColorStop(1, 'rgba(80,12,0,.97)');
+      const burst = Math.max(0, 1 - bt / (on ? 0.36 : 0.45));
+      const heat = (on ? 0.95 : 0.88) + burst * 0.55 + Math.sin(T * 9.3) * 0.03;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(LV_C, LV_C, LV_R, 0, Math.PI * 2); ctx.clip();
+      // 球底暗红余烬
+      const bg = ctx.createRadialGradient(LV_C, LV_C + LV_R * 0.3, 2, LV_C, LV_C, LV_R * 1.2);
+      bg.addColorStop(0, '#5a0d02'); bg.addColorStop(0.55, '#330700'); bg.addColorStop(1, '#160200');
       ctx.fillStyle = bg;
-      ctx.beginPath(); ctx.arc(LV_C, LV_C, LV_R, 0, Math.PI * 2); ctx.fill();
-      // 像素烈火：中高侧低，向上窜出球顶
-      const heat = (on ? 1.14 : 1.02) + burst * 0.6;
-      pxFire(ctx, LV_C, lvBottom, LV_R * 1.9, (on ? 86 : 74) + burst * 30, T, heat);
-      pxFire(ctx, LV_C - LV_R * 0.62, lvBottom - 4, LV_R * 1.0, (on ? 62 : 50) + burst * 20, T * 1.18 + 3, heat * 0.82);
-      pxFire(ctx, LV_C + LV_R * 0.62, lvBottom - 4, LV_R * 1.0, (on ? 62 : 50) + burst * 20, T * 1.31 + 7, heat * 0.82);
-      // 火星上窜
-      for (let i = 0; i < 20; i++) {
-        const ph = (T * (1.25 + (i % 5) * 0.22) + i * 0.41) % 1;
-        const sx = LV_C + Math.sin(i * 12.9898) * LV_R * (0.45 + ph * 0.85);
-        const sy = lvBottom - ph * (LV_R * 1.9 + 14 + burst * 26);
-        const sz = (1 - ph) * 3 + 1.2;
-        ctx.globalAlpha = (1 - ph) * 0.85;
-        ctx.fillStyle = ph < 0.3 ? '#fffbe2' : ph < 0.62 ? '#ffcb45' : '#ff6a14';
-        ctx.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
-      }
-      ctx.globalAlpha = 1;
-      // 爆发白闪
-      if (burst > 0.01) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = burst * 0.5;
-        ctx.fillStyle = '#fff3c4';
-        ctx.beginPath(); ctx.arc(LV_C, LV_C, LV_R * (1 + (1 - burst) * 0.7), 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
+      ctx.fillRect(0, 0, 100, 100);
+      // 整体烈焰：火舌面从球底弧线往上烧，左右随圆弧收窄
+      pxFireBall(ctx, LV_C, LV_C, LV_R, T, heat);
+      // 球面高光：左上弧光
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const hl = ctx.createRadialGradient(LV_C - LV_R * 0.34, LV_C - LV_R * 0.42, 0, LV_C - LV_R * 0.34, LV_C - LV_R * 0.42, LV_R * 0.8);
+      hl.addColorStop(0, 'rgba(255,250,220,' + (0.16 + burst * 0.26).toFixed(3) + ')');
+      hl.addColorStop(1, 'rgba(255,180,60,0)');
+      ctx.fillStyle = hl;
+      ctx.fillRect(0, 0, 100, 100);
+      // 爆发白闪（瞬间，仅球内）
+      if (burst > 0.02) {
+        ctx.globalAlpha = burst * 0.30;
+        ctx.fillStyle = '#fff4cc';
+        ctx.beginPath(); ctx.arc(LV_C, LV_C, LV_R, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
       }
-      // 高光闪点
-      for (let i = 0; i < 6; i++) {
-        const tw = 0.5 + 0.5 * Math.sin(T * 6.5 + i * 2.1);
-        if (tw < 0.62) continue;
-        const hx = LV_C + Math.sin(i * 5.7 + T * 0.9) * LV_R * 0.72;
-        const hy = LV_C + Math.cos(i * 3.1 + T * 1.1) * LV_R * 0.62;
-        ctx.globalAlpha = (tw - 0.62) * 2.4;
-        ctx.fillStyle = '#fffdf2';
-        ctx.fillRect(hx - 1.4, hy - 1.4, 2.8, 2.8);
+      ctx.restore();
+      // 球内火星上窜
+      for (let i = 0; i < 18; i++) {
+        const ph = (T * (1.1 + (i % 5) * 0.25) + i * 0.37) % 1;
+        const sx = LV_C + Math.sin(i * 12.9898 + T * 0.6) * LV_R * 0.82;
+        const sy = lvBottom - ph * 2 * LV_R;
+        const dx = sx - LV_C, dy = sy - LV_C;
+        if (dx * dx + dy * dy > (LV_R - 1.5) * (LV_R - 1.5)) continue;
+        const sz = Math.max(1, Math.round((1 - ph) * 2.6 + 1.2));
+        ctx.globalAlpha = (1 - ph) * 0.9;
+        ctx.fillStyle = ph < 0.34 ? '#fffbe2' : ph < 0.66 ? '#ffd257' : '#ff6a14';
+        ctx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
       }
       ctx.globalAlpha = 1;
-    } else { lvBurst = -1; }
+      // 高光闪点（像素星点）
+      for (let i = 0; i < 8; i++) {
+        const tw = 0.5 + 0.5 * Math.sin(T * (7.3 + (i % 3) * 2.1) + i * 2.4);
+        if (tw < 0.55) continue;
+        const ang = i * 0.9 + T * 0.35;
+        const rad = LV_R * (0.25 + (i % 4) * 0.16);
+        const hx = LV_C + Math.cos(ang) * rad, hy = LV_C + Math.sin(ang) * rad * 0.9;
+        ctx.globalAlpha = (tw - 0.55) * 1.9;
+        ctx.fillStyle = '#fffdf2';
+        const hs = 1 + Math.round(tw * 2);
+        ctx.fillRect(Math.round(hx), Math.round(hy), hs, hs);
+        if (tw > 0.86) {
+          ctx.fillRect(Math.round(hx) - 2, Math.round(hy) + Math.floor(hs / 2), 3, 1);
+          ctx.fillRect(Math.round(hx) + hs - 1, Math.round(hy) + Math.floor(hs / 2), 3, 1);
+        }
+      }
+      ctx.globalAlpha = 1;
+      // 内圈火环
+      ctx.strokeStyle = 'rgba(255,226,150,' + (0.55 + 0.35 * Math.sin(T * 12)).toFixed(3) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(LV_C, LV_C, LV_R - 1.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      // ===== 狂暴震动：整颗球高频抖动 + 缩放（'.on' 态由 CSS rageShake 接手）=====
+      if (on) {
+        btn.style.transform = '';
+      } else {
+        const sh = 2.0 * (1 + burst * 0.8);
+        const jx = (Math.sin(T * 68.3) * 0.62 + Math.sin(T * 101.7 + 1.1) * 0.38) * sh;
+        const jy = (Math.sin(T * 59.1 + 0.7) * 0.62 + Math.sin(T * 93.4 + 2.3) * 0.38) * sh;
+        const sc = 1 + 0.05 * Math.sin(T * 33.5) + burst * 0.07;
+        btn.style.transform = 'translate(' + jx.toFixed(2) + 'px,' + jy.toFixed(2) + 'px) scale(' + sc.toFixed(3) + ')';
+      }
+    }
+    if (!hot) { lvBurst = -1; if (lvHotPrev) btn.style.transform = ''; }
+    lvHotPrev = hot;
 
     btn.classList.toggle('lvOn', full);
   }
@@ -1973,11 +2048,11 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
   function killEnemy(e) {
     const gain = addScore(e.t.pt);
     pop(e.x, e.y - 8, '+' + gain, '#ffe28a', 10);
-    const col = e.key === 'elite' ? '#ff7a29' : '#ff3b7b';
-    burst(e.x, e.y, col, e.key === 'elite' ? 22 : 14, e.key === 'elite' ? 4.4 : 3.2);
-    ring(e.x, e.y, col, e.key === 'elite' ? 9 : 6);
-    SFX.kill();
-    shake(e.t.pt > 120 ? 6 : 3);
+    const elite = e.key === 'elite';
+    const col = elite ? '#ff7a29' : '#ff3b7b';
+    boomFx(e.x, e.y, col, elite ? 15 : 10, elite);
+    SFX.kill(elite);
+    shake(elite ? 8 : (e.t.pt > 120 ? 6 : 4));
     gainRage(6);
     S.combo++; S.comboT = 2.4; S.maxCombo = Math.max(S.maxCombo, S.combo);
     if (S.combo % 10 === 0) { SFX.combo(Math.min(8, S.combo / 10)); pop(e.x, e.y - 22, S.combo + ' 连击！', '#ffd166', 11); }
@@ -2261,9 +2336,9 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     pickups = pickups.filter(p => !p.dead && p.y < H + 30);
 
     // 粒子 / 环 / 飘字
-    for (const p of parts) { p.x += p.vx * k; p.y += p.vy * k; p.vy += p.g * k; p.life -= dt * 1.5; }
+    for (const p of parts) { p.x += p.vx * k; p.y += p.vy * k; p.vy += p.g * k; if (p.drag) { const d = Math.pow(p.drag, k); p.vx *= d; p.vy *= d; } p.life -= dt * (p.decay || 1.5); }
     parts = parts.filter(p => p.life > 0).slice(-420);
-    for (const r of rings) { r.r += (r.mr - r.r) * dt * 9 + 0.4; r.life -= dt * 2.2; }
+    for (const r of rings) { r.r += (r.mr - r.r) * dt * 9 + 0.4; r.life -= dt * (r.decay || 2.2); }
     rings = rings.filter(r => r.life > 0);
     for (const p of pops) { p.y -= 22 * dt; p.life -= dt * 1.05; }
     pops = pops.filter(p => p.life > 0);
@@ -2576,22 +2651,57 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
 
     if (S.mode === 'play' || S.mode === 'pause') drawPlayer();
 
-    // 粒子
+    // 粒子（碎片 / 烟尘 / 星芒）
     for (const p of parts) {
       if (p.life <= 0) continue;
-      const s = Math.max(1, Math.round(p.life * (p.big ? 6 : 4)));
       g.fillStyle = p.col;
-      g.globalAlpha = Math.min(1, p.life * 1.4);
-      g.fillRect(Math.round(p.x), Math.round(p.y), s, s);
+      if (p.ray) {
+        const L = Math.max(1, Math.round(p.ray * (0.25 + p.life * 0.75)));
+        g.globalAlpha = Math.min(1, p.life * 1.5);
+        g.fillRect(Math.round(p.x - L), Math.round(p.y), L * 2 + 1, 2);
+        g.fillRect(Math.round(p.x), Math.round(p.y - L), 2, L * 2 + 1);
+        g.globalAlpha *= 0.5;
+        g.fillRect(Math.round(p.x - L * 0.5), Math.round(p.y), L + 1, 1);
+        g.fillRect(Math.round(p.x), Math.round(p.y - L * 0.5), 1, L + 1);
+        continue;
+      }
+      if (p.smoke) {
+        g.globalAlpha = Math.max(0, p.life * 0.55);
+        const s = Math.max(2, Math.round(p.sz * (1.35 - p.life * 0.55)));
+        g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
+        continue;
+      }
+      const s = Math.max(1, Math.round(p.sz ? p.sz * (0.4 + p.life * 0.6) : p.life * (p.big ? 6 : 4)));
+      g.globalAlpha = Math.min(1, p.life * 1.5);
+      g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
+      if (p.glow && p.life > 0.4) {
+        g.globalAlpha *= 0.35;
+        g.fillRect(Math.round(p.x - s), Math.round(p.y), s * 2 + 1, Math.max(1, Math.round(s * 0.4)));
+        g.fillRect(Math.round(p.x - 1), Math.round(p.y - s), 3, s * 2 + 1);
+      }
     }
     g.globalAlpha = 1;
 
-    // 冲击环
+    // 冲击环 / 白热爆核
+    g.save();
+    g.globalCompositeOperation = 'lighter';
     for (const r of rings) {
-      g.globalAlpha = Math.max(0, r.life) * 0.85;
-      g.strokeStyle = r.col; g.lineWidth = 2;
+      if (r.life <= 0) continue;
+      if (r.core) {
+        g.globalAlpha = Math.max(0, r.life) * 0.85;
+        g.fillStyle = r.col;
+        g.beginPath(); g.arc(Math.round(r.x), Math.round(r.y), Math.max(1, r.r), 0, Math.PI * 2); g.fill();
+        continue;
+      }
+      g.globalAlpha = Math.max(0, r.life) * (r.w ? 0.95 : 0.85);
+      g.strokeStyle = r.col; g.lineWidth = r.w || 2;
       g.beginPath(); g.arc(Math.round(r.x), Math.round(r.y), r.r, 0, Math.PI * 2); g.stroke();
+      if (r.w && r.w > 2) {
+        g.globalAlpha *= 0.4; g.lineWidth = 1;
+        g.beginPath(); g.arc(Math.round(r.x), Math.round(r.y), r.r * 0.62, 0, Math.PI * 2); g.stroke();
+      }
     }
+    g.restore();
     g.globalAlpha = 1;
     g.restore();
 
