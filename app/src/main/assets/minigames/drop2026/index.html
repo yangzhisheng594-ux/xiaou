@@ -321,7 +321,8 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     k: '#070a16', d: '#121826', m: '#232c3b', l: '#3d4a5e', w: '#a9c9f2', W: '#f2faff',
     '1': '#080b12', '2': '#161c27', '3': '#2b3442', '4': '#485566', '5': '#7c8a9e', '6': '#cdd8e6',
     c: '#5ef0ff', C: '#1c8fa8', g: '#37d67a', G: '#12583a', y: '#ffd166', e: '#fff3c4',
-    o: '#ff7a29', r: '#ff3b7b', R: '#a8174a', p: '#b45cff', P: '#5b2a9e', b: '#6fa8ff', s: '#2a3a6a'
+    o: '#ff7a29', r: '#ff3b7b', R: '#a8174a', p: '#b45cff', P: '#5b2a9e', b: '#6fa8ff', s: '#2a3a6a',
+    A: '#eef4fc', B: '#cfdae8', D: '#9dabbd', E: '#7e8ca0', F: '#5c6a7e', H: '#3b4658', I: '#1d2532', J: '#0d1219', K: '#a8ecff', L: '#3ea3d8', M: '#1a5d8c', N: '#0b2d45', Q: '#ff9b3d', S: '#ffe08a', T: '#ff5a1f'
   };
 
   // ---------- 像素图 ----------
@@ -793,57 +794,153 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     for (const sx of [10, 127]) { pod(G, sx, sx + 8, 62, 92); barrel(G, sx + 4, 88, 95, 2); }
   });
 
-  // —— 侧视离场战机（机头朝右，F-22 侧影）——
-  ART.playerSide = grid(52, 22, G => {
-    const put = G.put;
+  // —— 侧视离场战机（机头朝右，F-22 侧影，高精度像素）——
+  ART.playerSide = grid(124, 60, G => {
+    const W2 = 124, H2 = 60;
+    const buf = [];
+    for (let y = 0; y < H2; y++) buf.push(new Array(W2).fill('.'));
+    const put = (x, y, ch) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W2 || y >= H2) return; buf[y][x] = ch; };
+    const get = (x, y) => (x < 0 || y < 0 || x >= W2 || y >= H2) ? '.' : buf[y][x];
+
+    function inPoly(px, py, pts) {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+        if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
+      }
+      return inside;
+    }
+    function poly(pts, fn) {
+      let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+      for (const pt of pts) { minx = Math.min(minx, pt[0]); maxx = Math.max(maxx, pt[0]); miny = Math.min(miny, pt[1]); maxy = Math.max(maxy, pt[1]); }
+      for (let y = Math.floor(miny); y <= Math.ceil(maxy); y++) {
+        for (let x = Math.floor(minx); x <= Math.ceil(maxx); x++) {
+          if (!inPoly(x, y, pts)) continue;
+          const ch = fn(x, y);
+          if (ch) put(x, y, ch);
+        }
+      }
+    }
+    function solid(pts, base, lit, sh, top) {
+      poly(pts, (x, y) => {
+        const up = !inPoly(x, y - 1, pts), dn = !inPoly(x, y + 1, pts), lf = !inPoly(x - 1, y, pts), rt = !inPoly(x + 1, y, pts);
+        if (top && up) return top;
+        if (up || rt) return lit;
+        if (dn || lf) return sh;
+        return base;
+      });
+    }
     const lerp = (a, b, t) => a + (b - a) * t;
-    const atLine = (pts, x) => {
-      for (let i = 0; i < pts.length - 1; i++) {
-        const x0 = pts[i][0], y0 = pts[i][1], x1 = pts[i + 1][0], y1 = pts[i + 1][1];
-        if (x >= x0 && x <= x1) return lerp(y0, y1, (x - x0) / Math.max(1, x1 - x0));
+    const atX = (P, x) => {
+      if (x <= P[0][0]) return P[0][1];
+      for (let i = 0; i < P.length - 1; i++) {
+        if (x >= P[i][0] && x <= P[i + 1][0]) return lerp(P[i][1], P[i + 1][1], (x - P[i][0]) / Math.max(1e-6, P[i + 1][0] - P[i][0]));
       }
-      return pts[pts.length - 1][1];
+      return P[P.length - 1][1];
     };
-    const UP = [[4, 11.6], [9, 10.2], [16, 9.7], [24, 9.7], [31, 10.1], [37, 10.7], [43, 11.5], [47, 11.9], [50, 12.5]];
-    const DN = [[4, 16.2], [9, 16.5], [16, 16.5], [24, 16.3], [31, 16.1], [37, 15.3], [43, 14.3], [47, 13.7], [50, 12.9]];
-    for (let x = 4; x <= 50; x++) {
-      const y0 = atLine(UP, x), y1 = atLine(DN, x);
-      for (let y = Math.round(y0); y <= Math.round(y1); y++) {
-        const q = (y - y0) / Math.max(1, y1 - y0);
-        put(x, y, q < 0.12 ? '6' : q < 0.42 ? '5' : q < 0.80 ? '4' : '3');
+
+    // 远侧垂尾
+    solid([[40, 15.6], [31.5, 7.6], [25, 7.6], [27.5, 15.2]], 'H', 'F', 'I');
+    // 远侧水平尾
+    solid([[33, 30.8], [10, 39.2], [13.6, 40.0], [36, 32]], 'H', 'F', 'I');
+
+    // 机身
+    const TOP = [[12, 19], [16, 16.6], [22, 14.9], [28, 14.5], [36, 14.9], [44, 15.5], [52, 16.3], [60, 17.1], [68, 17.9], [76, 18.7], [84, 19.5], [92, 20.4], [98, 21.0], [104, 21.9], [110, 23.1], [114, 24.3], [118, 25.7], [121, 27]];
+    const BOT = [[12, 31.2], [16, 31.4], [24, 31.5], [32, 31.9], [40, 32.6], [48, 33.6], [56, 34.6], [62, 35.4], [68, 35.9], [74, 35.7], [80, 35.0], [86, 34.4], [92, 33.8], [98, 33.0], [104, 32.0], [110, 30.8], [114, 29.6], [118, 28.4], [121, 27]];
+    const SEAMS = [101, 84, 60, 46];
+
+    for (let x = 12; x <= 121; x++) {
+      const yt = atX(TOP, x), yb = atX(BOT, x);
+      for (let y = Math.ceil(yt); y <= Math.floor(yb); y++) {
+        const t = (y - yt) / Math.max(0.01, yb - yt);
+        let ch;
+        const camo = Math.sin(x * 0.21 + 0.4) * 0.85 + Math.sin(x * 0.12 + y * 0.5 + 1.1) * 0.75 + Math.sin(y * 0.42 - x * 0.08 + 2.3) * 0.5;
+        if (x >= 109) {
+          ch = t < 0.22 ? 'D' : t > 0.8 ? 'H' : 'F';
+        } else if (t < 0.11) {
+          ch = 'B';
+        } else if (t > 0.86) {
+          ch = 'H';
+        } else if (camo > 0.22) {
+          ch = t > 0.68 ? 'H' : 'F';
+        } else {
+          ch = t > 0.66 ? 'E' : 'D';
+        }
+        if (x === 108) ch = 'H';
+        else if (SEAMS.indexOf(x) >= 0 && t > 0.24 && t < 0.78) ch = 'H';
+        put(x, y, ch);
       }
     }
-    for (let y = 1; y <= 10; y++) {
-      const t = (y - 1) / 9;
-      const xf = lerp(18, 24, t), xb = lerp(15, 17, t);
-      put(Math.round(xb) + 2, y, '2');
-      for (let x = Math.round(xb); x <= Math.round(xf); x++) {
-        put(x, y, y <= 2 ? '6' : (x >= xf - 1.2 ? '5' : (x <= xb + 0.9 ? '3' : '4')));
+    put(122, 27, 'B'); put(123, 27, 'A');
+    put(103, 20, 'I'); put(102, 19, 'I');
+
+    // 近侧垂尾（后掠梯形）
+    solid([[34, 15.2], [26.5, 4.8], [20.5, 4.8], [17.5, 17.0]], 'F', 'D', 'H', 'B');
+    poly([[29.5, 12.5], [25.5, 8.2], [21.2, 8.2], [20.0, 13.5]], () => 'H');
+    poly([[26.3, 5.3], [28.6, 8.8], [22.2, 8.8], [21.4, 5.3]], (x, y) => (y === 5 ? 'B' : get(x, y)));
+
+    // 近侧水平尾（稳定翼）
+    solid([[27, 30.6], [9.6, 38.0], [5.6, 37.0], [19.6, 30.0]], 'E', 'B', 'H');
+    poly([[18.6, 32.2], [9.8, 36.0], [7.8, 35.2], [15.4, 31.6]], () => 'F');
+
+    // 近侧主翼（大后掠三角翼）
+    solid([[84, 30.8], [29, 42.4], [21.5, 41.4], [40, 32.2]], 'E', 'B', 'H');
+    poly([[68, 33.6], [48, 36.4], [54, 38.4], [74, 34.8]], () => 'D');
+    poly([[44, 36.4], [32, 38.8], [36, 40.0], [48, 37.4]], () => 'F');
+    poly([[84, 30.8], [40, 32.2], [41.6, 33.1], [82.6, 31.7]], () => 'H');
+    // 翼下挂载
+    put(52, 38, 'H'); put(53, 38, 'E'); put(54, 38, 'E'); put(55, 38, 'E'); put(56, 38, 'D'); put(57, 38, 'B');
+    put(52, 39, 'H'); put(53, 39, 'H'); put(54, 39, 'H'); put(55, 39, 'H'); put(56, 39, 'H'); put(57, 39, 'I');
+
+    // 进气道
+    solid([[87, 30.8], [84, 35.6], [67, 36.0], [69, 31.8]], 'F', 'D', 'H');
+    poly([[87, 30.8], [85.6, 35.6], [82.6, 35.6], [84.6, 31.2]], () => 'J');
+    poly([[84.6, 31.2], [82.6, 35.6], [80.6, 35.6], [82.6, 31.6]], () => 'I');
+
+    // 尾喷口
+    for (let y = 22; y <= 31; y++) {
+      for (let x = 4; x <= 14; x++) {
+        let ch;
+        if (x <= 6) ch = (y >= 24 && y <= 29) ? 'J' : 'I';
+        else ch = (x % 2 === 0) ? 'H' : 'F';
+        if (y === 22) ch = 'D';
+        if (y === 31) ch = 'I';
+        put(x, y, ch);
       }
     }
-    for (let x = 10; x <= 32; x++) {
-      const t = (32 - x) / 22;
-      const yy = 16.0 + t * 2.6;
-      put(x, yy, '4'); put(x, yy + 1, t > 0.5 ? '2' : '3');
-    }
-    for (let x = 20; x <= 30; x++) put(x, 17, '2');
-    G.box(3, 11, 8, 16, '1');
-    G.box(5, 12, 8, 15, '2');
-    put(7, 13, 'y'); put(7, 14, 'o');
-    const HALF = [1.6, 3.4, 4.6, 5.4, 6.0, 6.0];
-    for (let y = 6; y <= 11; y++) {
-      const half = HALF[y - 6];
-      const ccx = 37 + (y - 6) * 0.25;
-      for (let x = Math.round(ccx - half); x <= Math.round(ccx + half); x++) {
-        put(x, y, y <= 7 ? 'c' : y <= 9 ? 'b' : '4');
+    put(14, 23, 'I'); put(14, 24, 'I');
+
+    // 座舱
+    const ccx = 94.5, ccy = 20.5, crx = 11, cry = 8.2;
+    for (let y = Math.floor(ccy - cry); y <= Math.ceil(ccy + cry); y++) {
+      for (let x = Math.floor(ccx - crx); x <= Math.ceil(ccx + crx); x++) {
+        const dx = (x - ccx) / crx, dy = (y - ccy) / cry;
+        const r = Math.sqrt(dx * dx + dy * dy);
+        if (r > 1) continue;
+        const topY = atX(TOP, x);
+        if (y > topY + 2.2) continue;
+        const t = (y - (ccy - cry)) / (2 * cry);
+        let ch;
+        if (r > 0.82) ch = 'I';
+        else if (t < 0.3) ch = 'K';
+        else if (t < 0.55) ch = 'L';
+        else if (t < 0.8) ch = 'M';
+        else ch = 'N';
+        put(x, y, ch);
       }
     }
-    put(34, 8, 'W'); put(35, 8, 'W'); put(33, 9, 'W'); put(36, 7, 'W');
-    for (let x = 0; x <= 3; x++) {
-      const t = (3 - x) / 3;
-      const half = 2.6 - t * 1.2;
-      for (let y = Math.round(13.6 - half); y <= Math.round(13.6 + half); y++) put(x, y, x <= 1 ? 'e' : 'y');
-    }
+    for (let i = 0; i <= 6; i++) put(101 + i * 0.42, 14.6 + i * 1.15, 'H');
+    put(90, 15, 'A'); put(91, 15, 'A'); put(89, 16, 'A'); put(92, 14, 'A');
+    put(93, 14, 'A'); put(94, 15, 'K');
+    put(91, 19, 'J'); put(92, 18, 'J'); put(93, 18, 'J'); put(92, 19, 'J'); put(93, 19, 'J'); put(94, 19, 'J');
+    put(91, 20, 'I'); put(92, 20, 'I'); put(93, 20, 'I');
+
+    // 细节
+    put(76, 30, 'I'); put(77, 30, 'I');
+    put(79, 17, 'I'); put(80, 16, 'I'); put(81, 15, 'I');
+    put(97, 25, 'y'); put(98, 25, 'y'); put(98, 24, 'y');
+
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) if (buf[y][x] !== '.') G.put(x, y, buf[y][x]);
   });
 
   // 烘焙：自动 1px 描边，让每个像素都有清晰轮廓
@@ -1038,7 +1135,14 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
       [660, 520, 380].forEach((f, i) => setTimeout(() => tone(f, 0.19, 'square', 0.055, f * 0.62), i * 95));
       noise(0.45, 0.13, 620);
     },
-    bossShot() { tone(250, 0.26, 'sawtooth', 0.05, 72); noise(0.2, 0.1, 500); }
+    bossShot() { tone(250, 0.26, 'sawtooth', 0.05, 72); noise(0.2, 0.1, 500); },
+    flyWave() { noise(0.6, 0.2, 300); tone(70, 0.75, 'sawtooth', 0.09, 28); tone(240, 0.55, 'sawtooth', 0.05, 1800); tone(1400, 0.4, 'triangle', 0.045, 2600); },
+    flutter() {
+      const p = 0.86 + Math.random() * 0.34;
+      noise(0.035, 0.055, 1900 * p); tone(1350 * p, 0.028, 'triangle', 0.012, 1900 * p);
+      setTimeout(() => { noise(0.032, 0.045, 2500 * p); tone(1650 * p, 0.026, 'triangle', 0.01, 2200 * p); }, 42);
+    },
+    whoosh() { noise(1.1, 0.2, 650); noise(0.8, 0.15, 240); tone(180, 1.0, 'sawtooth', 0.045, 1900); tone(900, 0.5, 'triangle', 0.03, 2600); }
   };
   function vibrate(p) { if (muted) return; try { navigator.vibrate && navigator.vibrate(p); } catch (e) { } }
   // 任何一次触碰都唤醒音频（点开始按钮也算），否则音频一直 suspended → 全程无声
@@ -1566,45 +1670,193 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     });
   }
 
-  // ---------- 战机离场动画（通关演出 5~7 秒，点屏跳过） ----------
-  const FLY_BAD = ['挂科', '补考', '重修', '延毕', '查重', '清考', '绩点垫底', '实验报告', '点名', '早八', '占座', '抢课', '断网', '停水', '查寝', '突击考试'];
-  const FLY_GOOD = ['上岸', '高分', '奖学金', '奖金', '满绩', 'A+', '顺利', '保研', 'offer', '绩点4.0', '评优', '直博', '国奖', '转正', '论文过', '脱非入欧'];
+  // ---------- 战机离场动画（通关演出 ~7.3 秒，点屏跳过） ----------
+  const FLY_BAD = ['挂科', '补考', '重修', '延毕', '清考', '查重', '绩点垫底', '早八', '点名', '突击考试', '实验报告', '抢课', '断网', '停水', '查寝', '占座'];
+  const FLY_GOOD = ['满绩', '奖学金', '综测第一', '国奖', '保研', '上岸', 'A+', '绩点4.0', '直博', '评优', '论文过', 'offer', '转正', '高分', '奖金', '脱非入欧', '全科通过', '专业第一'];
+  const FLY_FOE = ['grunt', 'mid', 'elite', 'thief', 'snore', 'drill'];
+  const FLY_T = { wave: 1.05, good0: 1.32, good1: 4.72, launch: 4.86, title: 5.42, end: 7.3 };
+  const FLY_SC = 2.06;
   let fly = null;
+
+  function rrect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
 
   function startFlyaway() {
     S.mode = 'fly';
     S.boss = null; S.alarm = 0;
     enemies = []; ebullets = []; bullets = []; pickups = [];
-    fly = { t: 0, x: P.x, y: P.y, sc: 2.2, ang: 0, badT: 0.4, goodT: 0, words: [], done: false };
+    parts = []; rings = []; pops = [];
     setRage(false);
     document.getElementById('pauseBtn').style.display = 'none';
     setMusic('stage');
     SFX.stage();
+    fly = buildFly();
   }
 
-  function flyWord(good) {
-    const F = fly; if (!F) return;
-    if (!F.pool || !F.pool.length) {
-      F.pool = (good ? FLY_GOOD : FLY_BAD).slice();
-      for (let i = F.pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const t = F.pool[i]; F.pool[i] = F.pool[j]; F.pool[j] = t;
+  function buildFly() {
+    const F = {
+      t: 0, done: false, still: false,
+      x: W * 0.5, y: H * 0.42, wx: W * 0.5, wy: H * 0.42, lx: W * 0.5, ly: H * 0.42, sc: FLY_SC, ang: -0.08,
+      foes: [], gwords: [], slots: [], poolG: FLY_GOOD.slice(),
+      waveOn: false, waveT: 0, killSfx: 0, goodCd: 0.22, launchOn: false, flash: 0
+    };
+    for (let i = F.poolG.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const q = F.poolG[i]; F.poolG[i] = F.poolG[j]; F.poolG[j] = q; }
+    // 敌机云：9 行错位铺满全屏，带坏词
+    let wi = 0;
+    for (let r = 0; r < 9; r++) {
+      const n = r % 2 ? 5 : 6;
+      for (let c = 0; c < n; c++) {
+        const key = FLY_FOE[(Math.random() * FLY_FOE.length) | 0];
+        const spr = SPR[key] || SPR.grunt;
+        const sc = 1.55 + Math.random() * 0.55;
+        const sx = clamp((c + (r % 2 ? 0.5 : 0) + 0.5) / 6 * W + rnd(-16, 16), 26, W - 26);
+        const sy = clamp(58 + r * 92 + rnd(-20, 20), 46, H - 70);
+        F.foes.push({
+          key, sc, sx, sy, x: sx, y: sy, ph: Math.random() * 6.283,
+          word: FLY_BAD[wi++ % FLY_BAD.length], elite: key === 'elite', dead: false,
+          hq: (spr.artH + spr.pad * 2) * sc
+        });
       }
     }
-    const txt = F.pool.pop();
-    F.n = (F.n || 0) + 1;
-    const CH = good ? [-2.75, -2.32, -1.89, -1.46, -1.03, -0.60] : [1.02, 1.45, 1.88, 2.31, 2.74, 3.05];
-    const a = CH[F.n % 6] + (Math.random() - 0.5) * 0.12;
-    const r = 44 + (F.n % 3) * 16;
-    const sp = good ? (1.3 + Math.random() * 0.9) : (2.5 + Math.random() * 1.6);
-    F.words.push({
-      txt, good,
-      x: F.x + Math.cos(a) * r, y: F.y + Math.sin(a) * r,
-      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-      life: 1, max: good ? 2.3 : 1.45,
-      size: good ? (12 + Math.random() * 4) : (9.5 + Math.random() * 3.5)
+    // 金色好词落位槽：铺满全屏、避开飞机核心区
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 6; c++) {
+        const x = clamp(44 + c * 78.4 + rnd(-12, 12), 32, W - 32);
+        const y = clamp(76 + r * 86 + rnd(-14, 14), 46, H - 72);
+        if (x > 86 && x < 394 && y > 280 && y < 450) continue;
+        F.slots.push([x, y]);
+      }
+    }
+    for (let i = F.slots.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const q = F.slots[i]; F.slots[i] = F.slots[j]; F.slots[j] = q; }
+    return F;
+  }
+
+  // 击杀烟花：爆炸核 + 彩色双环 + 星芒碎片
+  function flyFirework(x, y, sz) {
+    boomFx(x, y, '#ff5f8a', sz, Math.random() < 0.28);
+    const cols = ['#ffd166', '#ff7ab8', '#7fe9ff', '#b6ff7a', '#fff3c4'];
+    const c1 = cols[(Math.random() * cols.length) | 0], c2 = cols[(Math.random() * cols.length) | 0];
+    rings.push({ x, y, r: sz * 0.25, mr: sz * 3.6, life: 1, decay: 2.4, col: c1, w: 2 });
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + Math.random() * 0.25, v = rnd(2.4, 5.6) * (sz / 11);
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.085, life: 1, decay: 1.25,
+        col: i % 2 ? c1 : c2, sz: rnd(2.2, 3.8), drag: 0.93, glow: i % 4 === 0 });
+    }
+  }
+
+  function spawnGold(F) {
+    const s = F.slots.pop(); if (!s) return;
+    if (!F.poolG.length) F.poolG = FLY_GOOD.slice();
+    const txt = F.poolG.pop();
+    const a = Math.random() * 6.283;
+    F.gwords.push({
+      txt, sx: F.wx + Math.cos(a) * 26, sy: F.wy + Math.sin(a) * 18,
+      tx: s[0], ty: s[1], t: 0, ph: Math.random() * 6.283,
+      rot: rnd(-0.16, 0.16), size: 10.8 + Math.random() * 4.8, sc: 0.5, x: F.wx, y: F.wy, r: 0
     });
-    if (good) SFX.pick(); else SFX.hit();
+    if (typeof SFX.flutter === 'function') SFX.flutter();
+  }
+
+  function updateFly(dt) {
+    const F = fly; if (!F || F.still) return;
+    F.t += dt;
+    const t = F.t, k60 = dt * 60;
+    if (F.flash > 0) F.flash = Math.max(0, F.flash - dt * 3.4);
+
+    for (const p of parts) { p.x += p.vx * k60; p.y += p.vy * k60; p.vy += p.g * k60; if (p.drag) { const d = Math.pow(p.drag, k60); p.vx *= d; p.vy *= d; } p.life -= dt * (p.decay || 1.5); }
+    parts = parts.filter(p => p.life > 0).slice(-900);
+    for (const r of rings) { r.r += (r.mr - r.r) * dt * 9 + 0.4; r.life -= dt * (r.decay || 2.2); }
+    rings = rings.filter(r => r.life > 0);
+
+    const cx = W * 0.5, cy = H * 0.42;
+    if (t < FLY_T.launch) {
+      const inK = Math.min(1, t / 0.5), inE = 1 - Math.pow(1 - inK, 3);
+      F.x = cx - (1 - inE) * 70;
+      F.y = cy + Math.sin(t * 2.1) * 3.5;
+      F.ang = -0.08 + Math.sin(t * 1.7) * 0.02 - (1 - inE) * 0.12;
+      F.sc = FLY_SC * (1 + Math.sin(t * 3.1) * 0.012);
+      const bt = t - FLY_T.wave;
+      if (bt > 0 && bt < 0.45) {
+        const b = 1 - bt / 0.45;
+        F.sc += b * 0.13;
+        F.x += b * 12;
+      }
+    } else {
+      const lt = t - FLY_T.launch;
+      F.ang = -0.08 - 1.04 * Math.min(1, lt / 0.4) + Math.sin(lt * 6) * 0.012;
+      F.x = cx + 54 * lt * lt;
+      F.y = cy - 330 * lt * lt - 120 * lt;
+      F.sc = FLY_SC * (1 + 0.15 * Math.min(1, lt / 0.45));
+    }
+
+    // 敌机合围 → 冲击波清屏
+    if (t < FLY_T.wave) {
+      const k = Math.min(1, t / FLY_T.wave), e = 1 - Math.pow(1 - k, 2);
+      for (const eo of F.foes) {
+        eo.x = eo.sx + (F.wx - eo.sx) * 0.10 * e + Math.sin(t * 2.6 + eo.ph) * 3;
+        eo.y = eo.sy + Math.sin(t * 3.4 + eo.ph * 2) * 4 + e * 16;
+      }
+    } else {
+      if (!F.waveOn) {
+        F.waveOn = true; F.waveT = 0;
+        F.wx = F.x; F.wy = F.y;
+        S.shake = Math.min(18, S.shake + 12);
+        F.flash = 1;
+        SFX.flyWave();
+        vibrate(40);
+        rings.push({ x: F.wx, y: F.wy, r: 18, mr: 300, life: 1, decay: 1.5, col: '#ffe9a8', w: 3 });
+        rings.push({ x: F.wx, y: F.wy, r: 8, mr: 74, life: 1, decay: 3.2, col: '#fff6d8', w: 0, core: 1 });
+      }
+      F.waveT += dt;
+      const R = F.waveT * 840;
+      for (const eo of F.foes) {
+        if (eo.dead) continue;
+        if (Math.hypot(eo.x - F.wx, eo.y - F.wy) <= R) {
+          eo.dead = true;
+          flyFirework(eo.x, eo.y, 7.4 + eo.sc * 2.6 + Math.random() * 2);
+          F.killSfx -= 1;
+          if (F.killSfx <= 0) { F.killSfx = 2; SFX.kill(eo.elite); }
+          S.shake = Math.min(18, S.shake + 1.5);
+        }
+      }
+    }
+
+    // 金色好词：扑棱扑棱往外溢
+    if (t >= FLY_T.good0 && t < FLY_T.good1) {
+      F.goodCd -= dt;
+      while (F.goodCd <= 0 && F.slots.length) { spawnGold(F); F.goodCd += 0.06; }
+    }
+    for (const w of F.gwords) {
+      w.t += dt;
+      const k = Math.min(1, w.t / 0.36), e = 1 - Math.pow(1 - k, 3);
+      const ov = k < 1 ? Math.sin(k * Math.PI) : 0;
+      w.x = w.sx + (w.tx - w.sx) * e;
+      w.y = w.sy + (w.ty - w.sy) * e + Math.sin(w.t * 12 + w.ph) * (1 - k) * 8 + Math.sin(w.t * 4.4 + w.ph) * 3.4;
+      w.r = w.rot + Math.sin(w.t * 7.2 + w.ph) * (0.2 * (1 - k) + 0.05);
+      w.sc = (0.5 + 0.5 * e) * (1 + ov * 0.14);
+    }
+
+    // 一飞冲天
+    if (!F.launchOn && t >= FLY_T.launch) {
+      F.launchOn = true;
+      F.lx = F.x; F.ly = F.y;
+      S.shake = Math.min(18, S.shake + 12);
+      F.flash = Math.max(F.flash, 0.9);
+      SFX.whoosh();
+      vibrate([0, 30, 30, 70]);
+      rings.push({ x: F.x, y: F.y, r: 10, mr: 150, life: 1, decay: 2.8, col: '#9fe8ff', w: 2.6 });
+      rings.push({ x: F.x, y: F.y, r: 8, mr: 110, life: 1, decay: 3.0, col: '#ffe9a8', w: 2.2 });
+    }
+
+    if (t > FLY_T.end) endFly();
   }
 
   function endFly() {
@@ -1614,107 +1866,282 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     endRun(true);
   }
 
-  function updateFly(dt) {
-    const F = fly; if (!F) return;
-    F.t += dt;
-    const k = Math.min(1, F.t / 1.5), ease = 1 - Math.pow(1 - k, 3);
-    F.x = P.x + (W * 0.62 - P.x) * ease;
-    F.y = P.y + (H * 0.34 - P.y) * ease;
-    F.ang = -0.28 + Math.sin(F.t * 1.7) * 0.02;
-    F.sc = 2.2 + 0.6 * ease;
-    if (F.t > 0.35 && F.t < 3.4) {
-      F.badT -= dt;
-      if (F.badT <= 0) { F.badT = 0.13; flyWord(false); S.shake = Math.min(16, S.shake + 3); vibrate(14); }
-    }
-    if (F.t > 3.5 && F.t < 5.4) {
-      F.goodT -= dt;
-      if (F.goodT <= 0) { F.goodT = 0.11; flyWord(true); }
-    }
-    const k60 = dt * 60;
-    for (const w of F.words) {
-      w.life -= dt / w.max;
-      w.x += w.vx * k60; w.y += w.vy * k60;
-      w.vx *= Math.pow(0.982, k60);
-    }
-    F.words = F.words.filter(w => w.life > 0);
-    if (F.t > 7.0) endFly();
+  function drawFlyFlame(F) {
+    const s = F.sc, t = F.t;
+    const bx = -57 * s, by = -3.6 * s;
+    const flick = 0.72 + 0.28 * Math.sin(t * 47 + Math.sin(t * 23) * 2);
+    const boost = (t >= FLY_T.launch) ? 1.55 : (t >= FLY_T.wave ? 1.25 : 1);
+    const L = (34 + 10 * flick) * s * 0.5 * boost;
+    const w = 7.6 * s * 0.5;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const grd = g.createLinearGradient(bx, 0, bx - L, 0);
+    grd.addColorStop(0, 'rgba(255,170,60,.85)');
+    grd.addColorStop(0.45, 'rgba(255,90,20,.55)');
+    grd.addColorStop(1, 'rgba(255,40,0,0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(bx, by - w);
+    g.lineTo(bx - L, by + Math.sin(t * 55) * 2);
+    g.lineTo(bx, by + w);
+    g.closePath(); g.fill();
+    const L2 = L * 0.62, w2 = w * 0.55;
+    g.fillStyle = 'rgba(255,214,90,.85)';
+    g.beginPath();
+    g.moveTo(bx, by - w2);
+    g.lineTo(bx - L2, by + Math.sin(t * 61 + 1.2) * 1.5);
+    g.lineTo(bx, by + w2);
+    g.closePath(); g.fill();
+    const L3 = L * 0.34, w3 = w * 0.3;
+    g.fillStyle = 'rgba(255,250,225,.95)';
+    g.beginPath();
+    g.moveTo(bx, by - w3); g.lineTo(bx - L3, by); g.lineTo(bx, by + w3);
+    g.closePath(); g.fill();
+    const gr = g.createRadialGradient(bx, by, 0, bx, by, w * 3.2);
+    gr.addColorStop(0, 'rgba(255,220,150,.6)');
+    gr.addColorStop(1, 'rgba(255,120,20,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(bx, by, w * 3.2, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  function drawGoldWord(w) {
+    const fs = Math.round(w.size * w.sc * uiScale);
+    if (fs < 4) return;
+    u.save();
+    u.translate(w.x * uiScale, w.y * uiScale);
+    u.rotate(w.r);
+    u.font = '900 ' + fs + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+    u.textAlign = 'center'; u.textBaseline = 'middle';
+    const tw = u.measureText(w.txt).width;
+    const padX = fs * 0.5, padY = fs * 0.34;
+    const bw = tw + padX * 2, bh = fs + padY * 2, rad = bh * 0.46;
+    // 金色牌匾
+    u.shadowColor = 'rgba(255,160,20,.8)'; u.shadowBlur = fs * 0.6;
+    const lg = u.createLinearGradient(0, -bh / 2, 0, bh / 2);
+    lg.addColorStop(0, '#fff8cf'); lg.addColorStop(0.42, '#ffd65a'); lg.addColorStop(0.78, '#f0a01e'); lg.addColorStop(1, '#c9750c');
+    u.fillStyle = lg;
+    rrect(u, -bw / 2, -bh / 2, bw, bh, rad); u.fill();
+    u.shadowBlur = 0; u.shadowColor = 'transparent';
+    // 高光斜带
+    u.save(); rrect(u, -bw / 2, -bh / 2, bw, bh, rad); u.clip();
+    u.globalAlpha = 0.32; u.fillStyle = '#ffffff';
+    u.beginPath();
+    u.moveTo(-bw * 0.34, -bh * 0.55); u.lineTo(-bw * 0.12, -bh * 0.55);
+    u.lineTo(-bw * 0.24, bh * 0.55); u.lineTo(-bw * 0.46, bh * 0.55);
+    u.closePath(); u.fill();
+    u.restore();
+    // 描边 + 内圈亮线
+    u.lineWidth = Math.max(1.5, fs * 0.1); u.strokeStyle = '#8a4a00';
+    rrect(u, -bw / 2, -bh / 2, bw, bh, rad); u.stroke();
+    u.lineWidth = Math.max(1, fs * 0.055); u.strokeStyle = 'rgba(255,255,235,.9)';
+    rrect(u, -bw / 2 + fs * 0.13, -bh / 2 + fs * 0.12, bw - fs * 0.26, bh - fs * 0.24, rad * 0.78); u.stroke();
+    // 字：亮描边 + 深棕字
+    u.lineJoin = 'round';
+    u.lineWidth = Math.max(1.5, fs * 0.12); u.strokeStyle = '#fff3c4';
+    u.strokeText(w.txt, 0, fs * 0.05);
+    u.fillStyle = '#5c2700';
+    u.fillText(w.txt, 0, fs * 0.05);
+    u.restore();
   }
 
   function drawFly(dt) {
     const F = fly; if (!F) return;
+    const t = F.t;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#04020e'; g.fillRect(0, 0, W, H);
-    const span = W + 260;
-    for (let i = 0; i < 72; i++) {
-      const len = 90 + (i % 6) * 58;
-      const v = 900 + (i % 7) * 130;
-      const x = W + len - (((F.t * v + i * 151) % span) + span) % span;
-      if (x > W) continue;
-      const y = (i * 37.7 + 9) % H;
-      g.fillStyle = 'rgba(160,200,255,' + (0.10 + (i % 4) * 0.06).toFixed(3) + ')';
-      g.fillRect(Math.round(x), Math.round(y), len, (i % 7 === 0) ? 3 : 2);
-    }
-    const fx = F.x - 74 * (F.sc / 2.8), fy = F.y + 9 * (F.sc / 2.8);
-    const jit = 4 + Math.random() * 6;
-    g.save(); g.globalCompositeOperation = 'lighter';
-    const gr = g.createRadialGradient(fx, fy, 0, fx, fy, 15 + jit);
-    gr.addColorStop(0, 'rgba(255,244,200,.75)');
-    gr.addColorStop(0.4, 'rgba(255,140,40,.4)');
-    gr.addColorStop(1, 'rgba(255,60,10,0)');
-    g.fillStyle = gr;
-    g.beginPath(); g.arc(fx, fy, 15 + jit, 0, Math.PI * 2); g.fill();
-    g.restore();
-
-    const spr = SPR.playerSide;
-    const dw = (spr.artW + spr.pad * 2) * F.sc, dh = (spr.artH + spr.pad * 2) * F.sc;
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    const shx = (Math.random() - 0.5) * S.shake * 0.9, shy = (Math.random() - 0.5) * S.shake * 0.9;
     g.save();
-    g.translate(Math.round(F.x), Math.round(F.y));
-    g.rotate(F.ang);
-    g.imageSmoothingEnabled = false;
-    g.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
-    g.restore();
+    g.translate(shx, shy);
 
-    u.clearRect(0, 0, ui.width, ui.height);
-    for (const w of F.words) {
-      const a = Math.min(1, w.life * 1.9);
-      const fs = Math.round(w.size * uiScale);
-      u.globalAlpha = a;
-      u.textAlign = 'center'; u.textBaseline = 'middle';
-      u.font = '800 ' + fs + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
-      u.lineJoin = 'round'; u.lineWidth = Math.max(2, fs * 0.26);
-      u.strokeStyle = w.good ? 'rgba(80,44,0,.85)' : 'rgba(8,4,16,.88)';
-      u.strokeText(w.txt, w.x * uiScale, w.y * uiScale);
-      u.fillStyle = w.good ? '#ffd166' : '#8d7f92';
-      u.fillText(w.txt, w.x * uiScale, w.y * uiScale);
-      if (w.good) {
-        u.globalAlpha = a * 0.4;
-        u.fillStyle = '#fff3c4';
-        u.fillText(w.txt, w.x * uiScale, (w.y - 1.2) * uiScale);
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0a0628'); bg.addColorStop(0.55, '#050310'); bg.addColorStop(1, '#0c0622');
+    g.fillStyle = bg; g.fillRect(-24, -24, W + 48, H + 48);
+
+    if (t >= FLY_T.launch) {
+      // 冲天阶段：竖向暴雨速度线
+      const lt = t - FLY_T.launch;
+      for (let i = 0; i < 64; i++) {
+        const spd = 2800 + (i % 7) * 560;
+        const len = 220 + (i % 5) * 140;
+        const y = ((lt * spd + i * 211) % (H + len * 2)) - len;
+        const x = (i * 73.7) % W;
+        g.fillStyle = i % 6 === 0 ? 'rgba(255,230,150,.75)' : (i % 3 === 0 ? 'rgba(170,225,255,.62)' : 'rgba(255,255,255,.5)');
+        g.fillRect(Math.round(x), Math.round(y), (i % 8 === 0) ? 4 : (i % 3 === 0 ? 3 : 2), len);
+      }
+    } else {
+      // 起飞前：横向高速速度线
+      const span = W + 360;
+      for (let i = 0; i < 46; i++) {
+        const v = 1500 + (i % 7) * 420;
+        const len = 110 + (i % 6) * 90;
+        const off = (t * v + i * 173) % span;
+        const x = W + len - off;
+        if (x > W + 40) continue;
+        const y = (i * 43.7 + 11) % H;
+        const th = (i % 9 === 0) ? 4 : (i % 3 === 0 ? 3 : 2);
+        g.fillStyle = (i % 9 === 0) ? 'rgba(255,222,150,' + (0.2 + (i % 3) * 0.08).toFixed(2) + ')' : 'rgba(150,195,255,' + (0.14 + (i % 4) * 0.07).toFixed(2) + ')';
+        g.fillRect(Math.round(x), Math.round(y), len, th);
       }
     }
-    u.globalAlpha = 1;
 
-    if (F.t > 5.5) {
-      const a = Math.min(1, (F.t - 5.5) / 0.45);
-      const fs1 = Math.round(20 * uiScale);
+    // 敌机
+    g.imageSmoothingEnabled = false;
+    for (const eo of F.foes) {
+      if (eo.dead) continue;
+      const spr = SPR[eo.key] || SPR.grunt;
+      const wq = (spr.artW + spr.pad * 2) * eo.sc, hq = (spr.artH + spr.pad * 2) * eo.sc;
+      g.drawImage(spr, Math.round(eo.x - wq / 2), Math.round(eo.y - hq / 2), Math.round(wq), Math.round(hq));
+    }
+
+    // 冲击环 / 白热爆核
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const r of rings) {
+      if (r.life <= 0) continue;
+      if (r.core) {
+        g.globalAlpha = Math.max(0, r.life) * 0.85;
+        g.fillStyle = r.col;
+        g.beginPath(); g.arc(Math.round(r.x), Math.round(r.y), Math.max(1, r.r), 0, Math.PI * 2); g.fill();
+        continue;
+      }
+      g.globalAlpha = Math.max(0, r.life) * (r.w ? 0.95 : 0.85);
+      g.strokeStyle = r.col; g.lineWidth = r.w || 2;
+      g.beginPath(); g.arc(Math.round(r.x), Math.round(r.y), r.r, 0, Math.PI * 2); g.stroke();
+      if (r.w && r.w > 2) {
+        g.globalAlpha *= 0.4; g.lineWidth = 1;
+        g.beginPath(); g.arc(Math.round(r.x), Math.round(r.y), r.r * 0.62, 0, Math.PI * 2); g.stroke();
+      }
+    }
+    g.restore();
+    g.globalAlpha = 1;
+
+    // 粒子（碎片 / 烟尘 / 星芒）
+    for (const p of parts) {
+      if (p.life <= 0) continue;
+      g.fillStyle = p.col;
+      if (p.ray) {
+        const L = Math.max(1, Math.round(p.ray * (0.25 + p.life * 0.75)));
+        g.globalAlpha = Math.min(1, p.life * 1.5);
+        g.fillRect(Math.round(p.x - L), Math.round(p.y), L * 2 + 1, 2);
+        g.fillRect(Math.round(p.x), Math.round(p.y - L), 2, L * 2 + 1);
+        g.globalAlpha *= 0.5;
+        g.fillRect(Math.round(p.x - L * 0.5), Math.round(p.y), L + 1, 1);
+        g.fillRect(Math.round(p.x), Math.round(p.y - L * 0.5), 1, L + 1);
+        continue;
+      }
+      if (p.smoke) {
+        g.globalAlpha = Math.max(0, p.life * 0.55);
+        const s = Math.max(2, Math.round(p.sz * (1.35 - p.life * 0.55)));
+        g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
+        continue;
+      }
+      const s = Math.max(1, Math.round(p.sz ? p.sz * (0.4 + p.life * 0.6) : p.life * (p.big ? 6 : 4)));
+      g.globalAlpha = Math.min(1, p.life * 1.5);
+      g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
+      if (p.glow && p.life > 0.4) {
+        g.globalAlpha *= 0.35;
+        g.fillRect(Math.round(p.x - s), Math.round(p.y), s * 2 + 1, Math.max(1, Math.round(s * 0.4)));
+        g.fillRect(Math.round(p.x - 1), Math.round(p.y - s), 3, s * 2 + 1);
+      }
+    }
+    g.globalAlpha = 1;
+
+    // 漫画集中线（发射阶段，飞机身后）
+    if (t >= FLY_T.launch) {
+      const lt = t - FLY_T.launch;
+      const fx = F.lx, fy = F.ly;
+      const fade = Math.min(1, lt / 0.1);
+      for (let i = 0; i < 40; i++) {
+        const a = (i / 40) * Math.PI * 2 + Math.sin(i * 5.3) * 0.07;
+        const wob = 0.5 + 0.5 * Math.sin(lt * 24 + i * 2.13);
+        const r0 = 176 + (i % 4) * 46 + wob * 30 + lt * 150;
+        const r1 = 780;
+        const wW = 5 + (i % 5) * 4.2 + wob * 4.5;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const x0 = fx + ca * r0, y0 = fy + sa * r0;
+        const x1 = fx + ca * r1, y1 = fy + sa * r1;
+        const px = -sa * wW, py = ca * wW;
+        g.globalAlpha = Math.min(1, (0.4 + 0.45 * wob) * fade);
+        g.fillStyle = i % 7 === 0 ? '#ffe9a8' : (i % 4 === 0 ? '#bfeaff' : '#ffffff');
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.lineTo(x1 + px, y1 + py);
+        g.lineTo(x1 - px, y1 - py);
+        g.closePath(); g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+
+    // 主体飞机（居中、半屏大）
+    if (F.y > -220) {
+      const spr = SPR.playerSide;
+      const dw = (spr.artW + spr.pad * 2) * F.sc, dh = (spr.artH + spr.pad * 2) * F.sc;
+      g.save();
+      g.translate(Math.round(F.x), Math.round(F.y));
+      g.rotate(F.ang);
+      drawFlyFlame(F);
+      g.drawImage(spr, -dw / 2, -dh / 2, dw, dh);
+      g.restore();
+    }
+
+    g.restore();
+
+    // 白闪
+    if (F.flash > 0.01) {
+      g.fillStyle = 'rgba(255,248,232,' + Math.min(0.62, F.flash * 0.7).toFixed(3) + ')';
+      g.fillRect(0, 0, W, H);
+    }
+
+    // ---------- UI 文字层 ----------
+    u.clearRect(0, 0, ui.width, ui.height);
+
+    // 敌机坏词标签
+    for (const eo of F.foes) {
+      if (eo.dead) continue;
+      if (F.y > -160 && Math.abs(eo.x - F.x) < 112 && Math.abs(eo.y - F.y) < 46) continue;
+      const col = eo.elite ? '#ffb36b' : (eo.key === 'thief' || eo.key === 'snore' || eo.key === 'drill' ? '#c9a4ff' : '#ff8ea6');
+      uiText(eo.word, clamp(eo.x, 34, W - 34), eo.y + eo.hq / 2 + 8, 10.5, col, 'center', 800);
+    }
+
+    // 金色好词
+    for (const w of F.gwords) { if (F.y > -160 && Math.hypot(w.x - F.x, w.y - F.y) < 132) continue; drawGoldWord(w); }
+
+    // 定格标题
+    if (t >= FLY_T.title) {
+      const a = Math.min(1, (t - FLY_T.title) / 0.35);
+      const cxT = W * 0.5, cyT = H * 0.63;
+      const band = u.createLinearGradient(0, (cyT - 78) * uiScale, 0, (cyT + 78) * uiScale);
+      band.addColorStop(0, 'rgba(5,3,16,0)');
+      band.addColorStop(0.28, 'rgba(5,3,16,' + (0.86 * a).toFixed(3) + ')');
+      band.addColorStop(0.72, 'rgba(5,3,16,' + (0.86 * a).toFixed(3) + ')');
+      band.addColorStop(1, 'rgba(5,3,16,0)');
+      u.fillStyle = band;
+      u.fillRect(0, (cyT - 78) * uiScale, ui.width, 156 * uiScale);
+      const pop = 1 + 0.18 * Math.max(0, 1 - (t - FLY_T.title) / 0.2);
+      const fs1 = Math.round(25 * pop * uiScale);
       u.globalAlpha = a;
       u.textAlign = 'center'; u.textBaseline = 'middle';
       u.font = '900 ' + fs1 + 'px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
-      u.lineJoin = 'round'; u.lineWidth = fs1 * 0.3; u.strokeStyle = 'rgba(64,24,0,.9)';
-      u.strokeText('祝你2027奖金拿到手软！', W * 0.5 * uiScale, H * 0.72 * uiScale);
-      const lg = u.createLinearGradient(0, H * 0.66 * uiScale, 0, H * 0.79 * uiScale);
-      lg.addColorStop(0, '#fff8d8'); lg.addColorStop(0.52, '#ffc44d'); lg.addColorStop(1, '#ff8a1f');
+      u.lineJoin = 'round';
+      u.lineWidth = fs1 * 0.24; u.strokeStyle = '#431a00';
+      u.strokeText('祝你2027奖金拿到手软！', cxT * uiScale, cyT * uiScale);
+      u.shadowColor = 'rgba(255,190,60,.9)'; u.shadowBlur = fs1 * 0.42;
+      const lg = u.createLinearGradient(0, (cyT - 16) * uiScale, 0, (cyT + 16) * uiScale);
+      lg.addColorStop(0, '#fffbe0'); lg.addColorStop(0.48, '#ffd95e'); lg.addColorStop(1, '#ff9a24');
       u.fillStyle = lg;
-      u.fillText('祝你2027奖金拿到手软！', W * 0.5 * uiScale, H * 0.72 * uiScale);
-      u.globalAlpha = a * 0.9;
-      u.font = '700 ' + Math.round(10 * uiScale) + 'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-      u.lineWidth = 0;
-      u.fillStyle = '#9fb2dc';
-      u.fillText('2027 · 一路顺风', W * 0.5 * uiScale, H * 0.785 * uiScale);
+      u.fillText('祝你2027奖金拿到手软！', cxT * uiScale, cyT * uiScale);
+      u.shadowBlur = 0; u.shadowColor = 'transparent';
+      u.font = '700 ' + Math.round(10.5 * uiScale) + 'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+      u.fillStyle = '#a9bce6';
+      u.fillText('2027 · 一路顺风', cxT * uiScale, (cyT + 30) * uiScale);
       u.globalAlpha = 1;
     }
+
+    // 跳过提示
     if (!F.done) {
-      u.globalAlpha = 0.42 + 0.22 * Math.sin(F.t * 4.2);
+      u.globalAlpha = 0.42 + 0.22 * Math.sin(t * 4.2);
       u.font = '600 ' + Math.round(9 * uiScale) + 'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
       u.fillStyle = '#b9c6ff'; u.textAlign = 'right'; u.textBaseline = 'middle';
       u.fillText('轻触跳过', (W - 12) * uiScale, (H - 16) * uiScale);
@@ -2803,8 +3230,8 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
 
   // ---------- 界面控制 ----------
   const $ = id => document.getElementById(id);
-  function show(id) { $(id).classList.remove('hidden'); }
-  function hide(id) { $(id).classList.add('hidden'); }
+  function show(id) { const e = $(id); if (e) e.classList.remove('hidden'); }
+  function hide(id) { const e = $(id); if (e) e.classList.add('hidden'); }
   function setRage(v) { $('rageBtn').style.display = v ? 'flex' : 'none'; }
 
   function togglePause() {
@@ -2877,6 +3304,7 @@ var t='iw='+innerWidth+' ih='+innerHeight+' dpr='+devicePixelRatio+'\nbody='+(do
     const bn = document.getElementById('banner'); if (bn) bn.style.display = 'none';
     const tm = parseFloat((location.search.match(/[?&]t=([\d.]+)/) || [])[1]);
     if (tm > 0) { const st = 1 / 60; for (let i = 0, n = Math.round(tm * 60); i < n; i++) updateFly(st); }
+    if (/[?&]still=1/.test(location.search)) fly.still = true;
   }
   requestAnimationFrame(frame);
 })();
