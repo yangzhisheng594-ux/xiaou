@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.XiaouLoader
 import com.openschedule.core.ui.XiaouLoading
 import com.openschedule.core.data.AiCapability
@@ -114,7 +115,7 @@ fun YuketangScreen(onBack: () -> Unit, onImmersiveChange: (Boolean) -> Unit = {}
     }
 
     Surface(Modifier.fillMaxSize(), color = Color.White) {
-        Column(Modifier.fillMaxSize().padding(bottom = if (reading) 0.dp else 92.dp)) {
+        Column(Modifier.fillMaxSize()) {
             when {
                 !logged -> Box(Modifier.fillMaxSize())
                 lesson != null -> LessonDetailPane(client, lesson!!, onBackPane = { lesson = null }, onImmersiveChange = updateReading)
@@ -428,7 +429,7 @@ private fun CourseListPane(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = LocalFloatingNavSpace.current + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (tab == 2 && live.isNotEmpty()) {
@@ -730,7 +731,7 @@ private fun ClassroomTab(client: YktClient, course: YktCourse, onOpenLesson: (Yk
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Color(0xFFEFF1F4))
                 }
-                item { Spacer(Modifier.height(24.dp)) }
+                item { Spacer(Modifier.height(LocalFloatingNavSpace.current + 24.dp)) }
             }
         }
     }
@@ -810,7 +811,7 @@ private fun CoursewareTab(client: YktClient, course: YktCourse, onOpen: (String,
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = Color(0xFFEFF1F4))
                 }
-                item { Spacer(Modifier.height(24.dp)) }
+                item { Spacer(Modifier.height(LocalFloatingNavSpace.current + 24.dp)) }
             }
         }
     }
@@ -893,6 +894,7 @@ private fun HomeworkTab(client: YktClient, course: YktCourse) {
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
             }
             item {
+                Spacer(Modifier.height(LocalFloatingNavSpace.current + 24.dp))
             }
         }
     }
@@ -935,6 +937,7 @@ private fun DiscussionTab(client: YktClient, course: YktCourse) {
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
                 }
+                item { Spacer(Modifier.height(LocalFloatingNavSpace.current + 24.dp)) }
             }
         }
     }
@@ -980,6 +983,7 @@ private fun AnnouncementsTab(client: YktClient, course: YktCourse) {
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
                 }
+                item { Spacer(Modifier.height(LocalFloatingNavSpace.current + 24.dp)) }
             }
         }
     }
@@ -1032,6 +1036,7 @@ private fun ScoresTab(client: YktClient, course: YktCourse) {
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
             }
+            item { Spacer(Modifier.height(LocalFloatingNavSpace.current + 24.dp)) }
         }
     }
 }
@@ -1130,7 +1135,7 @@ private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane:
                 item {
                 }
             }
-            item { Spacer(Modifier.height(24.dp)) }
+            item { Spacer(Modifier.height(LocalFloatingNavSpace.current + 24.dp)) }
         }
     }
 }

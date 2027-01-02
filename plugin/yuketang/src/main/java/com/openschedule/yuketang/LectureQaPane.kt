@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.XiaouLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -125,7 +126,7 @@ internal fun LectureQaPane(courseName: String, onBack: () -> Unit) {
                 is LectureQaState.Error -> Text(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 14.dp))
                 is LectureQaState.Hits -> LazyColumn(
                     Modifier.fillMaxSize().padding(top = 8.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = LocalFloatingNavSpace.current + 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (s.hits.isEmpty()) item { Text("课件文字里没有找到「${s.query}」", fontSize = 14.sp, color = Color(0xFF8A8F99)) }
@@ -154,7 +155,7 @@ internal fun LectureQaPane(courseName: String, onBack: () -> Unit) {
                             )
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(LocalFloatingNavSpace.current + 24.dp))
                 }
             }
         }
