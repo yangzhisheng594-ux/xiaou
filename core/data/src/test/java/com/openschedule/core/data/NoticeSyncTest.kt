@@ -35,4 +35,15 @@ class NoticeSyncTest {
         assertNotEquals(noticeFingerprint("t", "u", "a"), noticeFingerprint("t", "u", "b"))
         assertEquals(64, noticeFingerprint("t", "u", "a").length)
     }
+
+    @Test fun pendingFilterKeepsOnlySubscribedCategories() {
+        val pending = listOf(
+            item("a").copy(category = NoticeCategory.EXAM),
+            item("b").copy(category = NoticeCategory.GENERAL),
+            item("c").copy(category = NoticeCategory.EXAM),
+        )
+        assertEquals(listOf("a", "c"), filterPendingForSubscribed(pending, setOf(NoticeCategory.EXAM)).map { it.id })
+        assertTrue(filterPendingForSubscribed(pending, emptySet()).isEmpty())
+        assertEquals(pending.size, filterPendingForSubscribed(pending, NoticeCategory.entries.toSet()).size)
+    }
 }
