@@ -555,7 +555,6 @@ fun AppShell(
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     val campusAccount by graph.campusAccountStore.account.collectAsStateWithLifecycle()
     val autoImportPrefs = remember(context) { context.getSharedPreferences("xiaou_auto_import", Context.MODE_PRIVATE) }
-    var timetableImporting by remember { mutableStateOf(false) }
     val examSyncMutex = remember { kotlinx.coroutines.sync.Mutex() }
     val syncExamsNow: () -> Unit = {
         val acc = graph.campusAccountStore.account.value
@@ -581,21 +580,16 @@ fun AppShell(
             val key = "attempt_${acc.username}_${year}_$term"
             if (force || !autoImportPrefs.getBoolean(key, false)) {
                 autoImportPrefs.edit().putBoolean(key, true).apply()
-                timetableImporting = true
                 uiScope.launch {
-                    try {
-                        val result = graph.campusAccountStore.importCurrentTimetableInto(graph.timetableStore)
-                        result.onSuccess { imported ->
-                            Toast.makeText(context, "已自动导入课表：${imported.courses.size} 门课（含考试安排自动同步）", Toast.LENGTH_LONG).show()
-                            syncExamsNow()
-                        }.onFailure { err ->
-                            if (toastOnFailure) {
-                                Toast.makeText(context, "登录成功，但课表自动导入失败：${err.message}", Toast.LENGTH_LONG).show()
-                            }
-                            syncExamsNow()
+                    val result = graph.campusAccountStore.importCurrentTimetableInto(graph.timetableStore)
+                    result.onSuccess { imported ->
+                        Toast.makeText(context, "已自动导入课表：${imported.courses.size} 门课（含考试安排自动同步）", Toast.LENGTH_LONG).show()
+                        syncExamsNow()
+                    }.onFailure { err ->
+                        if (toastOnFailure) {
+                            Toast.makeText(context, "登录成功，但课表自动导入失败：${err.message}", Toast.LENGTH_LONG).show()
                         }
-                    } finally {
-                        timetableImporting = false
+                        syncExamsNow()
                     }
                 }
             } else {
@@ -791,7 +785,6 @@ fun AppShell(
                         autoImportTimetable(true, true)
                     },
                     onCampusSyncRequested = { autoImportTimetable(true, true) },
-                    timetableImporting = timetableImporting,
                 )
             },
         ),
