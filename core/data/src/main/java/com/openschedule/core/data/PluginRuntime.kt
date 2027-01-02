@@ -160,6 +160,7 @@ class PluginRuntime(
                 }
             }
 
+            publishWidgetsLocked()
             _states.value = target.associate { module ->
                 val manifest = module.manifest
                 val state = when {
@@ -178,7 +179,6 @@ class PluginRuntime(
                 }
                 manifest.id to state
             }
-            publishWidgetsLocked()
             newlyLoaded.forEach { manifest ->
                 notifyLoaded(manifest.id)
             }
