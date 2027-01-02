@@ -1,14 +1,14 @@
 {
-  "version": "0.1.0-alpha118",
-  "title": "小U 0.1.0-alpha118 · 课表点格去灰块 + 极简全屏添课",
-  "notes": "小U 0.1.0-alpha118 · 课表点格去灰块 + 极简全屏添课\n1）点课表空白格时只出现圆弧角灰底「+」，不再出现旁边矩形按压灰块/水波纹。\n2）点灰格后不再从底部弹出复杂表单，改为仿「狮山有你」的极简全屏添课页：从右侧快速滑入拉满全屏，课程名 / 教室 / 教师 / 周数 / 节数清晰分行。\n3）底部「更多编辑」保留颜色、自定义色、备注、多时间段与删除课程等高级功能；任意填一项即可保存，默认两节连堂不变。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha118",
-  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha118/xiaou-0.1.0-alpha118.apk",
-  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha118/xiaou-0.1.0-alpha118.apk",
+  "version": "0.1.0-alpha119",
+  "title": "小U 0.1.0-alpha119 · 人偶抠像补洞",
+  "notes": "小U 0.1.0-alpha119 · 人偶抠像补洞\n1）修复四态人偶因旧版绿幕抠像过严，把深色裤子/袜口被绿幕反光染绿的像素和衣服原生绿色饰边误抠成透明洞的问题（白底页面透出来像人偶残缺）。\n2）四态人偶完整重出：打坐底部、绿色衣襟与腰带完整不透明，轮廓边缘去绿溢色；开心状态黄色星星保留。\n3）含 alpha118：课表点格去灰块 + 极简全屏添课。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha119",
+  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha119/xiaou-0.1.0-alpha119.apk",
+  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha119/xiaou-0.1.0-alpha119.apk",
   "mirrors": [
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha118/xiaou-0.1.0-alpha118.apk"
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha119/xiaou-0.1.0-alpha119.apk"
   ],
-  "sha256": "33c4d0132d6677a4b638da0f7ff8a1f004a5a8d72c67b69d2e282a34ac77db2b",
+  "sha256": "18b3d5e5913ec1322828f1c7df7eccbb7c0f411053626051b1edf3174fa32993",
   "sizeBytes": 33581283,
   "forced": false
 }
