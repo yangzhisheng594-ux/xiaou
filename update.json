@@ -1,14 +1,14 @@
 {
-  "version": "0.1.0-alpha123",
-  "title": "小U 0.1.0-alpha123 · 对话流式输出 + 悬浮窗同步起键盘",
-  "notes": "小U 0.1.0-alpha123 · 对话流式输出 + 悬浮窗同步起键盘\n1）聊天去掉独立的「小U 正在处理」状态卡片：用户消息发出即上屏，助手回复直接在对话流气泡里流式蹦字，输入框和输入法保持常显不被压下去。\n2）点悬浮小人偶展开对话时不再等弹簧动画落地才聚焦，弹层直接按展开态排版，只让外框从底栏弹性长出来，输入框和键盘随面板一起弹出；小窗形态同步去掉固定延迟。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha123",
-  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha123/xiaou-0.1.0-alpha123.apk",
-  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha123/xiaou-0.1.0-alpha123.apk",
+  "version": "0.1.0-alpha124",
+  "title": "小U 0.1.0-alpha124 · 对话列表真正贴底",
+  "notes": "小U 0.1.0-alpha124 · 对话列表真正贴底\n1）修输入法升起后最新一条回答被输入框切掉：不再只把最后一条气泡顶部对齐视口，而是按气泡底边再补滚动，真正落到对话最底部。\n2）对话列表监听键盘/面板引起的可视高度变化，高度一变就重新贴底；主流式气泡和悬浮小窗列表同步修复。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha124",
+  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha124/xiaou-0.1.0-alpha124.apk",
+  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha124/xiaou-0.1.0-alpha124.apk",
   "mirrors": [
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha123/xiaou-0.1.0-alpha123.apk"
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha124/xiaou-0.1.0-alpha124.apk"
   ],
-  "sha256": "0a56e2d6041d5b60c700b85e2128387db8ca99a3cabe8a30eb7ecfc5189bf9e9",
-  "sizeBytes": 33585379,
+  "sha256": "1b9359c2af88f39957f66a95434f72d25a17bed115426e98dd3ab69024ce1064",
+  "sizeBytes": 33589475,
   "forced": false
 }

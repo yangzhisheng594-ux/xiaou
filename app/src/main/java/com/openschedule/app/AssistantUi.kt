@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -79,10 +80,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -464,6 +467,27 @@ private fun AgentComposer(
     }
 }
 
+/**
+ * 把对话列表真正贴到底部：scrollToItem 只保证最后一项「顶部」对齐视口顶部，
+ * 最后一条回答比可视区高时（尤其键盘升起后）底部会被输入框切掉；这里再按最后一项的底边补滚动。
+ */
+private suspend fun LazyListState.scrollToBottom(itemCount: Int) {
+    if (itemCount <= 0) return
+    val lastIndex = itemCount - 1
+    suspend fun overflow(): Int {
+        val info = layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull { it.index == lastIndex } ?: return Int.MIN_VALUE
+        return last.offset + last.size - info.viewportEndOffset
+    }
+    var delta = overflow()
+    if (delta == Int.MIN_VALUE) {
+        scrollToItem(lastIndex)
+        withFrameNanos { }
+        delta = overflow()
+    }
+    if (delta != Int.MIN_VALUE && delta > 0) runCatching { scrollBy(delta.toFloat()) }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Chat(
@@ -479,6 +503,7 @@ private fun Chat(
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) s.replacePhoto(it) }
     val list = rememberLazyListState()
+    var viewportHeight by remember { mutableIntStateOf(0) }
     var askScreen by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
@@ -568,8 +593,8 @@ private fun Chat(
     val liveShown = s.busy && s.prompt == null
     val showChat = s.lines.isNotEmpty() || s.busy || s.pendingUser.isNotBlank()
     val rowCount = s.lines.size + (if (s.pendingUser.isNotBlank()) 1 else 0) + (if (liveShown) 1 else 0)
-    LaunchedEffect(rowCount, s.liveReply.length, s.pendingUser) {
-        if (rowCount > 0) runCatching { list.scrollToItem(rowCount - 1) }
+    LaunchedEffect(rowCount, s.liveReply.length, s.pendingUser, viewportHeight) {
+        if (rowCount > 0 && viewportHeight > 0) list.scrollToBottom(rowCount)
     }
     val hour by produceState(initialValue = java.time.LocalTime.now().hour) {
         while (true) {
@@ -737,7 +762,7 @@ private fun Chat(
             }
         } else {
             LazyColumn(
-                Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp), state = list,
+                Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp).onSizeChanged { viewportHeight = it.height }, state = list,
                 contentPadding = PaddingValues(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(s.lines) { line ->
@@ -1184,6 +1209,7 @@ internal fun PocketChatCard(
     val keyboard = LocalSoftwareKeyboardController.current
     val view = LocalView.current
     val list = rememberLazyListState()
+    var viewportHeight by remember { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
     val paper = if (dark) Color(0xF2161A21) else Color(0xF7FFFFFF)
     val rim = if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFF1C1B18).copy(alpha = 0.08f)
@@ -1206,8 +1232,8 @@ internal fun PocketChatCard(
     val liveShown = s.busy && s.prompt == null
     val showChat = s.lines.isNotEmpty() || s.busy || s.pendingUser.isNotBlank()
     val rowCount = s.lines.size + (if (s.pendingUser.isNotBlank()) 1 else 0) + (if (liveShown) 1 else 0)
-    LaunchedEffect(rowCount, s.liveReply.length, s.pendingUser) {
-        if (rowCount > 0) runCatching { list.scrollToItem(rowCount - 1) }
+    LaunchedEffect(rowCount, s.liveReply.length, s.pendingUser, viewportHeight) {
+        if (rowCount > 0 && viewportHeight > 0) list.scrollToBottom(rowCount)
     }
     LaunchedEffect(autoFocus) {
         if (!autoFocus) return@LaunchedEffect
@@ -1295,7 +1321,7 @@ internal fun PocketChatCard(
                 }
             } else {
                 LazyColumn(
-                    Modifier.fillMaxWidth().weight(1f).padding(horizontal = 14.dp).padding(top = 4.dp),
+                    Modifier.fillMaxWidth().weight(1f).padding(horizontal = 14.dp).padding(top = 4.dp).onSizeChanged { viewportHeight = it.height },
                     state = list,
                     contentPadding = PaddingValues(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
