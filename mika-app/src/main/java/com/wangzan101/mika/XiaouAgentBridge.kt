@@ -124,11 +124,11 @@ object XiaouAgentBridge {
         return live.dispatched.isNotEmpty() && !live.reportSeen
     }
 
-    /** 交给 Mika 的前台回话；需要办事时前台自己派给任务服务，结果稍后以 Turn 出现在 turns() 里。 */
-    fun send(context: Context, conversationId: String, text: String): Boolean {
+    /** 交给 Mika 的前台回话；需要办事时前台自己派给任务服务，结果稍后以 Turn 出现在 turns() 里。语音入口传 [spoken] = true 走 Mika 的口语前台。 */
+    fun send(context: Context, conversationId: String, text: String, spoken: Boolean = false): Boolean {
         val a = app(context) ?: return false
         val brain = runCatching {
-            textDeskBrain(a, conversationId, a.conversations.runMainChoice(conversationId))
+            textDeskBrain(a, conversationId, a.conversations.runMainChoice(conversationId), spoken = spoken)
         }.getOrNull() ?: return false
         val line = runCatching { a.deskTurns.line(conversationId) }.getOrNull() ?: return false
         val baseline = runCatching { a.conversations.turns(conversationId).size }.getOrDefault(0)

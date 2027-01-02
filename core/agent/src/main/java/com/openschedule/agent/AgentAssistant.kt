@@ -11,7 +11,7 @@ interface AgentAssistant {
     fun conversation(context: Context): String?
     /** 清空引擎里的当前对话，下一轮从新对话开始（界面清空对话、切换模型配置时调用）。 */
     fun resetConversation(context: Context) = Unit
-    fun send(context: Context, conversationId: String, text: String): Boolean
+    fun send(context: Context, conversationId: String, text: String, spoken: Boolean = false): Boolean
     fun running(context: Context, conversationId: String): Boolean
     fun replies(context: Context, conversationId: String): List<AgentReply>
     fun cancel(context: Context, conversationId: String)

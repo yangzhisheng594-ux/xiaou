@@ -1,14 +1,14 @@
 {
-  "version": "0.1.0-alpha121",
-  "title": "小U 0.1.0-alpha121 · 助手回归 Mika 口吻 + Markdown 渲染",
-  "notes": "小U 0.1.0-alpha121 · 助手回归 Mika 口吻 + Markdown 渲染\n1）文本/语音前台不再叠加小U宿主规则，直接走 Mika 原生前台提示词，回到短、自然、像熟人的回话风格。\n2）本机信息按问题按需提供：闲聊不再附带整份课表、通知、78 条资料库与课件列表；资料库先给科目摘要，命中关键词再列链接与提取码。\n3）助手回复气泡接入 Mika 同款 Markdown 渲染：**粗体** 变粗加深，标题、列表、代码块、引用、表格正常排版；用户消息保持纯文本。\n4）图片问答提示词同步改短句口语，不再强制每条带来源与日期。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha121",
-  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha121/xiaou-0.1.0-alpha121.apk",
-  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha121/xiaou-0.1.0-alpha121.apk",
+  "version": "0.1.0-alpha122",
+  "title": "小U 0.1.0-alpha122 · 语音入口对齐 Mika 口语前台",
+  "notes": "小U 0.1.0-alpha122 · 语音入口对齐 Mika 口语前台\n1）语音通话入口改走 Mika 口语前台（DeskPrompt.user(spoken = true)）：回复带 SPOKEN_STYLE 约束，按朗读口吻说短句，不输出 Markdown 符号，与 Mika 语音通话同一条提示词链路。\n2）文本聊天仍走 Mika 文本前台；图片问答仍走 XiaouAgentRules + XiaouAppContext 直连模型支路，五层架构分工不变。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha122",
+  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha122/xiaou-0.1.0-alpha122.apk",
+  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha122/xiaou-0.1.0-alpha122.apk",
   "mirrors": [
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha121/xiaou-0.1.0-alpha121.apk"
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha122/xiaou-0.1.0-alpha122.apk"
   ],
-  "sha256": "b317b5f80c4cd23d2d09835d9cdf730afd924eefaa3fcc72dd7dcccf1a4a14ef",
+  "sha256": "682a5597f583b8718e30f0f9929225394b7331c503bfe99047de93639bca787c",
   "sizeBytes": 33585379,
   "forced": false
 }

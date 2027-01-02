@@ -19,12 +19,12 @@ import kotlinx.coroutines.withContext
  * 每一轮(回话、汇报)都新造一个,所以设置里换了模型,下一句就用新的。
  * [via] 是用户此刻经哪个别的 AI 在说(外部入口);在 Mika 里说时为 null。
  */
-fun textDeskBrain(app: MikaApp, conversationId: String, mainOverride: ModelChoice?, via: String? = null): DeskBrain? {
+fun textDeskBrain(app: MikaApp, conversationId: String, mainOverride: ModelChoice?, via: String? = null, spoken: Boolean = false): DeskBrain? {
     val session = ModelSession.of(conversationId)
     val model = deskModel(app, session, mainOverride, app.conversations.runReasoningEffort(conversationId)) ?: return null
     return LlmBrain(
         model,
-        DeskPrompt.user(spoken = false, persona = deskPersona(app), toolIndex = DeskToolIndex.text, via = via),
+        DeskPrompt.user(spoken = spoken, persona = deskPersona(app), toolIndex = DeskToolIndex.text, via = via),
         DeskTools.specs(DeskToolSet.User).map(LlmBrain::toolSpec),
         background = app.desks.background(conversationId),
         log = { MikaLog.w("MikaDesk", it) },

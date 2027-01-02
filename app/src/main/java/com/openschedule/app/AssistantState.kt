@@ -408,7 +408,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
             }
             val before = withContext(Dispatchers.IO) { engine.replies(app, conv).size }
             activeConversation = conv
-            if (!withContext(Dispatchers.IO) { engine.send(app, conv, q) })
+            if (!withContext(Dispatchers.IO) { engine.send(app, conv, q, spoken = true) })
                 throw ChatProblem("小U 任务服务没有启动成功，请重试。")
             if (busy) canStop = true
             val turn = withContext(Dispatchers.IO) {

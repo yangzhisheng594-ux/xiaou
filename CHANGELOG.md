@@ -3,6 +3,11 @@
 小U 版本规则：`0.1.0-alphaN`，versionCode 单调递增。中间版本不建标签，只记在这里与对应 Release 说明；标签只留发布版。
 早期 alpha01–alpha59 共 49 个标签与 Release 已于 2026-12-31 清理（git 历史仍可追溯），各模块里程碑见 [docs/reports/2026-12-31-多窗口并行开发复盘.md](docs/reports/2026-12-31-多窗口并行开发复盘.md) 第 2.3 节。
 
+## v0.1.0-alpha122（2027-01-02）· 语音入口对齐 Mika 口语前台 · versionCode 159
+
+- 语音通话入口改走 Mika 口语前台（`DeskPrompt.user(spoken = true)`）：回复带 `SPOKEN_STYLE` 约束，按朗读口吻说短句、不输出 Markdown 符号，与 Mika 语音通话同一条提示词链路
+- 文本聊天仍走 `spoken = false` 的 Mika 文本前台；图片问答仍走 `XiaouAgentRules + XiaouAppContext` 直连模型支路，三层分工不变
+
 ## v0.1.0-alpha121（2027-01-02）· 助手回归 Mika 口吻 + Markdown 渲染 · versionCode 158
 
 - 文本/语音前台不再叠加小U宿主规则，直接使用 Mika 原生前台提示词（`front_desk.md` / `front_desk_text.md` / 人格层），回到 Mika 里那种短、自然、像熟人的回话风格

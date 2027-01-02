@@ -16,8 +16,8 @@ class XiaouAssistant : AgentAssistant {
 
     override fun resetConversation(context: Context) = XiaouAgentBridge.resetConversation(context)
 
-    override fun send(context: Context, conversationId: String, text: String): Boolean =
-        XiaouAgentBridge.send(context, conversationId, text)
+    override fun send(context: Context, conversationId: String, text: String, spoken: Boolean): Boolean =
+        XiaouAgentBridge.send(context, conversationId, text, spoken)
 
     override fun running(context: Context, conversationId: String): Boolean =
         XiaouAgentBridge.running(context, conversationId)
