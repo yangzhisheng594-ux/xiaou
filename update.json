@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha109",
-  "title": "小U 0.1.0-alpha109 · 课表一键导入 + 大节视图 + 公告订阅提醒 + 课件搜索问答",
-  "notes": "小U 0.1.0-alpha109 · 课表一键导入 + 大节视图 + 公告订阅提醒 + 课件搜索问答\n1）课表：空态点「可以导入课表」一键导入教务课表；改大节视图，每两小节并成一大节，点空白大节格直接新建连堂课程。\n2）通知中心「更多」新增「公告订阅」：6 个分类逐个开关，只对勾选分类的新公告发系统提醒；新公告汇总通知点击直达通知公告页。\n3）雨课堂课件页可「补充文字」，支持全文检索与带来源的课件问答（配置了 AI 模型服务时走 RAG_QA 生成）。\n4）CAS TGC 过期判断：解析过期时间，过期自动重登换新 TGC。\n5）棋类小游戏视觉重做。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha109",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha109/xiaou-0.1.0-alpha109.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha109/xiaou-0.1.0-alpha109.apk",
+  "version": "0.1.0-alpha110",
+  "title": "小U 0.1.0-alpha110 · 课表白网格点按预载导入 + 大节视图",
+  "notes": "小U 0.1.0-alpha110 · 课表白网格点按预载导入 + 大节视图\n1）课表平时就是白色网格（空课表也一样）：去掉空态大按钮和常驻加号，空白格保持白的。\n2）点一下空白格，才出现灰色「+」预载画面并直接导入教务课表：已登录直接拉取；未登录先弹学号密码登录，登录成功自动导入；完成或取消登录后预载画面消失。\n3）保留大节视图：每两小节并成一大节（1-2、3-4…），6 行一屏放下；手动添加课程默认两节连堂。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha110",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha110/xiaou-0.1.0-alpha110.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha110/xiaou-0.1.0-alpha110.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha109/xiaou-0.1.0-alpha109.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha109/xiaou-0.1.0-alpha109.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha110/xiaou-0.1.0-alpha110.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha110/xiaou-0.1.0-alpha110.apk"
   ],
-  "sha256": "9342f5ecb267903c3b1ba6e8847968aa03fe75f5932cd4266acf046d23e1c957",
+  "sha256": "a0decf4700ac2d54df09902709c44a9221f1af905337b241abea536d60d06f64",
   "sizeBytes": 32991235,
   "forced": false
 }
