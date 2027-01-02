@@ -141,17 +141,19 @@ internal fun AssistantDoll(
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            // 柔光：深色底上把深棕色的头发托出来，浅色底几乎看不见
-            val glow = if (dark) 0.30f else 0.12f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF4C8DF6).copy(alpha = glow), Color.Transparent),
-                    center = Offset(w * 0.5f, h * 0.56f),
+            // 柔光只在深色底上把深棕头发托出来；浅色底不画光晕，保持透明人偶干净贴合页面
+            val glow = if (dark) 0.30f else 0f
+            if (glow > 0f) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF4C8DF6).copy(alpha = glow), Color.Transparent),
+                        center = Offset(w * 0.5f, h * 0.56f),
+                        radius = w * 0.52f,
+                    ),
                     radius = w * 0.52f,
-                ),
-                radius = w * 0.52f,
-                center = Offset(w * 0.5f, h * 0.56f),
-            )
+                    center = Offset(w * 0.5f, h * 0.56f),
+                )
+            }
             // 脚下投影：呼吸/跳动时缩小变淡，像真的离地
             val lift = if (mood == DollMood.SLEEP) 0f else breath.coerceIn(0f, 1f)
             drawOval(

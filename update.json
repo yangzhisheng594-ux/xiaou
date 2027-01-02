@@ -1,14 +1,14 @@
 {
-  "version": "0.1.0-alpha116",
-  "title": "小U 0.1.0-alpha116 · 3D 小人偶上线 + 雨课堂去白底",
-  "notes": "小U 0.1.0-alpha116 · 3D 小人偶上线 + 雨课堂去白底\n1）悬浮球升级为 3D 小沙僧小人偶：待机挥手、思考托腮、完成欢呼、静置打坐四态，可拖动、点按开聊、长按说话，「我的 → 小人偶」可调三档尺寸。\n2）雨课堂页去掉底部 92dp 白边，课程列表延伸到底栏玻璃下。\n3）含 alpha115：修复插件组件发布时序竞态；含 alpha114：下线失效的学校官网公告源。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha116",
-  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha116/xiaou-0.1.0-alpha116.apk",
-  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha116/xiaou-0.1.0-alpha116.apk",
+  "version": "0.1.0-alpha117",
+  "title": "小U 0.1.0-alpha117 · 人偶去灰底 + 课表小节网格",
+  "notes": "小U 0.1.0-alpha117 · 人偶去灰底 + 课表小节网格\n1）去掉人偶点按/长按时染出的灰色方底与浅色光晕，人偶透明贴合页面，按压只保留 Q 弹反馈。\n2）课表改为小节网格（与「狮山有你」一致）：一行一小节，两格一节大课，连堂课跨上下两格；空白大节仍先点变灰出「+」、再点添加，默认两节连堂。\n3）含 alpha116：3D 小人偶四态 + 雨课堂去白底。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha117",
+  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha117/xiaou-0.1.0-alpha117.apk",
+  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha117/xiaou-0.1.0-alpha117.apk",
   "mirrors": [
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha116/xiaou-0.1.0-alpha116.apk"
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha117/xiaou-0.1.0-alpha117.apk"
   ],
-  "sha256": "3d18aad68a62cb765c48529a5f4d53e9bae11a8d5b70aca77779f40efcf648c5",
-  "sizeBytes": 33568995,
+  "sha256": "a428f735d6d7b1be8b7ed1f7ee3ad7b113cd16701aa3d20951a4066c9d2bf2bb",
+  "sizeBytes": 33573091,
   "forced": false
 }

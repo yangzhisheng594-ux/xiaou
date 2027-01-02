@@ -715,17 +715,18 @@ private fun WeekCanvas(
     onEmptyClick: (day: Int, startPeriod: Int) -> Unit = { _, _ -> },
 ) {
     val periods = table.periods
+    val periodCount = periods.size.coerceAtLeast(1)
     val ink = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    // 大节视图：每 2 小节并成一大节（1-2、3-4…），6 行一屏放下，贴合教务连堂排课
-    val bigCount = (periods.size + 1) / 2
-    val rowHeight = 84.dp
+    // 小节视图（对齐 U资料 / 狮山有你）：一行一小节，连堂大课按 startPeriod..endPeriod 跨两格
+    val rowHeight = 42.dp
+    val bigCount = (periodCount + 1) / 2
     val timeColWidth = 44.dp
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
     Box(
-        Modifier.fillMaxWidth().height(rowHeight * bigCount).drawBehind {
+        Modifier.fillMaxWidth().height(rowHeight * periodCount).drawBehind {
             val rh = rowHeight.toPx(); val tw = timeColWidth.toPx(); val laneW = (size.width - tw) / 7f
-            for (i in 0..bigCount) drawLine(lineColor, Offset(0f, i * rh), Offset(size.width, i * rh), 1.dp.toPx())
+            for (i in 0..periodCount) drawLine(lineColor, Offset(0f, i * rh), Offset(size.width, i * rh), 1.dp.toPx())
             for (i in 0..7) {
                 val x = tw + i * laneW
                 drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
@@ -734,17 +735,16 @@ private fun WeekCanvas(
     ) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(timeColWidth).fillMaxHeight()) {
-                for (big in 0 until bigCount) {
-                    val first = periods.getOrNull(big * 2)
-                    val last = periods.getOrNull(big * 2 + 1) ?: first
+                for (small in 0 until periodCount) {
+                    val period = periods.getOrNull(small)
                     Column(
                         Modifier.fillMaxWidth().height(rowHeight),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text("${big + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.78f), lineHeight = 15.sp)
-                        Text(first?.start.orEmpty(), fontSize = 10.sp, color = muted.copy(alpha = 0.86f), lineHeight = 11.sp)
-                        Text(last?.end.orEmpty(), fontSize = 10.sp, color = muted.copy(alpha = 0.86f), lineHeight = 11.sp)
+                        Text("${period?.index ?: (small + 1)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.78f), lineHeight = 14.sp)
+                        Text(period?.start.orEmpty(), fontSize = 9.5.sp, color = muted.copy(alpha = 0.86f), lineHeight = 10.sp)
+                        Text(period?.end.orEmpty(), fontSize = 9.5.sp, color = muted.copy(alpha = 0.86f), lineHeight = 10.sp)
                     }
                 }
             }
@@ -752,29 +752,30 @@ private fun WeekCanvas(
                 val blocks = remember(table.courses, week, day) { layoutTimetableBlocks(table.courses, week, day) }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val laneW = maxWidth
-                    // 空白格平时是白的；点一下该格才变灰出「+」，并打开添加课程弹层预填这一大节
+                    // 空白格平时是白的；点一下该大节（上下两小节）变灰出「+」，再点才打开添加课程弹层预填这一大节
                     for (big in 0 until bigCount) {
                         val from = big * 2 + 1
-                        val to = (from + 1).coerceAtMost(periods.size.coerceAtLeast(from))
+                        val to = (from + 1).coerceAtMost(periodCount)
+                        val spanCells = to - from + 1
                         val taken = blocks.any { it.slot.startPeriod <= to && from <= it.slot.endPeriod }
                         if (!taken) {
                             val loading = preloadCell == (day to big)
                             Box(
                                 Modifier
-                                    .offset(y = rowHeight * big)
+                                    .offset(y = rowHeight * (from - 1))
                                     .width(laneW)
-                                    .height(rowHeight)
+                                    .height(rowHeight * spanCells)
                                     .clickable(role = Role.Button) { onEmptyClick(day, from) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (loading) {
                                     Box(
-                                        Modifier.fillMaxSize().padding(3.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                        Modifier.fillMaxSize().padding(2.5.dp)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(Color(0xFFD9DCE1)),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(Icons.Rounded.Add, "添加课程", Modifier.size(22.dp), tint = Color(0xFF8E949E))
+                                        Icon(Icons.Rounded.Add, "添加课程", Modifier.size(20.dp), tint = Color(0xFF8E949E))
                                     }
                                 }
                             }
@@ -783,19 +784,27 @@ private fun WeekCanvas(
                     blocks.forEach { block ->
                         val colors = blockColors(block.course)
                         val w = laneW / block.cols
-                        val start = block.slot.startPeriod.coerceAtLeast(1)
-                        val end = block.slot.endPeriod.coerceAtLeast(start)
-                        val startBig = (start - 1) / 2
-                        val span = ((end - 1) / 2 - startBig + 1).coerceAtLeast(1)
+                        val start = block.slot.startPeriod.coerceIn(1, periodCount)
+                        val end = block.slot.endPeriod.coerceIn(start, periodCount)
+                        val span = end - start + 1
+                        val single = span == 1
                         // 竖屏每列只有约 45dp：收紧字号换行，让课程全名和教室都能完整露出
                         val tight = w < 56.dp
-                        val titleSize = if (tight) (if (span <= 1) 10.5.sp else 11.5.sp) else 12.5.sp
-                        val titleLine = if (tight) (if (span <= 1) 12.sp else 13.sp) else 15.sp
-                        val locSize = if (tight) 9.5.sp else 10.sp
-                        val locLine = if (tight) 10.5.sp else 12.sp
+                        val titleSize = when {
+                            single -> 9.sp
+                            tight -> if (span == 2) 10.5.sp else 11.5.sp
+                            else -> 12.5.sp
+                        }
+                        val titleLine = when {
+                            single -> 10.5.sp
+                            tight -> if (span == 2) 12.sp else 13.sp
+                            else -> 15.sp
+                        }
+                        val locSize = if (single) 8.sp else if (tight) 9.5.sp else 10.sp
+                        val locLine = if (single) 9.sp else if (tight) 10.5.sp else 12.sp
                         val isExam = TimetableExamDedup.isExamCourse(block.course)
                         val baseTitleLines = when {
-                            span <= 1 -> 2
+                            single -> 2
                             tight -> if (span == 2) 3 else 4
                             span == 2 -> 2
                             else -> 3
@@ -805,16 +814,16 @@ private fun WeekCanvas(
                             .removePrefix("【考试】").removePrefix("[考试]").trim()
                         val titleText = if (isExam) "考试\n${examName.ifBlank { "安排" }}" else block.course.name
                         val showLocation = block.course.location.isNotBlank()
-                        val locLines = if (span <= 1) 2 else 3
+                        val locLines = if (single) 1 else 3
                         Box(
                             Modifier
-                                .offset(x = w * block.col, y = rowHeight * startBig)
+                                .offset(x = w * block.col, y = rowHeight * (start - 1))
                                 .width(w)
                                 .height(rowHeight * span - 1.dp)
                                 .padding(horizontal = 1.5.dp, vertical = 1.5.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(if (single) 9.dp else 14.dp))
                                 .background(colors.container)
-                                .border(0.6.dp, colors.onContainer.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                                .border(0.6.dp, colors.onContainer.copy(alpha = 0.10f), RoundedCornerShape(if (single) 9.dp else 14.dp))
                                 .clickable(role = Role.Button) { onCourseClick(block.course) },
                             contentAlignment = Alignment.Center,
                         ) {

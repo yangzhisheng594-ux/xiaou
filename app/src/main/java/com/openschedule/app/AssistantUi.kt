@@ -16,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -216,7 +217,9 @@ internal fun AssistantOverlay(
             Box(
                 modifier = Modifier.offset { IntOffset(ballLeft, ballTop) }
                     .size(s.size.dp)
-                    .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
+                    // 透明人偶不套圆球，也不要默认按压水波纹：否则点按/长按时整个方块会染成灰底
+                    .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        onClickLabel = "问小U", onLongClickLabel = "说话",
                         onLongClick = { if (!s.busy) speak() },
                         onClick = {
                             // 先挑一句回复：点小人偶不只是冷冰冰地打开输入框，而是像岱宗盒子那样先跟我搭一句话。
