@@ -274,10 +274,25 @@ internal fun XiaouTimetablePage(
 
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    // 点课表空格「+」时记下点的是哪一天哪一大节，新建课程默认就填这一格的连堂两节
-    var editorDay by rememberSaveable { mutableIntStateOf(0) }
-    var editorPeriod by rememberSaveable { mutableIntStateOf(0) }
-    val openEditorAt: (Int, Int) -> Unit = { day, start -> editorDay = day; editorPeriod = start; editingId = null; editorOpen = true }
+    // 点空白格后才出现的灰色「+」预载画面（day to 大节下标），导入开始/结束或取消登录后消失
+    var preloadCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var preloadSawImporting by remember { mutableStateOf(false) }
+    LaunchedEffect(timetableImporting, preloadCell) {
+        if (preloadCell == null) {
+            preloadSawImporting = false
+        } else if (timetableImporting) {
+            preloadSawImporting = true
+        } else if (preloadSawImporting) {
+            preloadCell = null
+            preloadSawImporting = false
+        }
+    }
+    LaunchedEffect(preloadCell) {
+        if (preloadCell != null) {
+            delay(30_000)
+            if (!timetableImporting) preloadCell = null
+        }
+    }
     var detailId by rememberSaveable(table.id) { mutableStateOf<String?>(null) }
     var loginSheetOpen by rememberSaveable { mutableStateOf(false) }
     val campusAccount = campusAccountStore?.account?.collectAsStateWithLifecycle()?.value
@@ -422,31 +437,25 @@ internal fun XiaouTimetablePage(
                                 today = now,
                                 onSelectDay = { selectedDayIso = it },
                             )
-                            if (table.courses.isEmpty()) {
-                                EmptyTimetable(
-                                    campusAuthorized = campusAuthorized,
-                                    importing = timetableImporting,
-                                    onLoginOrSync = {
-                                        if (campusAuthorized) onCampusSyncRequested() else loginSheetOpen = true
-                                    },
-                                    onAdd = { editingId = null; editorDay = 0; editorPeriod = 0; editorOpen = true },
-                                )
-                            } else {
-                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingNavSpace.current + 24.dp)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(26.dp),
-                                        color = gridCardBg,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        WeekCanvas(
-                                            table = table,
-                                            week = week,
-                                            onCourseClick = { course -> detailId = course.id },
-                                            onEmptyClick = { day, start -> openEditorAt(day, start) },
-                                        )
-                                    }
-                                    Spacer(Modifier.height(12.dp))
+                            // 平时就是白色课表网格（空课表也一样）；点一下空白格才出现灰色「+」预载画面并直接导入教务课表
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingNavSpace.current + 24.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(26.dp),
+                                    color = gridCardBg,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    WeekCanvas(
+                                        table = table,
+                                        week = week,
+                                        onCourseClick = { course -> detailId = course.id },
+                                        preloadCell = preloadCell,
+                                        onEmptyClick = { day, start ->
+                                            preloadCell = day to ((start - 1) / 2)
+                                            if (campusAuthorized) onCampusSyncRequested() else loginSheetOpen = true
+                                        },
+                                    )
                                 }
+                                Spacer(Modifier.height(12.dp))
                             }
                         }
                     }
@@ -567,20 +576,20 @@ internal fun XiaouTimetablePage(
             timetable = table,
             settings = settings,
             initial = editingId?.let { id -> table.courses.firstOrNull { it.id == id } },
-            defaultDay = if (editingId == null && editorDay in 1..7) editorDay else selectedDayIso.coerceIn(1, 7),
-            defaultPeriod = if (editingId == null && editorPeriod > 0) editorPeriod else periodHint,
-            onDismiss = { editorOpen = false; editingId = null; editorDay = 0; editorPeriod = 0 },
+            defaultDay = selectedDayIso.coerceIn(1, 7),
+            defaultPeriod = periodHint,
+            onDismiss = { editorOpen = false; editingId = null },
             onSave = { course ->
                 store.update { current ->
                     val exists = current.courses.any { it.id == course.id }
                     current.copy(courses = if (exists) current.courses.map { if (it.id == course.id) course else it } else current.courses + course)
                 }
-                editorOpen = false; editingId = null; editorDay = 0; editorPeriod = 0
+                editorOpen = false; editingId = null
             },
             onDelete = { course ->
                 store.update { current -> current.copy(courses = current.courses.filterNot { it.id == course.id }) }
                 CourseFiles.deleteAll(context, course.id)
-                editorOpen = false; editingId = null; editorDay = 0; editorPeriod = 0
+                editorOpen = false; editingId = null
             },
         )
     }
@@ -602,7 +611,7 @@ internal fun XiaouTimetablePage(
     if (loginSheetOpen && campusAccountStore != null) {
         CampusLoginSheet(
             store = campusAccountStore,
-            onDismiss = { loginSheetOpen = false },
+            onDismiss = { loginSheetOpen = false; preloadCell = null },
             onChanged = {},
             onLoggedIn = onCampusLoggedIn,
         )
@@ -704,63 +713,12 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun EmptyTimetable(
-    campusAuthorized: Boolean,
-    importing: Boolean,
-    onLoginOrSync: () -> Unit,
-    onAdd: () -> Unit,
-) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(Icons.Rounded.CalendarMonth, null, Modifier.size(44.dp), tint = LocalBrandAccent.current.copy(alpha = 0.55f))
-        Spacer(Modifier.height(10.dp))
-        Text("还没有课程", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (campusAuthorized) "点一下直接导入教务课表，连堂两节自动并成一大节"
-            else "点一下导入教务课表（首次需登录学号密码）；也可以手动添加",
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = onLoginOrSync,
-            enabled = !importing,
-            shape = CircleShape,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) {
-            if (importing) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            } else {
-                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(6.dp))
-            Text(if (importing) "正在导入课表…" else "可以导入课表", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = onAdd,
-            shape = CircleShape,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) {
-            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("手动添加课表", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
 @Composable
 private fun WeekCanvas(
     table: Timetable,
     week: Int,
     onCourseClick: (Course) -> Unit,
+    preloadCell: Pair<Int, Int>? = null,
     onEmptyClick: (day: Int, startPeriod: Int) -> Unit = { _, _ -> },
 ) {
     val periods = table.periods
@@ -801,12 +759,13 @@ private fun WeekCanvas(
                 val blocks = remember(table.courses, week, day) { layoutTimetableBlocks(table.courses, week, day) }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val laneW = maxWidth
-                    // 空格「+」：点一下直接新建课程，默认填这一大节的两小节连堂
+                    // 空白格平时就是白的（不常驻加号）；点一下才进灰色「+」预载画面，并直接导入教务课表
                     for (big in 0 until bigCount) {
                         val from = big * 2 + 1
                         val to = (from + 1).coerceAtMost(periods.size.coerceAtLeast(from))
                         val taken = blocks.any { it.slot.startPeriod <= to && from <= it.slot.endPeriod }
                         if (!taken) {
+                            val loading = preloadCell == (day to big)
                             Box(
                                 Modifier
                                     .offset(y = rowHeight * big)
@@ -815,7 +774,16 @@ private fun WeekCanvas(
                                     .clickable(role = Role.Button) { onEmptyClick(day, from) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.Add, "在第${big + 1}大节添加课程", Modifier.size(18.dp), tint = muted.copy(alpha = 0.28f))
+                                if (loading) {
+                                    Box(
+                                        Modifier.fillMaxSize().padding(3.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFFD9DCE1)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.Add, "正在导入课表", Modifier.size(22.dp), tint = Color(0xFF8E949E))
+                                    }
+                                }
                             }
                         }
                     }
