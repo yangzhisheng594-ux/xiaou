@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha108",
-  "title": "小U 0.1.0-alpha108 · AI 模型服务设置页 + 小游戏打磨",
-  "notes": "小U 0.1.0-alpha108 · AI 模型服务设置页 + 小游戏打磨\n1）设置首页新增「AI 模型服务」：自配 HTTPS 模型服务地址 / API Key（本机加密存储，界面只显示掩码）/ 模型名 / 超时·重试·每分钟请求上限，支持一键清除配置。\n2）7 类 AI 能力开关（图片文字识别 / 语音转写 / 摘要 / 检索 / 课件问答 / 笔记整理 / 作业题面解析），关闭的能力 AI Gateway 直接拒绝调用。\n3）棋类小游戏：统一布局、规则弹窗与终局双按钮；推箱子改淡蓝卡片地板；记忆翻牌改短名配对并重做有机题库。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha108",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha108/xiaou-0.1.0-alpha108.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha108/xiaou-0.1.0-alpha108.apk",
+  "version": "0.1.0-alpha109",
+  "title": "小U 0.1.0-alpha109 · 课表一键导入 + 大节视图 + 公告订阅提醒 + 课件搜索问答",
+  "notes": "小U 0.1.0-alpha109 · 课表一键导入 + 大节视图 + 公告订阅提醒 + 课件搜索问答\n1）课表：空态点「可以导入课表」一键导入教务课表；改大节视图，每两小节并成一大节，点空白大节格直接新建连堂课程。\n2）通知中心「更多」新增「公告订阅」：6 个分类逐个开关，只对勾选分类的新公告发系统提醒；新公告汇总通知点击直达通知公告页。\n3）雨课堂课件页可「补充文字」，支持全文检索与带来源的课件问答（配置了 AI 模型服务时走 RAG_QA 生成）。\n4）CAS TGC 过期判断：解析过期时间，过期自动重登换新 TGC。\n5）棋类小游戏视觉重做。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha109",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha109/xiaou-0.1.0-alpha109.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha109/xiaou-0.1.0-alpha109.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha108/xiaou-0.1.0-alpha108.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha108/xiaou-0.1.0-alpha108.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha109/xiaou-0.1.0-alpha109.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha109/xiaou-0.1.0-alpha109.apk"
   ],
-  "sha256": "89ebaf8e2947fd9d74d4c97d8f981b1c816692f20baa17a45b510e8b4991f748",
-  "sizeBytes": 32958467,
+  "sha256": "9342f5ecb267903c3b1ba6e8847968aa03fe75f5932cd4266acf046d23e1c957",
+  "sizeBytes": 32991235,
   "forced": false
 }
