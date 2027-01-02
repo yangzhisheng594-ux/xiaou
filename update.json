@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha112",
-  "title": "小U 0.1.0-alpha112 · 课表点空格＝手动添加该时间段课程",
-  "notes": "小U 0.1.0-alpha112 · 课表点空格＝手动添加该时间段课程\n1）修正点空白格误触发重新导入教务课表的毛病：点空白格改为打开「添加课程」弹层（等同右上角「+」），并自动预填点的那一天和那一大节（默认两节连堂）。\n2）点击后该格变灰出「+」作选中态，关掉弹层恢复白格；不再弹「已自动导入课表」提示。\n3）含 alpha111：雨课堂课件离线 OCR 识别、公告自动采集、AI 识图/转写接线。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha112",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha112/xiaou-0.1.0-alpha112.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha112/xiaou-0.1.0-alpha112.apk",
+  "version": "0.1.0-alpha113",
+  "title": "小U 0.1.0-alpha113 · 课表空白格两步：先变灰，再点填课表",
+  "notes": "小U 0.1.0-alpha113 · 课表空白格两步：先变灰，再点填课表\n1）点空白格第一下只把该格变灰出「+」（选中态），不弹窗；再点一下这个灰格才弹出添加课程，预填点的那一天那一大节（默认两节连堂）。\n2）点其他空白格会切换灰格；关掉弹层恢复白格。\n3）添加课程不用每样都填完：任意填一项（名称 / 老师 / 教室 / 备注或选周次）就能保存并直接显示在课表上；名称留空存为「未命名课程」。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha113",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha113/xiaou-0.1.0-alpha113.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha113/xiaou-0.1.0-alpha113.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha112/xiaou-0.1.0-alpha112.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha112/xiaou-0.1.0-alpha112.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha113/xiaou-0.1.0-alpha113.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha113/xiaou-0.1.0-alpha113.apk"
   ],
-  "sha256": "a582d497250506fbd809f52b030d18f95ca66ac03e3b5f1589efa19378422863",
+  "sha256": "5e27a2442258bc5542de69c065c6d8d143127be82814684979dd140c658d20e6",
   "sizeBytes": 32995331,
   "forced": false
 }
