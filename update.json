@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha113",
-  "title": "小U 0.1.0-alpha113 · 课表空白格两步：先变灰，再点填课表",
-  "notes": "小U 0.1.0-alpha113 · 课表空白格两步：先变灰，再点填课表\n1）点空白格第一下只把该格变灰出「+」（选中态），不弹窗；再点一下这个灰格才弹出添加课程，预填点的那一天那一大节（默认两节连堂）。\n2）点其他空白格会切换灰格；关掉弹层恢复白格。\n3）添加课程不用每样都填完：任意填一项（名称 / 老师 / 教室 / 备注或选周次）就能保存并直接显示在课表上；名称留空存为「未命名课程」。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha113",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha113/xiaou-0.1.0-alpha113.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha113/xiaou-0.1.0-alpha113.apk",
+  "version": "0.1.0-alpha114",
+  "title": "小U 0.1.0-alpha114 · 下线失效的学校官网公告源",
+  "notes": "小U 0.1.0-alpha114 · 下线失效的学校官网公告源\n1）学校官网首页已无通知公告区，该源每次同步都解析失败，并在公告页顶弹「学校官网页面结构无法识别」；已从公告同步管线移除，公告页不再出现该提示。\n2）公告源保留：本科生院通知公告 + 小U云端 announcements.json；同步状态只反映在用源。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha114",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha114/xiaou-0.1.0-alpha114.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha114/xiaou-0.1.0-alpha114.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha113/xiaou-0.1.0-alpha113.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha113/xiaou-0.1.0-alpha113.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha114/xiaou-0.1.0-alpha114.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha114/xiaou-0.1.0-alpha114.apk"
   ],
-  "sha256": "5e27a2442258bc5542de69c065c6d8d143127be82814684979dd140c658d20e6",
-  "sizeBytes": 32995331,
+  "sha256": "55effe098c3e5bc2adc437127f8bedb639fbef39ca476f86c8ee7b19ee71474d",
+  "sizeBytes": 32991235,
   "forced": false
 }
