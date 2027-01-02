@@ -1,12 +1,12 @@
 {
- "generated": "2027-01-02 12:06",
+ "generated": "2027-01-02 20:49",
  "range": {
   "days": 30,
   "since": "2026-12-04"
  },
  "usage": {
-  "totalDevices": 2,
-  "crashes": 110,
+  "totalDevices": 5,
+  "crashes": 116,
   "daily": [
    {
     "day": "2027-01-01",
@@ -16,9 +16,9 @@
    },
    {
     "day": "2027-01-02",
-    "dau": 2,
-    "launches": 64,
-    "activations": 1
+    "dau": 5,
+    "launches": 122,
+    "activations": 4
    }
   ],
   "retention": [
@@ -30,7 +30,7 @@
    },
    {
     "day": "2027-01-02",
-    "newDevices": 1,
+    "newDevices": 4,
     "d1": 0,
     "d1Rate": 0
    }
@@ -38,7 +38,11 @@
   "versions": [
    {
     "ver": "0.1.0-alpha95",
-    "devices": 1
+    "devices": 2
+   },
+   {
+    "ver": "0.1.0-alpha112-sheet",
+    "devices": 2
    },
    {
     "ver": "0.1.0-alpha94",
@@ -62,6 +66,54 @@
    },
    {
     "ver": "0.1.0-alpha88",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha118-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha117-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha116-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha114-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha113-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha111-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha109-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha109-pocket",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha108-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha108-pocket",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha107-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha107-pocket",
     "devices": 1
    },
    {
@@ -112,18 +164,18 @@
   "features": [
    {
     "name": "tab_timetable",
-    "users": 2,
-    "hits": 30
+    "users": 4,
+    "hits": 54
    },
    {
     "name": "tab_settings",
-    "users": 2,
-    "hits": 24
+    "users": 4,
+    "hits": 31
    },
    {
     "name": "tab_home",
-    "users": 2,
-    "hits": 103
+    "users": 4,
+    "hits": 163
    }
   ],
   "dailyCrashes": [
@@ -145,7 +197,7 @@
    },
    {
     "day": "2027-01-02",
-    "n": 1
+    "n": 7
    }
   ]
  },
@@ -153,13 +205,104 @@
   "repo": "yangzhisheng594-ux/xiaou",
   "stars": 0,
   "forks": 0,
-  "apkDownloads": 52,
+  "apkDownloads": 116,
   "releases": [
+   {
+    "tag": "v0.1.0-alpha118",
+    "name": "小U 0.1.0-alpha118 · 课表点格去灰块 + 极简全屏添课",
+    "pub": "2027-01-02T12:37:22Z",
+    "dl": 0,
+    "size": 33589475
+   },
+   {
+    "tag": "v0.1.0-alpha117",
+    "name": "小U 0.1.0-alpha117 · 人偶去灰底 + 课表小节网格",
+    "pub": "2027-01-02T12:05:37Z",
+    "dl": 2,
+    "size": 33581283
+   },
+   {
+    "tag": "v0.1.0-alpha116",
+    "name": "小U 0.1.0-alpha116 · 3D 小人偶上线 + 雨课堂去白底",
+    "pub": "2027-01-02T11:31:39Z",
+    "dl": 3,
+    "size": 33581283
+   },
+   {
+    "tag": "v0.1.0-alpha115",
+    "name": "小U 0.1.0-alpha115 · 修插件组件发布时序竞态",
+    "pub": "2027-01-02T10:45:26Z",
+    "dl": 15,
+    "size": 33003523
+   },
+   {
+    "tag": "v0.1.0-alpha114",
+    "name": "小U 0.1.0-alpha114 · 下线失效的学校官网公告源",
+    "pub": "2027-01-02T09:51:13Z",
+    "dl": 9,
+    "size": 33003523
+   },
+   {
+    "tag": "v0.1.0-alpha113",
+    "name": "小U 0.1.0-alpha113 · 课表空白格两步：先变灰，再点填课表",
+    "pub": "2027-01-02T09:31:13Z",
+    "dl": 7,
+    "size": 33003523
+   },
+   {
+    "tag": "v0.1.0-alpha112",
+    "name": "小U 0.1.0-alpha112 · 课表点空格＝手动添加该时间段课程",
+    "pub": "2027-01-02T09:18:41Z",
+    "dl": 5,
+    "size": 33003523
+   },
+   {
+    "tag": "v0.1.0-alpha111",
+    "name": "小U 0.1.0-alpha111 · 课件离线 OCR + 公告自动采集 + AI 识图/转写接线",
+    "pub": "2027-01-02T09:04:35Z",
+    "dl": 4,
+    "size": 33007619
+   },
+   {
+    "tag": "v0.1.0-alpha110",
+    "name": "小U 0.1.0-alpha110 · 课表白网格点按预载导入 + 大节视图",
+    "pub": "2027-01-02T08:56:55Z",
+    "dl": 2,
+    "size": 32999427
+   },
+   {
+    "tag": "v0.1.0-alpha109",
+    "name": "小U 0.1.0-alpha109 · 课表一键导入 + 大节视图 + 公告订阅提醒 + 课件搜索问答",
+    "pub": "2027-01-02T08:43:46Z",
+    "dl": 2,
+    "size": 32995331
+   },
+   {
+    "tag": "v0.1.0-alpha108",
+    "name": "小U 0.1.0-alpha108 · AI 模型服务设置页 + 小游戏打磨",
+    "pub": "2027-01-02T08:14:13Z",
+    "dl": 2,
+    "size": 32966659
+   },
+   {
+    "tag": "v0.1.0-alpha107",
+    "name": "小U 0.1.0-alpha107 · 多源公告接入通知中心",
+    "pub": "2027-01-02T07:40:31Z",
+    "dl": 4,
+    "size": 32946179
+   },
+   {
+    "tag": "v0.1.0-alpha106",
+    "name": "小U 0.1.0-alpha106 · 双形态助手 + 雨课堂原生登录 + 校园网络诊断",
+    "pub": "2027-01-02T07:13:04Z",
+    "dl": 2,
+    "size": 32946236
+   },
    {
     "tag": "v0.1.0-alpha95",
     "name": "小U 0.1.0-alpha95 · 助手文本聊天改走 Mika 前台",
     "pub": "2027-01-01T10:08:23Z",
-    "dl": 3,
+    "dl": 10,
     "size": 32691908
    },
    {
@@ -327,14 +470,9 @@
  },
  "traffic": {
   "views": {
-   "count": 32,
-   "uniques": 32,
+   "count": 57,
+   "uniques": 53,
    "daily": [
-    {
-     "timestamp": "2026-12-18T00:00:00Z",
-     "count": 0,
-     "uniques": 0
-    },
     {
      "timestamp": "2026-12-19T00:00:00Z",
      "count": 0,
@@ -399,18 +537,18 @@
      "timestamp": "2026-12-31T00:00:00Z",
      "count": 3,
      "uniques": 3
+    },
+    {
+     "timestamp": "2027-01-01T00:00:00Z",
+     "count": 25,
+     "uniques": 22
     }
    ]
   },
   "clones": {
-   "count": 556,
-   "uniques": 212,
+   "count": 964,
+   "uniques": 329,
    "daily": [
-    {
-     "timestamp": "2026-12-18T00:00:00Z",
-     "count": 0,
-     "uniques": 0
-    },
     {
      "timestamp": "2026-12-19T00:00:00Z",
      "count": 0,
@@ -475,6 +613,11 @@
      "timestamp": "2026-12-31T00:00:00Z",
      "count": 308,
      "uniques": 114
+    },
+    {
+     "timestamp": "2027-01-01T00:00:00Z",
+     "count": 408,
+     "uniques": 149
     }
    ]
   }
