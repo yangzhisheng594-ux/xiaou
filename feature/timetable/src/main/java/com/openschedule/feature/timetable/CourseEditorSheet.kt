@@ -423,7 +423,7 @@ fun CourseEditorSheet(
                     )
                     onSave(
                         base.copy(
-                            name = name.trim(),
+                            name = name.trim().ifBlank { "未命名课程" },
                             teacher = teacher.trim(),
                             location = location.trim(),
                             note = note.trim(),
@@ -438,7 +438,8 @@ fun CourseEditorSheet(
                     )
                     onDismiss()
                 },
-                enabled = name.isNotBlank() && selectedWeeks.isNotEmpty(),
+                // 不用每样都填完：任意填了一项（或选了周次）就能保存并立刻显示在课表上
+                enabled = name.isNotBlank() || teacher.isNotBlank() || location.isNotBlank() || note.isNotBlank() || selectedWeeks.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
