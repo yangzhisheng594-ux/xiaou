@@ -48,4 +48,7 @@ class XiaouAssistant : AgentAssistant {
 
     override fun finishTakeover(context: Context, conversationId: String, skip: Boolean) =
         XiaouAgentBridge.finishTakeover(context, conversationId, skip)
+
+    override fun installAppContext(provider: (suspend (String) -> String?)?) =
+        XiaouAgentBridge.installAppContext(provider)
 }

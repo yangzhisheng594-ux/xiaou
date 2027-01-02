@@ -1,7 +1,9 @@
 package com.openschedule.app
 
+import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,6 +13,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.openschedule.R
 import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.model.ThemeMode
 import com.openschedule.core.ui.OpenScheduleTheme
@@ -24,6 +27,21 @@ class CampusBrowserActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(
+                Activity.OVERRIDE_TRANSITION_OPEN,
+                R.anim.campus_browser_enter,
+                R.anim.campus_browser_open_exit,
+            )
+            overrideActivityTransition(
+                Activity.OVERRIDE_TRANSITION_CLOSE,
+                R.anim.campus_browser_close_enter,
+                R.anim.campus_browser_exit,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.campus_browser_enter, R.anim.campus_browser_open_exit)
+        }
         val url = intent?.getStringExtra(EXTRA_URL).orEmpty()
         if (url.isBlank()) {
             finish()
@@ -64,7 +82,7 @@ class CampusBrowserActivity : ComponentActivity() {
                 val account by graph.campusAccountStore.account.collectAsStateWithLifecycle()
                 CampusBrowser(
                     start = campusEntryUrl(url),
-                    close = { finish() },
+                    close = { closeWithTransition() },
                     autofillUsername = account.username,
                     autofillPassword = account.password,
                     casTgc = account.casTgc,
@@ -72,6 +90,14 @@ class CampusBrowserActivity : ComponentActivity() {
                     onNeedTgc = { graph.campusAccountStore.ensureCasTgc() },
                 )
             }
+        }
+    }
+
+    private fun closeWithTransition() {
+        finish()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.campus_browser_close_enter, R.anim.campus_browser_exit)
         }
     }
 

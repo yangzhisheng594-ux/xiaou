@@ -109,72 +109,72 @@ object WidgetDataHelper {
     const val ACTION_HOTWATER_REFRESH = "com.openschedule.widget.ACTION_HOTWATER_REFRESH"
 
     internal val COURSE_ACCENT_BARS = intArrayOf(
-        0xFF2F6FD6.toInt(), // brand blue
-        0xFF6F8F4E.toInt(), // sage
-        0xFFC97B4A.toInt(), // peach
-        0xFF6B9BC0.toInt(), // sky
-        0xFFB96F82.toInt(), // rose
-        0xFF8B72C2.toInt(), // lilac
-        0xFFB08B5E.toInt(), // sand
-        0xFF5FA899.toInt(), // mint
-        0xFFC08A62.toInt(), // clay
-        0xFF7C86C7.toInt(), // periwinkle
-        0xFFB9A23C.toInt(), // flax
-        0xFF7E9B68.toInt(), // moss
-        0xFFD3956D.toInt(), // apricot
-        0xFF6F95B3.toInt(), // haze
-        0xFFB483A9.toInt(), // mauve
-        0xFF5AA694.toInt(), // jade
-        0xFF9187B8.toInt(), // lavender gray
-        0xFFC9925A.toInt(), // caramel
-        0xFF869A6D.toInt(), // olive mist
-        0xFFC9887D.toInt(), // blush clay
+        0xFF2563EB.toInt(), // blue
+        0xFF16A34A.toInt(), // green
+        0xFFF97316.toInt(), // orange
+        0xFF0EA5E9.toInt(), // sky
+        0xFFEF4444.toInt(), // red
+        0xFF9333EA.toInt(), // purple
+        0xFFF59E0B.toInt(), // amber
+        0xFF0D9488.toInt(), // teal
+        0xFF4F46E5.toInt(), // indigo
+        0xFF65A30D.toInt(), // lime
+        0xFFE11D48.toInt(), // rose
+        0xFF0891B2.toInt(), // cyan
+        0xFF059669.toInt(), // emerald
+        0xFF7C3AED.toInt(), // violet
+        0xFFEAB308.toInt(), // yellow
+        0xFF0284C7.toInt(), // ocean
+        0xFF22C55E.toInt(), // grass
+        0xFFEA580C.toInt(), // coral
+        0xFFC026D3.toInt(), // orchid
+        0xFF6379F6.toInt(), // periwinkle
     )
 
     internal val COURSE_CARD_FILLS = intArrayOf(
-        0xFFE3EEFB.toInt(),
-        0xFFDCEBCF.toInt(),
-        0xFFFFDCC7.toInt(),
-        0xFFD6E8F5.toInt(),
-        0xFFF7D9DE.toInt(),
-        0xFFE7DEF7.toInt(),
-        0xFFF2E3CF.toInt(),
-        0xFFD6EEE8.toInt(),
-        0xFFF5D6C2.toInt(),
-        0xFFDEE1F7.toInt(),
-        0xFFF0E6B8.toInt(),
-        0xFFE0EAD8.toInt(),
-        0xFFFFE0D0.toInt(),
-        0xFFD8E6F0.toInt(),
-        0xFFF0DDE8.toInt(),
-        0xFFCDE9E2.toInt(),
-        0xFFE6E1F3.toInt(),
-        0xFFF6DFC4.toInt(),
-        0xFFDFE6D2.toInt(),
-        0xFFF4D8D0.toInt(),
+        0xFFB1C9FB.toInt(),
+        0xFFB1FBCC.toInt(),
+        0xFFFBD0B1.toInt(),
+        0xFFB1E4FB.toInt(),
+        0xFFFBB1B1.toInt(),
+        0xFFD7B1FB.toInt(),
+        0xFFFBE0B1.toInt(),
+        0xFFB1FBF5.toInt(),
+        0xFFB5B1FB.toInt(),
+        0xFFDEFBB1.toInt(),
+        0xFFFBB1C1.toInt(),
+        0xFFB1F1FB.toInt(),
+        0xFFB1FBE2.toInt(),
+        0xFFCCB1FB.toInt(),
+        0xFFFBECB1.toInt(),
+        0xFFB1D6FB.toInt(),
+        0xFFBEFBB1.toInt(),
+        0xFFFBC4B1.toInt(),
+        0xFFFBB1FB.toInt(),
+        0xFFB1BEFB.toInt(),
     )
 
     internal val COURSE_CARD_TEXTS = intArrayOf(
-        0xFF1F3B63.toInt(),
-        0xFF31471F.toInt(),
-        0xFF6B3618.toInt(),
-        0xFF1F4560.toInt(),
-        0xFF6B2A35.toInt(),
-        0xFF3F2B63.toInt(),
-        0xFF5C4526.toInt(),
-        0xFF1F4D43.toInt(),
-        0xFF67361E.toInt(),
-        0xFF333A6C.toInt(),
-        0xFF544600.toInt(),
-        0xFF35452B.toInt(),
-        0xFF6E3B24.toInt(),
-        0xFF294860.toInt(),
-        0xFF5C2D4A.toInt(),
-        0xFF1A4A41.toInt(),
-        0xFF3C3160.toInt(),
-        0xFF64411C.toInt(),
-        0xFF39442B.toInt(),
-        0xFF6B3226.toInt(),
+        0xFF0B2B6F.toInt(),
+        0xFF0B6F30.toInt(),
+        0xFF6F350B.toInt(),
+        0xFF0B506F.toInt(),
+        0xFF6F0B0B.toInt(),
+        0xFF3F0B6F.toInt(),
+        0xFF6F4B0B.toInt(),
+        0xFF0B6F67.toInt(),
+        0xFF100B6F.toInt(),
+        0xFF476F0B.toInt(),
+        0xFF6F0B21.toInt(),
+        0xFF0B626F.toInt(),
+        0xFF0B6F4E.toInt(),
+        0xFF300B6F.toInt(),
+        0xFF6F5B0B.toInt(),
+        0xFF0B3D6F.toInt(),
+        0xFF1C6F0B.toInt(),
+        0xFF6F240B.toInt(),
+        0xFF6F0B6F.toInt(),
+        0xFF0B1C6F.toInt(),
     )
     fun loadSnapshot(context: Context): WidgetSnapshot {
         val timetable = TimetableStore(context).active

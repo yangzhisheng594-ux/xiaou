@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -76,6 +75,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.core.ui.XiaouLoader
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -211,9 +211,8 @@ private fun LoginPanel(state: HotWaterUiState, viewModel: HotWaterViewModel) {
                     .height(50.dp),
             ) {
                 if (state.isAuthBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+                    XiaouLoader(
+                        size = 18.dp,
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
@@ -248,9 +247,8 @@ private fun LoginPanel(state: HotWaterUiState, viewModel: HotWaterViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (state.isAuthBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+                    XiaouLoader(
+                        size = 18.dp,
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
@@ -282,10 +280,7 @@ private fun CaptchaImage(
     ) {
         Box(contentAlignment = Alignment.Center) {
             when {
-                loading -> CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                )
+                loading -> XiaouLoader(size = 18.dp)
 
                 image != null -> Image(
                     bitmap = image,
@@ -364,7 +359,7 @@ private fun WaterPanel(state: HotWaterUiState, viewModel: HotWaterViewModel) {
         Spacer(Modifier.weight(1f))
 
         if (state.isLoadingDevices && state.devices.isEmpty()) {
-            CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+            XiaouLoader(size = 28.dp)
         } else {
             HotWaterDropEmblem(running = state.isRunning)
             Spacer(Modifier.height(14.dp))
@@ -427,9 +422,8 @@ private fun WaterPanel(state: HotWaterUiState, viewModel: HotWaterViewModel) {
                 .height(88.dp),
         ) {
             if (state.isBusy) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(26.dp),
-                    strokeWidth = 3.dp,
+                XiaouLoader(
+                    size = 26.dp,
                     color = btnContent,
                 )
             } else {
@@ -532,7 +526,7 @@ private fun WaterPanel(state: HotWaterUiState, viewModel: HotWaterViewModel) {
                     enabled = bindCode.isNotBlank() && !state.isBinding,
                 ) {
                     if (state.isBinding) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        XiaouLoader(size = 16.dp)
                     } else {
                         Text("添加")
                     }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -35,8 +36,33 @@ enum class YktRegion(val host: String, val label: String) {
 
 class YktException(message: String, val needLogin: Boolean = false) : Exception(message)
 
+/** 二维码已过期/已失效：与普通失败区分，UI 直接引导刷新二维码。 */
+internal class YktExpiredException(message: String) : Exception(message)
+
 /** 轮询途中的临时网络错误（DNS 失败、连接重置等），由调用方提示并继续重试。 */
 internal class YktTransientException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** 雨课堂扫码登录的显式阶段；未知业务码一律落到 FAILED，不允许被当成“还在等待”。 */
+enum class YktLoginStage {
+    IDLE,
+    WAITING_SCAN,
+    TOTP_REQUIRED,
+    TOTP_BIND_REQUIRED,
+    VERIFYING,
+    EXCHANGING_SESSION,
+    VALIDATING_SESSION,
+    AUTHENTICATED,
+    EXPIRED,
+    FAILED,
+}
+
+/** /app-web-login 一次长轮询的明确结果。 */
+sealed interface YktPollResult {
+    data object Pending : YktPollResult
+    data class Approved(val sessionId: String, val user: YktUser) : YktPollResult
+    data class TotpChallenge(val challengeToken: String) : YktPollResult
+    data class TotpBindRequired(val bindToken: String) : YktPollResult
+}
 
 data class YktUser(val userId: String, val name: String)
 
@@ -53,7 +79,22 @@ data class YktCourse(
     val className: String,
     val teacher: String,
     val term: Int,
+    val universityId: String = "",
+    val platformId: Int = 0,
+    val teacherAvatar: String = "",
+    val colorCode: Int = 1,
+    val role: Int = 0,
+    val logo: String = "",
 )
+
+data class YktCourseware(
+    val lessonId: String,
+    val name: String,
+    val presentationIds: List<String>,
+    val cover: String = "",
+)
+
+private val CHECKIN_NAME = Regex("(考勤|签到|签退|点名|到课|出勤)")
 
 data class YktActivity(
     val id: String,
@@ -170,6 +211,30 @@ class YktSessionStore(context: Context) {
     val userId: String get() = prefs.getString("uid", "").orEmpty()
     val loggedIn: Boolean get() = sessionId.isNotEmpty()
 
+    /** 网页扫码登录触发雨课堂动态码 2FA 时，用本机自动绑定的 TOTP 密钥静默完成验证。 */
+    val totpSecret: String get() {
+        val enc = prefs.getString("totp_secret_enc", "").orEmpty()
+        if (enc.isNotBlank()) {
+            val plain = YktSecret.decrypt(enc)
+            if (!plain.isNullOrBlank()) return plain
+        }
+        val legacy = prefs.getString("totp_secret", "").orEmpty()
+        if (legacy.isNotBlank()) {
+            saveTotpSecret(legacy)
+            prefs.edit().remove("totp_secret").apply()
+        }
+        return legacy
+    }
+
+    fun saveTotpSecret(secret: String) {
+        if (secret.isBlank()) return
+        val enc = YktSecret.encrypt(secret)
+        val ed = prefs.edit()
+        if (enc != null) ed.putString("totp_secret_enc", enc).remove("totp_secret")
+        else ed.putString("totp_secret", secret).remove("totp_secret_enc")
+        ed.commit()
+    }
+
     fun save(region: YktRegion, sessionId: String, name: String, userId: String) {
         val enc = YktSecret.encrypt(sessionId)
         val editor = prefs.edit()
@@ -218,6 +283,61 @@ class YktSessionStore(context: Context) {
     fun clearPending() = prefs.edit().remove("pending_token").remove("pending_region").remove("pending_qr").remove("pending_at").commit().also { clearPendingImage() }
 }
 
+/** RFC 6238 TOTP（6 位 / 30 秒 / SHA1），用于静默完成雨课堂网页登录的动态码绑定与验证。 */
+internal object YktTotp {
+    private const val B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+    fun secretFromQr(qr: String): String {
+        if (qr.isBlank()) return ""
+        return runCatching {
+            val query = java.net.URI(qr).rawQuery.orEmpty()
+            query.split('&').firstOrNull { it.substringBefore('=') == "secret" }
+                ?.substringAfter('=').orEmpty()
+        }.getOrDefault("")
+    }
+
+    fun code(secret: String, nowMs: Long, stepOffset: Int = 0, digits: Int = 6, periodSec: Long = 30L): String {
+        val key = decodeBase32(secret)
+        require(key.isNotEmpty()) { "TOTP secret 为空" }
+        val counter = Math.floorDiv(nowMs / 1000L, periodSec) + stepOffset
+        val msg = ByteArray(8)
+        var v = counter
+        for (i in 7 downTo 0) {
+            msg[i] = (v and 0xffL).toByte()
+            v = v ushr 8
+        }
+        val mac = javax.crypto.Mac.getInstance("HmacSHA1")
+        mac.init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA1"))
+        val hash = mac.doFinal(msg)
+        val off = hash[hash.size - 1].toInt() and 0x0f
+        val bin = ((hash[off].toInt() and 0x7f) shl 24) or
+            ((hash[off + 1].toInt() and 0xff) shl 16) or
+            ((hash[off + 2].toInt() and 0xff) shl 8) or
+            (hash[off + 3].toInt() and 0xff)
+        var mod = 1
+        repeat(digits) { mod *= 10 }
+        return (bin % mod).toString().padStart(digits, '0')
+    }
+
+    private fun decodeBase32(s: String): ByteArray {
+        val clean = s.trim().replace(" ", "").replace("-", "").replace("=", "").uppercase()
+        val out = java.io.ByteArrayOutputStream()
+        var buffer = 0
+        var bits = 0
+        for (c in clean) {
+            val idx = B32.indexOf(c)
+            if (idx < 0) continue
+            buffer = (buffer shl 5) or idx
+            bits += 5
+            if (bits >= 8) {
+                bits -= 8
+                out.write((buffer shr bits) and 0xff)
+            }
+        }
+        return out.toByteArray()
+    }
+}
+
 /**
  * 切去微信再回来时，ColorOS 偶尔会让小U进程内的系统 DNS 短暂解析失败（UnknownHostException），
  * 但此前二维码请求已经成功拿到过 IP。缓存最近一次成功解析的地址，DNS 失败时兜底直连同一主机；
@@ -247,6 +367,8 @@ internal object YktDns : Dns {
 }
 
 class YktClient(val region: YktRegion, private val sessionId: String) {
+    @Volatile private var activeHeaders: Map<String, String> = emptyMap()
+
     companion object {
         internal const val UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -288,8 +410,8 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
             return n == 50000 || n == 401002 || n == 10005 || n == 401
         }
 
-        /** Set-Cookie 里的 sessionid；OkHttp 自动跟随重定向时，中途响应的 Set-Cookie 挂在 priorResponse 链上。 */
-        private fun sessionIdFromCookies(res: Response): String? {
+        /** Set-Cookie 里的指定 Cookie；OkHttp 自动跟随重定向时，中途响应的 Set-Cookie 挂在 priorResponse 链上。 */
+        private fun cookieFrom(res: Response, cookieName: String): String? {
             var cur: Response? = res
             while (cur != null) {
                 for (c in cur.headers.values("Set-Cookie")) {
@@ -298,12 +420,14 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                     if (idx <= 0) continue
                     val name = first.substring(0, idx).trim()
                     val value = first.substring(idx + 1).trim().removePrefix("\"").removeSuffix("\"")
-                    if (name.equals("sessionid", ignoreCase = true) && value.isNotEmpty()) return value
+                    if (name.equals(cookieName, ignoreCase = true) && value.isNotEmpty()) return value
                 }
                 cur = cur.priorResponse
             }
             return null
         }
+
+        private fun sessionIdFromCookies(res: Response): String? = cookieFrom(res, "sessionid")
 
         private fun jsonString(obj: JSONObject?, vararg keys: String): String {
             if (obj == null) return ""
@@ -316,17 +440,37 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
             return ""
         }
 
-        /** 拿到 sessionid 后用最轻的已授权接口验一次：成功直接带出昵称/uid，401 说明 Cookie 不是登录态。 */
-        private suspend fun verifyNewSession(region: YktRegion, sid: String, fallback: YktUser): Pair<String, YktUser> {
+        /**
+         * 拿到 sessionid 后必须验两次：basic-info 能取到身份，且课程接口（已授权业务接口）确实可访问。
+         * 不再把“basic-info 异常但没报 401”当成登录成功，也不接受未验证的会话。
+         */
+        private suspend fun verifyNewSession(
+            region: YktRegion,
+            sid: String,
+            fallback: YktUser,
+            onStage: (YktLoginStage) -> Unit = {},
+        ): Pair<String, YktUser> {
+            onStage(YktLoginStage.VALIDATING_SESSION)
             val verified = try {
                 verify(region, sid)
             } catch (e: YktException) {
-                if (e.needLogin) throw YktException("已扫码确认，但雨课堂会话未生效，请点「刷新登录状态」或刷新二维码重试")
-                null
+                if (e.needLogin) throw YktException("已扫码确认，但雨课堂会话未生效，请刷新二维码重试")
+                throw YktException("无法验证雨课堂会话：${e.message ?: "网络异常"}，请刷新二维码重试")
+            } catch (e: YktTransientException) {
+                throw e
             } catch (e: Exception) {
-                null
+                throw YktTransientException("无法验证雨课堂会话，正在重试…", e)
             }
-            val user = if (!verified?.name.isNullOrBlank()) verified else fallback
+            try {
+                YktClient(region, sid).courses()
+            } catch (e: YktException) {
+                if (e.needLogin) throw YktException("雨课堂会话无法访问课程接口，请刷新二维码重试")
+                // 课程接口非鉴权类异常（服务端临时错误）时，basic-info 已证明身份有效，保留登录态。
+            } catch (e: YktTransientException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            val user = if (!verified.name.isNullOrBlank()) verified else fallback
             return sid to user
         }
 
@@ -364,13 +508,21 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
 
         /**
          * 网页版扫码登录长轮询：POST /api/v3/user/login/app-web-login，body {token}。
-         * 服务端未确认时连接挂起，确认后返回 code=0 + data{UserID,Name} 并在 Set-Cookie 下发 sessionid。
-         * 超时/网络断线返回 null 由调用方用同一 token 续上；二维码过期等业务错误抛 YktException。
+         * 未确认时连接挂起；确认后按业务码返回明确结果：
+         *   code=0 → Approved（已换到 sessionid 并通过 basic-info + 课程接口双重验证）
+         *   50201 → TotpChallenge（交还 challengeToken，由调用方决定自动密钥或人工 6 位码）
+         *   50202 → TotpBindRequired（不自动调用 totp/bind 系列接口，必须用户去官方渠道绑定）
+         *   其它码 → 明确抛出，不再静默当作等待；过期/取消单独识别。
          */
-        suspend fun pollLogin(region: YktRegion, token: String, timeoutMs: Long = 30_000L): Pair<String, YktUser>? =
+        suspend fun pollLogin(
+            region: YktRegion,
+            token: String,
+            timeoutMs: Long = 30_000L,
+            onStage: (YktLoginStage) -> Unit = {},
+        ): YktPollResult =
             withContext(Dispatchers.IO) {
                 if (token.isBlank()) throw YktException("二维码凭据无效，请刷新二维码")
-                val waitMs = timeoutMs.coerceIn(5_000L, 35_000L)
+                val waitMs = timeoutMs.coerceIn(5_000L, 185_000L)
                 val client = http.newBuilder()
                     .readTimeout(waitMs + 5_000, TimeUnit.MILLISECONDS)
                     .callTimeout(waitMs + 10_000, TimeUnit.MILLISECONDS)
@@ -380,6 +532,9 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                     .header("Content-Type", "application/json")
                     .header("User-Agent", UA)
                     .header("Referer", region.base + "/web")
+                    .header("xtbz", "ykt")
+                    .header("x-client", "web")
+                    .header("Xt-Agent", "h5")
                     .post(JSONObject().put("token", token).toString()
                         .toRequestBody("application/json;charset=UTF-8".toMediaType()))
                     .build()
@@ -391,45 +546,57 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                         val text = res.body.string()
                         val json = runCatching { JSONObject(text) }.getOrNull()
                         val sid = sessionIdFromCookies(res)
+                        val code = json?.let { responseCode(it) } ?: -1
+                        val msg = json?.let { message(it) }.orEmpty()
                         Log.w(
                             "YuketangApi",
-                            "app-web-login http=${res.code} hasSid=${!sid.isNullOrEmpty()} code=${json?.opt("code")} msg=${json?.optString("msg").orEmpty()}",
+                            "app-web-login http=${res.code} hasSid=${!sid.isNullOrEmpty()} code=$code msg=$msg",
                         )
-                        if (res.code != 200) return@withContext null
-                        if (json == null) return@withContext null
-                        if (statusOk(json)) {
-                            val data = json.optJSONObject("data") ?: JSONObject()
-                            val fallback = YktUser(
-                                userId = jsonString(data, "UserID", "user_id", "userId"),
-                                name = jsonString(data, "Name", "name", "nickname"),
-                            )
-                            val finalSid = sid?.takeIf { it.isNotEmpty() }
-                                ?: listOf("sessionid", "sessionId", "session_id").firstNotNullOfOrNull { key ->
-                                    jsonString(data, key).ifBlank { jsonString(json, key) }.takeIf { it.isNotBlank() }
-                                }?.removePrefix("sessionid=")?.substringBefore(';')?.trim()
-                                    ?.removePrefix("\"")?.removeSuffix("\"")
-                            if (finalSid.isNullOrBlank()) throw YktException("已扫码确认，但服务端未下发会话，请刷新二维码重试")
-                            return@withContext verifyNewSession(region, finalSid, fallback)
+                        if (res.code >= 500 || res.code == 429) {
+                            throw YktTransientException("登录服务暂时不可用（HTTP ${res.code}），正在重试…")
                         }
-                        val msg = message(json)
-                        if (msg.contains("过期") || msg.contains("失效") || msg.contains("expire", ignoreCase = true)) {
-                            throw YktException("二维码已过期，请刷新二维码")
+                        if (res.code != 200) throw YktException("登录请求被拒绝（HTTP ${res.code}）")
+                        if (json == null) throw YktTransientException("登录响应异常，正在重试…")
+                        val data = json.optJSONObject("data") ?: JSONObject()
+                        when (code) {
+                            0 -> {
+                                onStage(YktLoginStage.EXCHANGING_SESSION)
+                                return@withContext completeAppWebLogin(region, data, sid, onStage)
+                            }
+                            50201 -> {
+                                val challengeToken = data.optString("challengeToken")
+                                if (challengeToken.isBlank()) throw YktException("需要动态码验证，但服务端未返回 challengeToken，请刷新二维码重试")
+                                return@withContext YktPollResult.TotpChallenge(challengeToken)
+                            }
+                            50202 -> {
+                                val bindToken = data.optString("bindToken")
+                                return@withContext YktPollResult.TotpBindRequired(bindToken)
+                            }
+                            else -> {
+                                if (msg.contains("过期") || msg.contains("失效") || msg.contains("expire", ignoreCase = true)) {
+                                    throw YktExpiredException("二维码已过期，请刷新二维码")
+                                }
+                                if (msg.contains("取消") || msg.contains("cancel", ignoreCase = true)) {
+                                    throw YktException("已在手机端取消登录，请重新扫码")
+                                }
+                                // 未知业务码（含非 JSON 的 code=-1）：明确报错，绝不静默当等待。
+                                throw YktException("雨课堂返回未识别状态（code=$code）：${msg.ifBlank { "无说明" }}")
+                            }
                         }
-                        if (msg.contains("取消") || msg.contains("cancel", ignoreCase = true)) {
-                            throw YktException("已在手机端取消登录，请重新扫码")
-                        }
-                        // 未确认/等待确认等非终态：保持长轮询。
-                        null
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: YktException) {
                     throw e
+                } catch (e: YktExpiredException) {
+                    throw e
+                } catch (e: YktTransientException) {
+                    throw e
                 } catch (e: java.net.SocketTimeoutException) {
-                    null
+                    YktPollResult.Pending
                 } catch (e: java.io.InterruptedIOException) {
                     coroutineContext.ensureActive()
-                    null
+                    YktPollResult.Pending
                 } catch (e: Exception) {
                     coroutineContext.ensureActive()
                     Log.w("YuketangApi", "app-web-login 轮询异常，稍后重试：${e.javaClass.simpleName}: ${e.message}")
@@ -438,6 +605,165 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
                     cancelHandle?.dispose()
                 }
             }
+
+        private fun responseCode(p: JSONObject): Int = when (val v = p.opt("code")) {
+            is Number -> v.toInt()
+            is String -> v.toIntOrNull() ?: -1
+            else -> -1
+        }
+
+        /** 服务端确认后的 UserID/Auth：若响应已直接带 sessionid 就用，否则走官方 /pc/web_login 换 Cookie。 */
+        private suspend fun completeAppWebLogin(
+            region: YktRegion,
+            data: JSONObject,
+            cookieSid: String?,
+            onStage: (YktLoginStage) -> Unit,
+        ): YktPollResult.Approved {
+            val fallback = YktUser(
+                userId = jsonString(data, "UserID", "user_id", "userId"),
+                name = jsonString(data, "Name", "name", "nickname"),
+            )
+            val inlineSid = cookieSid?.takeIf { it.isNotEmpty() }
+                ?: listOf("sessionid", "sessionId", "session_id").firstNotNullOfOrNull { key ->
+                    jsonString(data, key).ifBlank { jsonString(data, key) }.takeIf { it.isNotBlank() }
+                }?.removePrefix("sessionid=")?.substringBefore(';')?.trim()
+                    ?.removePrefix("\"")?.removeSuffix("\"")
+            val pair = if (!inlineSid.isNullOrBlank()) {
+                verifyNewSession(region, inlineSid, fallback, onStage)
+            } else {
+                exchangeWebLogin(region, data, fallback, onStage)
+            }
+            return YktPollResult.Approved(pair.first, pair.second)
+        }
+
+        private suspend fun postLoginJson(region: YktRegion, path: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+            http.newCall(
+                Request.Builder().url(region.base + path)
+                    .header("Accept", "application/json, text/plain, */*")
+                    .header("Content-Type", "application/json;charset=UTF-8")
+                    .header("User-Agent", UA)
+                    .header("Referer", region.base + "/web")
+                    .header("xtbz", "ykt")
+                    .header("x-client", "web")
+                    .header("Xt-Agent", "h5")
+                    .post(body.toString().toRequestBody("application/json;charset=UTF-8".toMediaType()))
+                    .build(),
+            ).execute().use { res ->
+                val text = res.body.string()
+                runCatching { JSONObject(text) }.getOrElse { throw YktException("雨课堂响应异常（HTTP ${res.code}）") }
+            }
+        }
+
+        /**
+         * 50201 且本机存过密钥（仅旧版本自动绑定时留存）：静默用密钥生成 6 位码试一次。
+         * 全部被服务端拒绝时返回 null，交回 UI 进入人工输入 6 位动态码；只有网络/协议异常才抛出。
+         */
+        suspend fun tryTotpSecret(
+            region: YktRegion,
+            challengeToken: String,
+            secret: String,
+            onStage: (YktLoginStage) -> Unit = {},
+        ): Pair<String, YktUser>? = withContext(Dispatchers.IO) {
+            if (secret.isBlank() || challengeToken.isBlank()) return@withContext null
+            var lastMsg = ""
+            for (offset in intArrayOf(0, -1, 1)) {
+                val code = runCatching { YktTotp.code(secret, System.currentTimeMillis(), offset) }.getOrNull() ?: continue
+                val p = postLoginJson(
+                    region,
+                    "/api/v3/user/login/totp/verify",
+                    JSONObject().put("challengeToken", challengeToken).put("code", code),
+                )
+                Log.w("YuketangApi", "totp verify(secret) offset=$offset code=${responseCode(p)} msg=${message(p)}")
+                if (statusOk(p)) {
+                    val data = p.optJSONObject("data") ?: JSONObject()
+                    onStage(YktLoginStage.EXCHANGING_SESSION)
+                    return@withContext exchangeWebLogin(
+                        region,
+                        data,
+                        YktUser(jsonString(data, "UserID", "user_id", "userId"), jsonString(data, "Name", "name", "nickname")),
+                        onStage,
+                    )
+                }
+                lastMsg = message(p)
+            }
+            Log.w("YuketangApi", "totp 密钥自动验证未通过：$lastMsg")
+            null
+        }
+
+        /**
+         * 50201 人工兜底：用户输入 6 位动态码，POST /totp/verify {challengeToken, code}，
+         * 通过后拿 UserID/Auth 走 /pc/web_login 换 sessionid 并双重验证。
+         */
+        suspend fun verifyTotp(
+            region: YktRegion,
+            challengeToken: String,
+            code: String,
+            onStage: (YktLoginStage) -> Unit = {},
+        ): Pair<String, YktUser> = withContext(Dispatchers.IO) {
+            val clean = code.trim()
+            if (challengeToken.isBlank()) throw YktException("动态码验证会话已失效，请刷新二维码重试")
+            if (!Regex("\\d{6}").matches(clean)) throw YktException("请输入 6 位数字动态码")
+            onStage(YktLoginStage.VERIFYING)
+            val p = postLoginJson(
+                region,
+                "/api/v3/user/login/totp/verify",
+                JSONObject().put("challengeToken", challengeToken).put("code", clean),
+            )
+            Log.w("YuketangApi", "totp verify(manual) code=${responseCode(p)} msg=${message(p)}")
+            if (!statusOk(p)) throw YktException(message(p).ifBlank { "动态码不正确或已过期，请重新输入" })
+            val data = p.optJSONObject("data") ?: throw YktException("动态码验证响应缺少 data")
+            onStage(YktLoginStage.EXCHANGING_SESSION)
+            exchangeWebLogin(
+                region,
+                data,
+                YktUser(jsonString(data, "UserID", "user_id", "userId"), jsonString(data, "Name", "name", "nickname")),
+                onStage,
+            )
+        }
+
+        /** 用 UserID+Auth 调官方 /pc/web_login（带 csrftoken）换 sessionid，再 basic-info + 课程接口验证。 */
+        private suspend fun exchangeWebLogin(
+            region: YktRegion,
+            data: JSONObject,
+            fallback: YktUser,
+            onStage: (YktLoginStage) -> Unit = {},
+        ): Pair<String, YktUser> = withContext(Dispatchers.IO) {
+            val userId = jsonString(data, "UserID", "user_id", "userId")
+            val auth = jsonString(data, "Auth", "auth")
+            if (userId.isBlank() || auth.isBlank()) throw YktException("已确认登录，但雨课堂未返回会话凭据，请刷新二维码重试")
+            val csrf = runCatching {
+                http.newCall(
+                    Request.Builder().url(region.base + "/v/course_meta/user_info")
+                        .header("Accept", "application/json, text/plain, */*")
+                        .header("User-Agent", UA)
+                        .header("Referer", region.base + "/web")
+                        .build(),
+                ).execute().use { cookieFrom(it, "csrftoken").orEmpty() }
+            }.getOrDefault("")
+            val form = FormBody.Builder().add("UserID", userId).add("Auth", auth).build()
+            val builder = Request.Builder().url(region.base + "/pc/web_login")
+                .header("Accept", "text/javascript, */*; q=0.01")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("User-Agent", UA)
+                .header("Referer", region.base + "/web")
+                .header("xtbz", "ykt")
+                .header("x-client", "web")
+                .header("Xt-Agent", "h5")
+                .post(form)
+            if (csrf.isNotBlank()) builder.header("X-CSRFToken", csrf).header("Cookie", "csrftoken=$csrf")
+            val noRedirect = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+            noRedirect.newCall(builder.build()).execute().use { res ->
+                val text = res.body.string()
+                val sid = sessionIdFromCookies(res)
+                Log.w(
+                    "YuketangApi",
+                    "pc/web_login http=${res.code} hasSid=${!sid.isNullOrEmpty()} body=${text.take(120).replace("\n", " ")}",
+                )
+                if (!sid.isNullOrBlank()) return@withContext verifyNewSession(region, sid, fallback.copy(userId = fallback.userId.ifBlank { userId }), onStage)
+                val json = runCatching { JSONObject(text) }.getOrNull()
+                throw YktException(json?.let { message(it) }.orEmpty().ifBlank { "雨课堂网页登录失败（HTTP ${res.code}）" })
+            }
+        }
 
         suspend fun verify(region: YktRegion, sessionId: String): YktUser {
             val data = YktClient(region, sessionId).data("/api/v3/user/basic-info")
@@ -448,18 +774,28 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
         }
     }
 
+    private fun cookieFor(headers: Map<String, String>): String = buildString {
+        append("sessionid=$sessionId; xtbz=ykt; django_language=zh-cn")
+        headers["classroom-id"]?.let { append("; classroomId=$it; classroom_id=$it") }
+        headers["uv-id"]?.let { append("; uv_id=$it; university_id=$it") }
+        headers["platform-id"]?.let { append("; platform_id=$it") }
+    }
+
     private suspend fun call(
         path: String,
         query: Map<String, String?> = emptyMap(),
         body: JSONObject? = null,
+        headers: Map<String, String> = emptyMap(),
     ): JSONObject = withContext(Dispatchers.IO) {
         val url = (region.base + path).toHttpUrlOrNullWithQuery(query) ?: throw YktException("地址无效")
         val builder = Request.Builder().url(url)
             .header("Accept", "application/json, text/plain, */*")
-            .header("Cookie", "sessionid=$sessionId")
+            .header("Cookie", cookieFor(headers))
             .header("User-Agent", UA)
             .header("xtbz", "ykt")
+            .header("Xt-Agent", "web")
             .header("Referer", region.base + "/")
+        headers.forEach { (k, v) -> if (v.isNotBlank()) builder.header(k, v) }
         if (body != null) builder.post(body.toString().toRequestBody("application/json;charset=UTF-8".toMediaType()))
         http.newCall(builder.build()).execute().use { res ->
             val text = res.body.string()
@@ -482,26 +818,53 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
         return b.build()
     }
 
-    suspend fun data(path: String, query: Map<String, String?> = emptyMap(), body: JSONObject? = null): JSONObject {
-        val p = call(path, query, body)
+    suspend fun data(
+        path: String,
+        query: Map<String, String?> = emptyMap(),
+        body: JSONObject? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): JSONObject {
+        val p = call(path, query, body, headers)
         return p.optJSONObject("data") ?: throw YktException("响应缺少 data")
     }
 
+    private fun chapterHeaders(classroomId: String, universityId: String = "", platformId: Int = 0): Map<String, String> = buildMap {
+        if (classroomId.isNotBlank()) put("classroom-id", classroomId)
+        if (universityId.isNotBlank()) put("uv-id", universityId)
+        if (platformId > 0) put("platform-id", platformId.toString())
+    }
+
     // ---------- 课程 ----------
-    suspend fun courses(): List<YktCourse> {
-        val data = data("/v2/api/web/courses/list", mapOf("identity" to "2"))
+    suspend fun courses(identity: Int = 2): List<YktCourse> {
+        val data = data("/v2/api/web/courses/list", mapOf("identity" to identity.toString()))
         val list = data.optJSONArray("list") ?: JSONArray()
         return (0 until list.length()).mapNotNull { i ->
             val item = list.optJSONObject(i) ?: return@mapNotNull null
             val course = item.optJSONObject("course") ?: JSONObject()
+            val teacherObj = item.optJSONObject("teacher")
             YktCourse(
                 classroomId = item.opt("classroom_id")?.toString().orEmpty(),
                 courseId = course.opt("id")?.toString().orEmpty(),
                 name = course.optString("name").ifBlank { item.optString("name") },
                 className = item.optString("name"),
-                teacher = item.optJSONObject("teacher")?.optString("name").orEmpty(),
+                teacher = teacherObj?.optString("name").orEmpty(),
                 term = item.optInt("term"),
+                universityId = item.opt("university_id")?.toString().orEmpty(),
+                platformId = course.optInt("platform", item.optInt("platform", 0)),
+                teacherAvatar = normalizeUrl(teacherObj?.optString("avatar").orEmpty()),
+                colorCode = item.optInt("color_code", 1),
+                role = item.optInt("role", 0),
+                logo = normalizeUrl(course.optString("university_mini_logo")),
             )
+        }
+    }
+
+    private fun normalizeUrl(raw: String): String {
+        val s = raw.trim()
+        return when {
+            s.startsWith("//") -> "https:$s"
+            s.startsWith("http://") -> "https://" + s.removePrefix("http://")
+            else -> s
         }
     }
 
@@ -558,19 +921,108 @@ class YktClient(val region: YktRegion, private val sessionId: String) {
     }
 
     suspend fun slides(presentationId: String, lessonId: String): List<YktSlide> {
-        val data = data(
-            "/api/v3/lesson-summary/student/presentation",
-            mapOf("presentation_id" to presentationId, "lesson_id" to lessonId),
-        )
-        val arr = data.optJSONArray("slides") ?: JSONArray()
-        return (0 until arr.length()).mapNotNull { i ->
-            val s = arr.optJSONObject(i) ?: return@mapNotNull null
+        val primary = yktRunCatching {
+            val data = data(
+                "/api/v3/lesson-summary/student/presentation",
+                mapOf("presentation_id" to presentationId, "lesson_id" to lessonId),
+            )
+            parseSlides(data.optJSONArray("slides"))
+        }.getOrDefault(emptyList())
+        if (primary.isNotEmpty()) return primary
+        // 课堂报告接口：课件（leaf_type=8）对应 PPT 页，字段为 data.slideList
+        val report = yktRunCatching {
+            val data = data(
+                "/api/v3/classroom-report/student/ppt",
+                mapOf("lesson_id" to lessonId, "presentationId" to presentationId),
+                headers = activeHeaders,
+            )
+            val arr = data.optJSONArray("slideList") ?: JSONArray()
+            parseSlides(arr, data)
+        }.getOrDefault(emptyList())
+        return report
+    }
+
+    private fun parseSlides(arr: JSONArray?, data: JSONObject? = null): List<YktSlide> =
+        (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+            val s = arr?.optJSONObject(i) ?: return@mapNotNull null
+            if (s.has("visible") && !s.optBoolean("visible", true)) return@mapNotNull null
+            val cover = s.optString("cover")
+            if (cover.isBlank()) return@mapNotNull null
             YktSlide(
                 index = s.optInt("index", i + 1).let { if (it <= 0) i + 1 else it },
-                cover = s.optString("cover"),
-                hasProblem = !s.isNull("problem"),
+                cover = cover,
+                hasProblem = !s.isNull("problem") || !s.isNull("problem_id"),
             )
         }.sortedBy { it.index }
+
+    private suspend fun yktRunCatching(block: suspend () -> List<YktSlide>): Result<List<YktSlide>> = try {
+        Result.success(block())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    // ---------- 课件目录（学习树 leaf_type=8 → lesson-info） ----------
+    suspend fun courseware(
+        classroomId: String,
+        universityId: String = "",
+        platformId: Int = 0,
+    ): List<YktCourseware> {
+        val h = chapterHeaders(classroomId, universityId, platformId)
+        activeHeaders = h
+        val tree = data("/mooc-api/v1/lms/learn/course/chapter", mapOf("cid" to classroomId), headers = h)
+        val leaves = mutableListOf<Pair<String, String>>()
+        collectLessonLeaves(tree, leaves)
+        val out = mutableListOf<YktCourseware>()
+        for ((leafId, leafName) in leaves) {
+            val lessonId = yktSuspendCatching {
+                val info = data(
+                    "/c27/online_courseware/instance/resource_tree/leaf_level_info/",
+                    mapOf("leaf_level_id" to leafId, "no_loading" to "false"),
+                    headers = h,
+                )
+                info.opt("leaf_type_id")?.toString().orEmpty()
+            }.getOrDefault("")
+            if (lessonId.isBlank()) continue
+            val info = yktSuspendCatching {
+                data(
+                    "/api/v3/classroom-report/student/lesson-info",
+                    mapOf("lesson_id" to lessonId),
+                    headers = h,
+                )
+            }.getOrNull() ?: continue
+            val name = info.optString("lessonName").ifBlank { leafName }
+            if (CHECKIN_NAME.containsMatchIn(name)) continue
+            val ids = info.optJSONArray("presentationIds")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i -> arr.opt(i)?.toString()?.takeIf { it.isNotBlank() } }
+            }.orEmpty()
+            if (ids.isEmpty()) continue
+            out += YktCourseware(lessonId = info.opt("lessonId")?.toString()?.takeIf { it.isNotBlank() } ?: lessonId, name = name, presentationIds = ids)
+        }
+        return out
+    }
+
+    private fun collectLessonLeaves(node: Any?, out: MutableList<Pair<String, String>>) {
+        when (node) {
+            is JSONObject -> {
+                if (node.optInt("leaf_type", -1) == 8) {
+                    val id = node.opt("id")?.toString().orEmpty()
+                    if (id.isNotBlank()) out += id to node.optString("name")
+                }
+                val it = node.keys()
+                while (it.hasNext()) collectLessonLeaves(node.opt(it.next()), out)
+            }
+            is JSONArray -> for (i in 0 until node.length()) collectLessonLeaves(node.opt(i), out)
+        }
+    }
+
+    private suspend fun <T> yktSuspendCatching(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     // ---------- 成绩 / 学情 ----------

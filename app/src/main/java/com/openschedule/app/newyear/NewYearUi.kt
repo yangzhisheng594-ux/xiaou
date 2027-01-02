@@ -1,5 +1,7 @@
 package com.openschedule.app.newyear
 
+import com.openschedule.core.ui.XiaouLoader
+
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
@@ -30,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -706,7 +707,7 @@ internal fun MomentShareDialog(
                             )
                         }
                         if (generating) {
-                            CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                            XiaouLoader(size = 28.dp)
                         }
                     }
                     if (request.hint.isNotBlank()) {
@@ -753,7 +754,11 @@ internal fun MomentShareDialog(
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                        if (sharing) {
+                            XiaouLoader(size = 18.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        } else {
+                            Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                        }
                         Spacer(Modifier.width(6.dp))
                         Text(if (sharing) "正在打开微信…" else "分享到朋友圈", fontWeight = FontWeight.SemiBold)
                     }

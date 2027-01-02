@@ -1,12 +1,14 @@
 package com.wangzan101.mika.proactive
 
+import com.openschedule.core.ui.XiaouLoader
+
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -152,7 +154,7 @@ fun ProactiveScreen(
             }
             if (enabled) when {
                 !authorized -> ListRow(null, stringResource(R.string.proactive_unauthorized), onClick = if (granting) null else grant) {
-                    if (granting) CircularProgressIndicator(Modifier.size(20.dp).testTag("proactive-helper-grant-busy"), strokeWidth = 2.dp)
+                    if (granting) Box(Modifier.size(20.dp).testTag("proactive-helper-grant-busy")) { XiaouLoader(size = 20.dp) }
                     else MikaButton(
                         stringResource(if (onOpenPermission != null) R.string.perm_go else R.string.proactive_grant), onClick = grant,
                         kind = ButtonKind.Tonal, size = ButtonSize.Small, modifier = Modifier.testTag("proactive-grant"),

@@ -1,5 +1,7 @@
 package com.wangzan101.mika.slack.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import android.content.Intent
 import com.wangzan101.mika.core.run.ChannelPairing
 import com.wangzan101.mika.ui.components.MikaTextField
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -372,7 +373,7 @@ fun SlackSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            XiaouLoader(size = 16.dp)
                             Text(
                                 stringResource(R.string.slack_waiting_pair),
                                 style = MikaType.Caption,

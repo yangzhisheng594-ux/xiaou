@@ -110,55 +110,11 @@ internal fun EnrollDialog(
                             onClick = onOpenSelection,
                         )
                     } else {
-                        GuideStep(
-                            number = "1",
-                            title = "打开选课系统",
-                            body = "点下面的「直接进入选课」，会自动打开教育教学在线并填好学号、密码。",
+                        // 指南正文与版本信息统一来自 EnrollGuideRepository，选课系统网页内工具栏打开的是同一份。
+                        EnrollGuideContent(
+                            guide = EnrollGuideRepository.current,
+                            onOpenSelection = onOpenSelection,
                         )
-                        GuideStep(
-                            number = "2",
-                            title = "点「学生选课」",
-                            body = "进入后找到【推荐服务】（旧版叫【我的服务】）→【学生选课】，再按提示选课。",
-                        )
-                        GuideStep(
-                            number = "3",
-                            title = "查课表确认",
-                            body = "选完去【信息查询】→【学生课表查询】，课表里看得到才算选上。",
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = lerp(MaterialTheme.colorScheme.surface, Color(0xFF4F46E5), 0.10f),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                                Text(
-                                    "记住这几点",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "• 不用抢课：选课结果和提交时间无关\n" +
-                                        "• 通识选修课每学期最多 4 学分\n" +
-                                        "• MOOC 每期 1 门、在校累计 2 门，不计 GPA\n" +
-                                        "• 轮次：海选 → 查结果 → 正选 → 补退选",
-                                    fontSize = 15.sp,
-                                    lineHeight = 25.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        Button(
-                            onClick = onOpenSelection,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0D9488)),
-                        ) {
-                            Text("直接进入选课", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        }
                     }
                 }
             }
@@ -195,29 +151,6 @@ private fun EnrollOptionCard(
                 Spacer(Modifier.height(2.dp))
                 Text(desc, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-    }
-}
-
-@Composable
-private fun GuideStep(number: String, title: String, body: String) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-        Box(
-            Modifier.size(28.dp).background(Color(0xFF4F46E5), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(number, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                body,
-                fontSize = 15.sp,
-                lineHeight = 23.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

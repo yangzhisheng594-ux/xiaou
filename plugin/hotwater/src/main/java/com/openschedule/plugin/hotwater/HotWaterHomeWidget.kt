@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import com.openschedule.core.ui.XiaouLoader
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -161,10 +161,7 @@ private fun PowerAction(
         modifier = Modifier.size(if (compact) 32.dp else 40.dp),
     ) {
         if (busy) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-            )
+            XiaouLoader(size = 18.dp)
         } else {
             Icon(
                 Icons.Filled.PowerSettingsNew,

@@ -176,51 +176,51 @@ private val DarkColors = darkColorScheme(
     inverseOnSurface = Color(0xFF1F2228),
 )
 
-// 课表色板：低饱和莫兰迪色，浅底深字；首色调整为呼应 Logo 的雾蓝
+// 课表色板：明亮清透的多巴胺校园色，浅底深字；每色有色相、有饱和度，不再用莫兰迪/灰调
 private val LightCourseColors = listOf(
-    CourseColors(Color(0xFFE3EEFB), Color(0xFF1F3B63)), // mist blue
-    CourseColors(Color(0xFFDCEBCF), Color(0xFF31471F)), // sage
-    CourseColors(Color(0xFFFFDCC7), Color(0xFF6B3618)), // peach
-    CourseColors(Color(0xFFD6E8F5), Color(0xFF1F4560)), // sky
-    CourseColors(Color(0xFFF7D9DE), Color(0xFF6B2A35)), // rose
-    CourseColors(Color(0xFFE7DEF7), Color(0xFF3F2B63)), // lilac
-    CourseColors(Color(0xFFF2E3CF), Color(0xFF5C4526)), // sand
-    CourseColors(Color(0xFFD6EEE8), Color(0xFF1F4D43)), // mint
-    CourseColors(Color(0xFFF5D6C2), Color(0xFF67361E)), // clay
-    CourseColors(Color(0xFFDEE1F7), Color(0xFF333A6C)), // periwinkle
-    CourseColors(Color(0xFFF0E6B8), Color(0xFF544600)), // flax
-    CourseColors(Color(0xFFE0EAD8), Color(0xFF35452B)), // moss
-    CourseColors(Color(0xFFFFE0D0), Color(0xFF6E3B24)), // apricot
-    CourseColors(Color(0xFFD8E6F0), Color(0xFF294860)), // haze
-    CourseColors(Color(0xFFF0DDE8), Color(0xFF5C2D4A)), // mauve
-    CourseColors(Color(0xFFCDE9E2), Color(0xFF1A4A41)), // jade
-    CourseColors(Color(0xFFE6E1F3), Color(0xFF3C3160)), // lavender gray
-    CourseColors(Color(0xFFF6DFC4), Color(0xFF64411C)), // caramel
-    CourseColors(Color(0xFFDFE6D2), Color(0xFF39442B)), // olive mist
-    CourseColors(Color(0xFFF4D8D0), Color(0xFF6B3226)), // blush clay
+    CourseColors(Color(0xFFB1C9FB), Color(0xFF0B2B6F)), // blue
+    CourseColors(Color(0xFFB1FBCC), Color(0xFF0B6F30)), // green
+    CourseColors(Color(0xFFFBD0B1), Color(0xFF6F350B)), // orange
+    CourseColors(Color(0xFFB1E4FB), Color(0xFF0B506F)), // sky
+    CourseColors(Color(0xFFFBB1B1), Color(0xFF6F0B0B)), // red
+    CourseColors(Color(0xFFD7B1FB), Color(0xFF3F0B6F)), // purple
+    CourseColors(Color(0xFFFBE0B1), Color(0xFF6F4B0B)), // amber
+    CourseColors(Color(0xFFB1FBF5), Color(0xFF0B6F67)), // teal
+    CourseColors(Color(0xFFB5B1FB), Color(0xFF100B6F)), // indigo
+    CourseColors(Color(0xFFDEFBB1), Color(0xFF476F0B)), // lime
+    CourseColors(Color(0xFFFBB1C1), Color(0xFF6F0B21)), // rose
+    CourseColors(Color(0xFFB1F1FB), Color(0xFF0B626F)), // cyan
+    CourseColors(Color(0xFFB1FBE2), Color(0xFF0B6F4E)), // emerald
+    CourseColors(Color(0xFFCCB1FB), Color(0xFF300B6F)), // violet
+    CourseColors(Color(0xFFFBECB1), Color(0xFF6F5B0B)), // yellow
+    CourseColors(Color(0xFFB1D6FB), Color(0xFF0B3D6F)), // ocean
+    CourseColors(Color(0xFFBEFBB1), Color(0xFF1C6F0B)), // grass
+    CourseColors(Color(0xFFFBC4B1), Color(0xFF6F240B)), // coral
+    CourseColors(Color(0xFFFBB1FB), Color(0xFF6F0B6F)), // orchid
+    CourseColors(Color(0xFFB1BEFB), Color(0xFF0B1C6F)), // periwinkle
 )
 
 private val DarkCourseColors = listOf(
-    CourseColors(Color(0xFF203650), Color(0xFFDCE9FB)),
-    CourseColors(Color(0xFF2E4424), Color(0xFFDCEBCF)),
-    CourseColors(Color(0xFF54321E), Color(0xFFFFDCC7)),
-    CourseColors(Color(0xFF223F55), Color(0xFFD6E8F5)),
-    CourseColors(Color(0xFF522A33), Color(0xFFF7D9DE)),
-    CourseColors(Color(0xFF3A2D59), Color(0xFFE7DEF7)),
-    CourseColors(Color(0xFF4A3B29), Color(0xFFF2E3CF)),
-    CourseColors(Color(0xFF23443D), Color(0xFFD6EEE8)),
-    CourseColors(Color(0xFF55301D), Color(0xFFF5D6C2)),
-    CourseColors(Color(0xFF2E345D), Color(0xFFDEE1F7)),
-    CourseColors(Color(0xFF4A400F), Color(0xFFF0E6B8)),
-    CourseColors(Color(0xFF31402A), Color(0xFFE0EAD8)),
-    CourseColors(Color(0xFF5A3320), Color(0xFFFFE0D0)),
-    CourseColors(Color(0xFF274156), Color(0xFFD8E6F0)),
-    CourseColors(Color(0xFF4A2A42), Color(0xFFF0DDE8)),
-    CourseColors(Color(0xFF1F443B), Color(0xFFCDE9E2)),
-    CourseColors(Color(0xFF342C55), Color(0xFFE6E1F3)),
-    CourseColors(Color(0xFF53381A), Color(0xFFF6DFC4)),
-    CourseColors(Color(0xFF334026), Color(0xFFDFE6D2)),
-    CourseColors(Color(0xFF573027), Color(0xFFF4D8D0)),
+    CourseColors(Color(0xFF163474), Color(0xFFD8E4FD)),
+    CourseColors(Color(0xFF167438), Color(0xFFD8FDE6)),
+    CourseColors(Color(0xFF743D16), Color(0xFFFDE8D8)),
+    CourseColors(Color(0xFF165674), Color(0xFFD8F1FD)),
+    CourseColors(Color(0xFF741616), Color(0xFFFDD8D8)),
+    CourseColors(Color(0xFF461674), Color(0xFFEBD8FD)),
+    CourseColors(Color(0xFF745116), Color(0xFFFDEFD8)),
+    CourseColors(Color(0xFF16746C), Color(0xFFD8FDFA)),
+    CourseColors(Color(0xFF1B1674), Color(0xFFDAD8FD)),
+    CourseColors(Color(0xFF4E7416), Color(0xFFEEFDD8)),
+    CourseColors(Color(0xFF74162A), Color(0xFFFDD8E0)),
+    CourseColors(Color(0xFF166774), Color(0xFFD8F8FD)),
+    CourseColors(Color(0xFF167454), Color(0xFFD8FDF1)),
+    CourseColors(Color(0xFF381674), Color(0xFFE6D8FD)),
+    CourseColors(Color(0xFF746116), Color(0xFFFDF6D8)),
+    CourseColors(Color(0xFF164574), Color(0xFFD8EBFD)),
+    CourseColors(Color(0xFF267416), Color(0xFFDEFDD8)),
+    CourseColors(Color(0xFF742D16), Color(0xFFFDE1D8)),
+    CourseColors(Color(0xFF741674), Color(0xFFFDD8FD)),
+    CourseColors(Color(0xFF162674), Color(0xFFD8DEFD)),
 )
 
 val LocalCourseColors = staticCompositionLocalOf { LightCourseColors }

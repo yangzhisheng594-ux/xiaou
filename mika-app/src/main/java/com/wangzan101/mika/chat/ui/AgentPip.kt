@@ -1,5 +1,7 @@
 package com.wangzan101.mika.chat.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +49,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.testTag
@@ -687,7 +688,7 @@ private fun PipButton(
         contentAlignment = Alignment.Center,
     ) {
         val iconSize = minOf(13.dp, size)
-        if (loading) CircularProgressIndicator(Modifier.size(iconSize), color = tint, strokeWidth = 1.5.dp)
+        if (loading) XiaouLoader(size = iconSize, color = tint)
         else Icon(icon, label, Modifier.size(iconSize), tint = tint)
     }
 }

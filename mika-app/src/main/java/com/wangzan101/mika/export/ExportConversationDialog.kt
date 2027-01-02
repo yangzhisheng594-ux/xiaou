@@ -1,5 +1,7 @@
 package com.wangzan101.mika.export
 
+import com.openschedule.core.ui.XiaouLoader
+
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -32,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -337,7 +338,7 @@ internal fun ExportConversationDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.accent, trackColor = c.hair)
+                        XiaouLoader(size = 20.dp, color = c.accent)
                         Text(progressText(progress), style = MikaType.Body, color = c.ink)
                     }
                 }
@@ -442,7 +443,7 @@ internal fun ExportConversationDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent, trackColor = c.hair)
+                                    XiaouLoader(size = 18.dp, color = c.accent)
                                     Text(stringResource(R.string.export_preparing), style = MikaType.Caption, color = c.ink2)
                                 }
                             }
@@ -487,7 +488,7 @@ internal fun ExportConversationDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.accent, trackColor = c.hair)
+                            XiaouLoader(size = 20.dp, color = c.accent)
                             Text(progressText(progress), style = MikaType.Body, color = c.ink)
                         }
                         MikaButton(

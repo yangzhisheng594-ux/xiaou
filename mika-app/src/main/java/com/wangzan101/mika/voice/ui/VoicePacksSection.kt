@@ -1,10 +1,13 @@
 package com.wangzan101.mika.voice.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -214,7 +217,7 @@ private fun VoicePackRow(
                     stateDescription = state
                 }
             if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = bar)
-            else LinearProgressIndicator(modifier = bar)
+            else Box(bar, contentAlignment = androidx.compose.ui.Alignment.Center) { XiaouLoader(size = 22.dp) }
         }
         val problem = when {
             card.status == VoicePackStatus.Corrupt -> stringResource(R.string.voice_pack_status_corrupt)

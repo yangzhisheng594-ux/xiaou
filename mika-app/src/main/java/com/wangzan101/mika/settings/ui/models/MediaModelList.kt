@@ -1,5 +1,7 @@
 package com.wangzan101.mika.settings.ui.models
 
+import com.openschedule.core.ui.XiaouLoader
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -309,7 +310,7 @@ internal fun MediaTryPill(test: MediaTest, idle: String, running: String, onTest
             .padding(horizontal = 12.dp, vertical = 6.dp).testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (test == MediaTest.Running) CircularProgressIndicator(Modifier.size(12.dp), color = c.ink2, strokeWidth = 1.5.dp)
+        if (test == MediaTest.Running) XiaouLoader(size = 14.dp, color = c.ink2)
         Text(
             when (test) {
                 MediaTest.Idle -> idle

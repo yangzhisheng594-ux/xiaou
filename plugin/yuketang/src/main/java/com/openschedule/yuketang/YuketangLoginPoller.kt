@@ -22,17 +22,19 @@ import kotlin.coroutines.coroutineContext
  * 切去微信后即使 Activity 被回收，只要进程还在就继续等结果；进程被杀则靠已保存的 pending token 回来后重跑。
  *
  * 对齐官方网页版：同一 token 只保持一条 /app-web-login 长连接（最长 180 秒），超时/断线再用同一 token 重连。
- * 绝不并发第二条探测请求——服务端确认结果只投递一次，两条连接互相抢或某条吞掉异常，页面就永远停在「正在确认登录结果」。
- * 用户回前台/点刷新时，先取消旧连接（可能已被系统掐断），再用同一 token 重新建立唯一一条长连接。
+ * 认证阶段显式流转（见 YktLoginStage），未知业务码直接 FAILED，不静默当等待；
+ * 50201 先试旧密钥，不行交 UI 人工输入 6 位动态码；50202 只提示去官方渠道绑定，绝不自动调 totp/bind 系列接口。
  */
 object YktLoginPoller {
     data class State(
         val token: String = "",
+        val stage: YktLoginStage = YktLoginStage.IDLE,
         val running: Boolean = false,
         val success: Boolean = false,
         val expired: Boolean = false,
         val error: String? = null,
         val networkError: String? = null,
+        val challengeToken: String = "",
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -64,7 +66,7 @@ object YktLoginPoller {
             job?.cancel()
             activeToken = token
             startedAt = begin
-            _state.value = State(token = token, running = true)
+            _state.value = State(token = token, stage = YktLoginStage.WAITING_SCAN, running = true)
             created = scope.launch(start = CoroutineStart.LAZY) { runLoop(app, region, token, deadline) }
             job = created
         }
@@ -80,10 +82,10 @@ object YktLoginPoller {
                 if (_state.value.success) return
                 val remaining = deadline - System.currentTimeMillis()
                 if (remaining <= 0L) break
-                // app-web-login 单条长连接会挂起等待确认，单段最多 30 秒，超时后用同一 token 续上。
-                val timeout = remaining.coerceAtMost(30_000L)
-                val result = try {
-                    YktClient.pollLogin(region, token, timeout)
+                // 对齐官方网页版：同一 token 单条长连接等满 180 秒，超时续连，绝不在 30 秒空档重连抢一次性确认结果。
+                val timeout = remaining.coerceAtMost(180_000L)
+                val outcome = try {
+                    YktClient.pollLogin(region, token, timeout) { stage -> updateStage(token, stage) }
                 } catch (e: YktTransientException) {
                     val now = System.currentTimeMillis()
                     if (firstFailureAt == 0L) firstFailureAt = now
@@ -92,40 +94,172 @@ object YktLoginPoller {
                     }
                     delay(1_000L)
                     continue
+                } catch (e: YktExpiredException) {
+                    markExpired(store, token, self)
+                    return
                 }
                 firstFailureAt = 0L
                 setNetworkError(token, null)
-                if (result != null) {
-                    completeSuccess(app, region, token, result, self)
-                    return
+                when (outcome) {
+                    is YktPollResult.Pending -> delay(250L)
+                    is YktPollResult.Approved -> {
+                        completeSuccess(app, region, token, outcome.sessionId to outcome.user, self)
+                        return
+                    }
+                    is YktPollResult.TotpChallenge -> {
+                        handleTotpChallenge(app, region, token, outcome.challengeToken, store, self)
+                        return
+                    }
+                    is YktPollResult.TotpBindRequired -> {
+                        markBindRequired(token, self)
+                        return
+                    }
                 }
-                if (_state.value.success) return
-                // 纯网络超时/抖动：用同一 token 立刻重连；服务端异常快速返回时也留一点间隔，避免空转打爆接口。
-                delay(250L)
             }
-            synchronized(lock) {
-                if (activeToken == token && !_state.value.success) {
-                    store.clearPending()
-                    _state.value = State(token = token, expired = true)
-                }
-            }
+            markExpired(store, token, self)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             synchronized(lock) {
                 if (activeToken == token && !_state.value.success) {
                     store.clearPending()
-                    _state.value = State(token = token, error = e.message ?: "登录失败，请检查网络")
+                    _state.value = State(token = token, stage = YktLoginStage.FAILED, error = e.message ?: "登录失败，请检查网络")
+                    activeToken = null
+                    if (job === self) job = null
                 }
             }
         } finally {
-            // 只清理自己这一轮：成功收尾会把 job 置空，不能被这里覆盖掉 success 状态。
+            // 只清理自己这一轮：成功/挑战态收尾会把 job 置空，不能被这里覆盖掉已有状态。
             synchronized(lock) {
                 if (job === self) {
                     activeToken = null
                     job = null
                     _state.value = _state.value.copy(running = false)
                 }
+            }
+        }
+    }
+
+    /** 50201：先用旧密钥静默试一次；失败或没密钥 → 停在 TOTP_REQUIRED 等用户输入 6 位动态码。 */
+    private suspend fun handleTotpChallenge(
+        app: Context,
+        region: YktRegion,
+        token: String,
+        challengeToken: String,
+        store: YktSessionStore,
+        self: Job?,
+    ) {
+        val secret = store.totpSecret
+        if (secret.isNotBlank()) {
+            try {
+                val result = YktClient.tryTotpSecret(region, challengeToken, secret) { stage -> updateStage(token, stage) }
+                if (result != null) {
+                    completeSuccess(app, region, token, result, self)
+                    return
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: YktTransientException) {
+                throw e
+            } catch (e: Exception) {
+                // 密钥自动验证后换会话失败等：直接失败，让用户刷新或改人工验证。
+                synchronized(lock) {
+                    if (activeToken == token && !_state.value.success) {
+                        _state.value = _state.value.copy(
+                            stage = YktLoginStage.FAILED,
+                            running = false,
+                            error = e.message ?: "动态码验证失败，请刷新二维码重试",
+                        )
+                        activeToken = null
+                        if (job === self) job = null
+                    }
+                }
+                return
+            }
+        }
+        synchronized(lock) {
+            if (activeToken == token && !_state.value.success) {
+                _state.value = _state.value.copy(
+                    stage = YktLoginStage.TOTP_REQUIRED,
+                    challengeToken = challengeToken,
+                    running = false,
+                    networkError = null,
+                    error = null,
+                )
+                activeToken = null
+                if (job === self) job = null
+            }
+        }
+    }
+
+    /** 用户在界面输入 6 位动态码后提交：独立任务做 /totp/verify → /pc/web_login → 双重验证。 */
+    fun submitTotp(context: Context, region: YktRegion, token: String, challengeToken: String, code: String) {
+        val app = context.applicationContext
+        var created: Job? = null
+        synchronized(lock) {
+            val cur = _state.value
+            if (cur.token != token || cur.stage != YktLoginStage.TOTP_REQUIRED || cur.running) return
+            _state.value = cur.copy(stage = YktLoginStage.VERIFYING, running = true, error = null, networkError = null)
+            activeToken = token
+            created = scope.launch(start = CoroutineStart.LAZY) {
+                val self = coroutineContext[Job]
+                try {
+                    val result = YktClient.verifyTotp(region, challengeToken, code) { stage -> updateStage(token, stage) }
+                    completeSuccess(app, region, token, result, self)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    synchronized(lock) {
+                        if (activeToken == token && !_state.value.success) {
+                            // 动态码错误 / 网络异常都回到可重输状态（challengeToken 仍保留），用户可重输或刷新二维码。
+                            _state.value = _state.value.copy(
+                                stage = YktLoginStage.TOTP_REQUIRED,
+                                running = false,
+                                error = e.message ?: "动态码验证失败，请重新输入",
+                            )
+                            activeToken = null
+                            if (job === self) job = null
+                        }
+                    }
+                }
+            }
+            job = created
+        }
+        created?.start()
+    }
+
+    private fun markExpired(store: YktSessionStore, token: String, self: Job?) {
+        synchronized(lock) {
+            if (activeToken == token && !_state.value.success) {
+                store.clearPending()
+                _state.value = State(token = token, stage = YktLoginStage.EXPIRED, expired = true)
+                activeToken = null
+                if (job === self) job = null
+            }
+        }
+    }
+
+    private fun markBindRequired(token: String, self: Job?) {
+        synchronized(lock) {
+            if (activeToken == token && !_state.value.success) {
+                // 50202：账号还没绑定动态码验证器。小U 不自动调 totp/bind/init+confirm（协议未经验证，不能替用户绑定验证器）。
+                _state.value = _state.value.copy(
+                    stage = YktLoginStage.TOTP_BIND_REQUIRED,
+                    running = false,
+                    networkError = null,
+                    error = "该账号尚未绑定雨课堂动态码验证器。请先到雨课堂官方网页/客户端开启并绑定验证器，再回来刷新二维码登录。",
+                )
+                activeToken = null
+                if (job === self) job = null
+            }
+        }
+    }
+
+    private fun updateStage(token: String, stage: YktLoginStage) {
+        synchronized(lock) {
+            val cur = _state.value
+            if (cur.token == token && !cur.success && !cur.expired) {
+                _state.value = cur.copy(stage = stage)
             }
         }
     }
@@ -154,7 +288,7 @@ object YktLoginPoller {
                 save(region, result.first, result.second.name, result.second.userId)
                 clearPending()
             }
-            _state.value = State(token = token, success = true)
+            _state.value = State(token = token, stage = YktLoginStage.AUTHENTICATED, success = true)
             mainJob = job
             activeToken = null
             job = null
@@ -165,12 +299,15 @@ object YktLoginPoller {
 
     /**
      * 回到小U时调用 force=false：原长连接还活着就不动它（官方网页版也是同一条连接等满 180 秒），断了才用同一 token 重连。
-     * 用户点「刷新登录状态」时调用 force=true：取消当前连接，用同一 token 重新建立唯一一条长连接。
+     * 等待人工输入动态码/去绑定验证器/已失败时不能重开长轮询（token 已确认过一次，重开会拿到失效响应）。
+     * 用户点「刷新二维码」时直接换新 token，不走这里。
      */
     fun recheck(context: Context, region: YktRegion, token: String, force: Boolean = false) {
         val st = _state.value
-        // 成功/已过期是终态不重开；报错（多为换会话/网络异常）允许重试。
-        if (st.token == token && (st.success || st.expired)) return
+        val waitingUser = st.stage == YktLoginStage.TOTP_REQUIRED ||
+            st.stage == YktLoginStage.TOTP_BIND_REQUIRED ||
+            st.stage == YktLoginStage.FAILED
+        if (st.token == token && (st.success || st.expired || waitingUser)) return
         if (force) {
             YktClient.resetConnections()
             synchronized(lock) {

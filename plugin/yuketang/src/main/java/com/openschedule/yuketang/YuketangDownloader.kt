@@ -1,6 +1,5 @@
 package com.openschedule.yuketang
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -8,25 +7,27 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 
-/** 把雨课堂课件页图片按顺序合成一份 PDF，保存到系统「下载/小U/雨课堂课件」。 */
+/**
+ * 把雨课堂课件页图片按顺序合成一份 PDF，保存到小U私有目录的 yuketang_courseware/。
+ * 资料库（教材教辅）会把这个目录里的 PDF 直接列在「雨课堂课件」分类下。
+ */
 internal object YuketangDownloader {
     private const val PAGE_W = 842
     private const val PAGE_H = 595
+    const val LIBRARY_DIR = "yuketang_courseware"
 
     suspend fun downloadPresentationPdf(
         context: Context,
         client: YktClient,
         lessonId: String,
         presentation: YktPresentation,
+        sourceLabel: String = "",
     ): String = withContext(Dispatchers.IO) {
         val slides = client.slides(presentation.id, lessonId)
         if (slides.isEmpty()) throw YktException("这份课件没有页面")
@@ -58,10 +59,13 @@ internal object YuketangDownloader {
                     bitmap.recycle()
                 }
             }
-            val safeTitle = sanitize(presentation.title.ifBlank { "雨课堂课件" })
-            val fileName = "$safeTitle.pdf"
-            val location = savePdf(context, pdf, fileName)
-            location
+            val baseName = listOf(sourceLabel.trim(), presentation.title.trim().ifBlank { "雨课堂课件" })
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" · ")
+            val fileName = "${sanitize(baseName)}.pdf"
+            val outFile = savePdf(context, pdf, fileName)
+            outFile.absolutePath
         } finally {
             pdf.close()
         }
@@ -87,34 +91,23 @@ internal object YuketangDownloader {
         return null
     }
 
-    private fun savePdf(context: Context, pdf: PdfDocument, fileName: String): String {
-        val relative = Environment.DIRECTORY_DOWNLOADS + "/小U/雨课堂课件"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw YktException("无法创建下载文件")
-            try {
-                resolver.openOutputStream(uri)?.use { out -> pdf.writeTo(out) }
-                    ?: throw YktException("无法写入下载文件")
-                values.clear()
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-            } catch (e: Exception) {
-                runCatching { resolver.delete(uri, null, null) }
-                throw if (e is YktException) e else YktException("保存 PDF 失败：${e.message ?: "存储异常"}")
-            }
-            return "$relative/$fileName"
-        }
-        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "小U/雨课堂课件").apply { mkdirs() }
+    private fun savePdf(context: Context, pdf: PdfDocument, fileName: String): File {
+        val dir = File(context.filesDir, LIBRARY_DIR)
+        if (!dir.exists() && !dir.mkdirs()) throw YktException("无法创建资料目录")
         val outFile = File(dir, fileName)
-        FileOutputStream(outFile).use { pdf.writeTo(it) }
-        return outFile.absolutePath
+        val tmp = File(dir, "$fileName.tmp")
+        try {
+            FileOutputStream(tmp).use { pdf.writeTo(it) }
+            if (outFile.exists() && !outFile.delete()) throw YktException("无法覆盖旧课件")
+            if (!tmp.renameTo(outFile)) {
+                tmp.copyTo(outFile, overwrite = true)
+                tmp.delete()
+            }
+        } catch (e: Exception) {
+            runCatching { tmp.delete() }
+            throw if (e is YktException) e else YktException("保存 PDF 失败：${e.message ?: "存储异常"}")
+        }
+        return outFile
     }
 
     private fun absUrl(base: String, cover: String): String = when {
@@ -128,6 +121,6 @@ internal object YuketangDownloader {
         val cleaned = raw.trim().map { ch ->
             if (ch in "\\/:*?\"<>|" || ch.code < 32) '_' else ch
         }.joinToString("").trim().trim('.')
-        return cleaned.ifBlank { "雨课堂课件" }.take(80)
+        return cleaned.ifBlank { "雨课堂课件" }.take(60)
     }
 }

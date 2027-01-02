@@ -16,24 +16,35 @@ import android.webkit.WebViewClient
 import org.json.JSONObject
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.openschedule.core.ui.XiaouLoader
+import com.openschedule.core.ui.XiaouLoading
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -61,13 +74,17 @@ import java.util.Locale
  * 协议参考 @powercess/yuketang-mcp 的只读接口；作业提交、发帖回复暂未接入。
  */
 @Composable
-fun YuketangScreen(onBack: () -> Unit) {
+fun YuketangScreen(onBack: () -> Unit, onImmersiveChange: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { YktSessionStore(context) }
     var region by remember { mutableStateOf(store.region) }
     var logged by remember { mutableStateOf(store.loggedIn || store.hasUnseenLogin()) }
     var course by remember { mutableStateOf<YktCourse?>(null) }
     var lesson by remember { mutableStateOf<YktActivity?>(null) }
+    var courseTab by remember(course?.classroomId) { mutableIntStateOf(0) }
+    var reading by remember { mutableStateOf(false) }
+    val updateReading: (Boolean) -> Unit = { reading = it; onImmersiveChange(it) }
+    DisposableEffect(Unit) { onDispose { onImmersiveChange(false) } }
     val sid = if (logged) store.sessionId else ""
     val client = remember(region, sid, logged) { YktClient(region, sid) }
     val loginLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -90,12 +107,19 @@ fun YuketangScreen(onBack: () -> Unit) {
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 92.dp)) {
+    Surface(Modifier.fillMaxSize(), color = Color.White) {
+        Column(Modifier.fillMaxSize().padding(bottom = if (reading) 0.dp else 92.dp)) {
             when {
                 !logged -> Box(Modifier.fillMaxSize())
-                lesson != null -> LessonDetailPane(client, lesson!!, onBackPane = { lesson = null })
-                course != null -> CourseDetailPane(client, region, course!!, onBackPane = { course = null }, onOpenLesson = { lesson = it })
+                lesson != null -> LessonDetailPane(client, lesson!!, onBackPane = { lesson = null }, onImmersiveChange = updateReading)
+                course != null -> CourseDetailPane(
+                    client, region, course!!,
+                    tab = courseTab,
+                    onTabChange = { courseTab = it },
+                    onOpenLesson = { lesson = it },
+                    onBackPane = { course = null; lesson = null },
+                    onImmersiveChange = updateReading,
+                )
                 else -> CourseListPane(client, store, region, onLoginExpired = { logged = false }, onLogout = { logged = false }, onOpenCourse = { course = it })
             }
         }
@@ -226,22 +250,50 @@ internal fun launchExternal(context: Context, uri: Uri): Boolean = runCatching {
 
 private object YktCourseCache {
     private var session: String = ""
-    private var cached: List<YktCourse>? = null
+    private val cached = mutableMapOf<Int, List<YktCourse>>()
 
-    fun get(sessionId: String): List<YktCourse>? =
-        cached?.takeIf { sessionId.isNotBlank() && it.isNotEmpty() && session == sessionId }
+    fun get(sessionId: String, identity: Int): List<YktCourse>? =
+        cached[identity]?.takeIf { sessionId.isNotBlank() && it.isNotEmpty() && session == sessionId }
 
-    fun put(sessionId: String, list: List<YktCourse>) {
+    fun put(sessionId: String, identity: Int, list: List<YktCourse>) {
         if (sessionId.isNotBlank()) {
-            session = sessionId
-            cached = list
+            if (session != sessionId) {
+                cached.clear()
+                session = sessionId
+            }
+            cached[identity] = list
         }
     }
 
     fun clear() {
         session = ""
-        cached = null
+        cached.clear()
     }
+}
+
+internal val YKT_CARD_PALETTE = listOf(
+    Color(0xFFFE845C) to Color(0xFFFF8584),
+    Color(0xFF00BCC9) to Color(0xFF09CFC0),
+    Color(0xFF4968F4) to Color(0xFF56A4FB),
+    Color(0xFF9870F4) to Color(0xFFB07EFC),
+)
+
+/** color_code 来自雨课堂课程接口：0 珊瑚橙、1 青绿，其余按官方网页版备用色兜底。 */
+internal fun yktCoursePalette(course: YktCourse): Pair<Color, Color> =
+    YKT_CARD_PALETTE.getOrNull(course.colorCode) ?: YKT_CARD_PALETTE[1]
+
+/** 课程的完整班级名（不截断）；接口里 classroom 的 name 就是「学期-课程性质-班级」全称。 */
+internal fun yktClassLabel(course: YktCourse): String =
+    course.className.trim().ifBlank { course.name.trim() }
+
+/** 从班级全称前缀提取开课学期（如「2026秋」），提取不到再退回接口 term，不猜值。 */
+internal fun yktTermLabel(course: YktCourse): String {
+    val raw = yktClassLabel(course)
+    val prefix = Regex("^(\\d{4})\\s*([春夏秋冬])").find(raw)?.let { it.groupValues[1] + it.groupValues[2] }
+    if (!prefix.isNullOrBlank()) return prefix
+    val head = raw.substringBefore('-').trim()
+    if (head.matches(Regex("\\d{4}.*"))) return head
+    return course.term.takeIf { it > 0 }?.toString().orEmpty()
 }
 
 @Composable
@@ -254,21 +306,28 @@ private fun CourseListPane(
     onOpenCourse: (YktCourse) -> Unit,
 ) {
     val sessionId = store.sessionId
-    var courses by remember(sessionId) { mutableStateOf(YktCourseCache.get(sessionId)) }
+    var tab by remember { mutableIntStateOf(2) } // 1=我教的课 2=我听的课
+    var learn by remember(sessionId) { mutableStateOf(YktCourseCache.get(sessionId, 2)) }
+    var teach by remember(sessionId) { mutableStateOf(YktCourseCache.get(sessionId, 1)) }
     var error by remember { mutableStateOf("") }
     var needLogin by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var live by remember { mutableStateOf<List<YktLiveLesson>>(emptyList()) }
-    LaunchedEffect(reload, client, region) {
-        if (courses == null) error = ""
-        yktResult { client.courses() }
+    var query by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val current = if (tab == 2) learn else teach
+    LaunchedEffect(tab) { error = "" }
+    LaunchedEffect(tab, query) { listState.scrollToItem(0) }
+    LaunchedEffect(reload, client, region, tab) {
+        if ((if (tab == 2) learn else teach) == null) error = ""
+        yktResult { client.courses(tab) }
             .onSuccess {
-                courses = it
+                if (tab == 2) learn = it else teach = it
                 error = ""
-                YktCourseCache.put(sessionId, it)
+                YktCourseCache.put(sessionId, tab, it)
             }
             .onFailure {
-                if (courses == null) error = it.message ?: "加载失败"
+                if ((if (tab == 2) learn else teach) == null) error = it.message ?: "加载失败"
                 needLogin = (it as? YktException)?.needLogin == true
             }
     }
@@ -281,78 +340,316 @@ private fun CourseListPane(
             TextButton({ YktCourseCache.clear(); YktWebLogin.clearCookies(region); store.clear(); onLogout() }) { Text("退出登录") }
         },
     )
+    Row(
+        Modifier.fillMaxWidth().background(Color.White).padding(start = 6.dp, end = 6.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        listOf(1 to "我教的课", 2 to "我听的课").forEach { (id, label) ->
+            val selected = tab == id
+            Column(
+                Modifier.clickable { tab = id }.padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    label,
+                    fontSize = 17.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) Color(0xFF222222) else Color(0xFF888888),
+                )
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    Modifier.width(44.dp).height(3.dp)
+                        .background(if (selected) Color(0xFF3A7BF7) else Color.Transparent, RoundedCornerShape(2.dp)),
+                )
+            }
+        }
+    }
+    HorizontalDivider(color = Color(0xFFF0F1F4))
+    Row(
+        Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Color(0xFF222222),
+            ),
+            cursorBrush = SolidColor(Color(0xFF3A7BF7)),
+            modifier = Modifier.fillMaxWidth().height(42.dp)
+                .clip(RoundedCornerShape(21.dp))
+                .background(Color(0xFFF4F5F7)),
+            decorationBox = { inner ->
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text("搜索课程", fontSize = 14.sp, color = Color(0xFF9AA0A8), maxLines = 1)
+                        }
+                        inner()
+                    }
+                    if (query.isNotEmpty()) {
+                        Text(
+                            "×",
+                            Modifier.clickable { query = "" }.padding(start = 8.dp),
+                            fontSize = 18.sp,
+                            color = Color(0xFF9AA0A8),
+                        )
+                    }
+                }
+            },
+        )
+    }
     when {
         needLogin -> Column(Modifier.padding(20.dp)) {
             Text("登录已失效，请重新登录。")
             Button({ YktWebLogin.clearCookies(region); store.clear(); onLoginExpired() }, Modifier.padding(top = 12.dp)) { Text("重新登录") }
         }
-        courses == null && error.isBlank() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        current == null && error.isBlank() -> XiaouLoading("正在加载课程…", Modifier.fillMaxSize())
         error.isNotBlank() -> Column(Modifier.padding(20.dp)) {
             Text(error, color = MaterialTheme.colorScheme.error)
             OutlinedButton({ reload++ }, Modifier.padding(top = 12.dp)) { Text("重试") }
         }
-        else -> LazyColumn(Modifier.fillMaxSize()) {
-            items(live) { l ->
-                val target = courses.orEmpty().firstOrNull { it.classroomId == l.classroomId }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                        .clickable(enabled = target != null) { target?.let(onOpenCourse) }
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("正在上课", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                        Text(
-                            l.courseName.ifBlank { l.classroomName }.ifBlank { "当前课堂" },
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (l.classroomName.isNotBlank() && l.classroomName != l.courseName) {
-                            Text(l.classroomName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        else -> {
+            val data = current.orEmpty()
+            val q = query.trim()
+            val filtered = filterCourses(data, q)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (tab == 2 && live.isNotEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            live.forEach { l ->
+                                val target = data.firstOrNull { it.classroomId == l.classroomId }
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                        .clickable(enabled = target != null) { target?.let(onOpenCourse) }
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("正在上课", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            l.courseName.ifBlank { l.classroomName }.ifBlank { "当前课堂" },
+                                            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (target != null) Text("进入课程", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
                         }
                     }
-                    if (target != null) Text("进入课程", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-            }
-            items(courses.orEmpty()) { c ->
-                Column(Modifier.fillMaxWidth().clickable { onOpenCourse(c) }.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                    Text(c.name.ifBlank { c.className }, fontWeight = FontWeight.Medium, fontSize = 16.sp)
-                    Text(
-                        listOf(c.teacher.takeIf { it.isNotBlank() }?.let { "教师 $it" }, c.className.takeIf { it != c.name && it.isNotBlank() }).filterNotNull().joinToString(" · "),
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                itemsIndexed(filtered, key = { _, c -> c.classroomId.ifBlank { c.name } }) { _, c ->
+                    YktCourseCard(c) { onOpenCourse(c) }
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-            }
-            if (courses.orEmpty().isEmpty()) {
-                item { Text("没有查到课程", Modifier.padding(20.dp)) }
+                if (filtered.isEmpty()) {
+                    item {
+                        Text(
+                            if (q.isBlank()) "没有查到课程" else "没有匹配「$q」的课程",
+                            Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-private val courseTabs = listOf("课件", "作业", "讨论", "成绩")
+@Composable
+private fun YktCourseCard(course: YktCourse, onClick: () -> Unit) {
+    val (start, end) = yktCoursePalette(course)
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.fillMaxWidth()
+            .shadow(2.dp, shape)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(start, end)))
+            .clickable(onClick = onClick),
+    ) {
+        if (course.logo.isNotBlank()) {
+            RemoteImage(
+                course.logo,
+                Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp).size(68.dp).alpha(0.22f),
+                placeholderColor = null,
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (course.role == 6) {
+                    Text(
+                        "旁听",
+                        color = Color.White.copy(alpha = 0.95f),
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    course.name.ifBlank { course.className },
+                    Modifier.weight(1f),
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 25.sp,
+                )
+            }
+            Row(verticalAlignment = Alignment.Top) {
+                Row(
+                    Modifier.widthIn(min = 78.dp, max = 112.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(course.teacher.take(1).ifBlank { "师" }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        if (course.teacherAvatar.isNotBlank()) {
+                            RemoteImage(
+                                course.teacherAvatar,
+                                Modifier.matchParentSize().clip(CircleShape),
+                                placeholderColor = null,
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        course.teacher.ifBlank { "教师" },
+                        color = Color.White.copy(alpha = 0.97f),
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    val term = yktTermLabel(course)
+                    Text(
+                        if (term.isNotBlank()) "班级 · $term" else "班级",
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        yktClassLabel(course),
+                        color = Color.White.copy(alpha = 0.97f),
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val courseTabs = listOf("课堂", "课件", "作业", "讨论", "公告", "成绩")
 
 @Composable
 private fun CourseDetailPane(
     client: YktClient,
     region: YktRegion,
     course: YktCourse,
-    onBackPane: () -> Unit,
+    tab: Int,
+    onTabChange: (Int) -> Unit,
     onOpenLesson: (YktActivity) -> Unit,
+    onBackPane: () -> Unit,
+    onImmersiveChange: (Boolean) -> Unit,
 ) {
-    var tab by remember { mutableIntStateOf(0) }
-    YktTop(course.name.ifBlank { course.className }, course.teacher, onBack = onBackPane)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        courseTabs.forEachIndexed { i, label -> FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(label) }) }
+    var open by remember { mutableStateOf<Pair<String, YktPresentation>?>(null) }
+    val target = open
+    if (target != null) {
+        PresentationPane(client, target.first, target.second, course.name, onBackPane = { open = null }, onImmersiveChange = onImmersiveChange)
+        return
     }
+    val (start, end) = yktCoursePalette(course)
+    val term = yktTermLabel(course)
+    Box(
+        Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(start, end))),
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color.White.copy(alpha = 0.11f), radius = size.height * 0.8f, center = Offset(size.width * 0.9f, size.height * 0.55f))
+            drawCircle(Color.White.copy(alpha = 0.08f), radius = size.height * 0.4f, center = Offset(size.width * 0.68f, size.height * 0.02f))
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            IconButton(onBackPane, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
+            }
+            Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                Text(
+                    course.name.ifBlank { course.className },
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 25.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                val meta = buildList {
+                    add("教师：${course.teacher.ifBlank { "未标注" }}")
+                    if (term.isNotBlank()) add("学期：$term")
+                    if (course.role == 6) add("旁听")
+                }.joinToString(" · ")
+                Text(meta, color = Color.White.copy(alpha = 0.92f), fontSize = 12.5.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "班级：${yktClassLabel(course)}",
+                    color = Color.White.copy(alpha = 0.96f),
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().background(Color.White)) {
+        courseTabs.forEachIndexed { i, label ->
+            val selected = tab == i
+            Column(
+                Modifier.weight(1f).clickable { onTabChange(i) }.padding(top = 11.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    label,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) Color(0xFF3A7BF7) else Color(0xFF666666),
+                )
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    Modifier.width(26.dp).height(3.dp).background(
+                        if (selected) Color(0xFF3A7BF7) else Color.Transparent,
+                        RoundedCornerShape(2.dp),
+                    ),
+                )
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
     when (tab) {
-        0 -> ActivitiesTab(client, region, course, onOpenLesson)
-        1 -> HomeworkTab(client, course)
-        2 -> DiscussionTab(client, course)
+        0 -> ClassroomTab(client, course, onOpenLesson)
+        1 -> CoursewareTab(client, course, onOpen = { lessonId, pres -> open = lessonId to pres })
+        2 -> HomeworkTab(client, course)
+        3 -> DiscussionTab(client, course)
+        4 -> AnnouncementsTab(client, course)
         else -> ScoresTab(client, course)
     }
 }
@@ -360,7 +657,7 @@ private fun CourseDetailPane(
 @Composable
 private fun LoadBlock(error: String?, loading: Boolean, onRetry: () -> Unit, content: @Composable () -> Unit) {
     when {
-        loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        loading -> XiaouLoading("正在加载…", Modifier.fillMaxSize())
         error != null -> Column(Modifier.padding(20.dp)) {
             Text(error, color = MaterialTheme.colorScheme.error)
             OutlinedButton({ onRetry() }, Modifier.padding(top = 12.dp)) { Text("重试") }
@@ -370,33 +667,148 @@ private fun LoadBlock(error: String?, loading: Boolean, onRetry: () -> Unit, con
 }
 
 @Composable
-private fun ActivitiesTab(client: YktClient, region: YktRegion, course: YktCourse, onOpenLesson: (YktActivity) -> Unit) {
+private fun ClassroomTab(client: YktClient, course: YktCourse, onOpenLesson: (YktActivity) -> Unit) {
     var list by remember { mutableStateOf<List<YktActivity>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reload, client) {
+    LaunchedEffect(reload, client, course.classroomId) {
         list = null; error = null
         yktResult { client.activities(course.classroomId) }
             .onSuccess { list = it }
             .onFailure { error = it.message ?: "加载失败" }
     }
     LoadBlock(error, list == null, { reload++ }) {
-        val data = list.orEmpty()
-        if (data.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("暂无课堂记录", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        val rows = list.orEmpty()
+        if (rows.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "没有查到课堂记录。\n可能该课程尚未在雨课堂发布课堂活动。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                items(data) { a ->
-                    Column(Modifier.fillMaxWidth().clickable { onOpenLesson(a) }.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        Text(a.title.ifBlank { "课堂记录" }, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOf(formatTs(a.createTime * 1000), if (a.finished) "已看" else "未完成").joinToString(" · "),
-                            fontSize = 12.sp, color = if (a.finished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                item {
+                    Text(
+                        "共 ${rows.size} 条课堂记录",
+                        Modifier.padding(start = 18.dp, top = 12.dp, bottom = 4.dp),
+                        fontSize = 12.sp, color = Color(0xFF8A8F99),
+                    )
                 }
+                items(rows) { act ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenLesson(act) }.padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                act.title.ifBlank { "课堂" },
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                                color = Color(0xFF222222),
+                                lineHeight = 21.sp,
+                            )
+                            val bits = buildList {
+                                formatTs(act.createTime * 1000).takeIf { it.isNotBlank() }?.let { add(it) }
+                                add(if (act.finished) "已结束" else "进行中")
+                            }.joinToString(" · ")
+                            Text(bits, fontSize = 12.sp, color = Color(0xFF8A8F99))
+                        }
+                        Text("详情 ›", fontSize = 12.sp, color = Color(0xFF3A7BF7))
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Color(0xFFEFF1F4))
+                }
+                item { Spacer(Modifier.height(24.dp)) }
             }
+        }
+    }
+}
+
+@Composable
+private fun CoursewareTab(client: YktClient, course: YktCourse, onOpen: (String, YktPresentation) -> Unit) {
+    var list by remember { mutableStateOf<List<YktCourseware>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload, client, course.classroomId) {
+        list = null; error = null
+        yktResult { client.courseware(course.classroomId, course.universityId, course.platformId) }
+            .onSuccess { list = it }
+            .onFailure { error = it.message ?: "加载失败" }
+    }
+    LoadBlock(error, list == null, { reload++ }) {
+        val rows = list.orEmpty().flatMap { cw ->
+            cw.presentationIds.mapIndexed { i, pid ->
+                val title = if (cw.presentationIds.size > 1) "${cw.name}（${i + 1}）" else cw.name
+                YktPresentation(pid, title.ifBlank { "课件" }, cw.cover, 0) to cw.lessonId
+            }
+        }
+        if (rows.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "没有查到这门课的课件。\n可能老师未上传课件，或该课程在雨课堂网页端未发布学习内容。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    Text(
+                        "共 ${rows.size} 个课件",
+                        Modifier.padding(start = 14.dp, top = 10.dp, bottom = 2.dp),
+                        fontSize = 12.sp, color = Color(0xFF8A8F99),
+                    )
+                }
+                items(rows) { (pres, lessonId) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpen(lessonId, pres) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CoursewareThumb(client, lessonId, pres.id, Modifier.width(112.dp).height(63.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                pres.title,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                                color = Color(0xFF222222),
+                                lineHeight = 20.sp,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text("课件 · 点击查看预览", fontSize = 12.sp, color = Color(0xFF8A8F99))
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text("›", fontSize = 20.sp, color = Color(0xFFB0B4BB))
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = Color(0xFFEFF1F4))
+                }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoursewareThumb(client: YktClient, lessonId: String, presentationId: String, modifier: Modifier) {
+    var cover by remember(lessonId, presentationId) { mutableStateOf<String?>(null) }
+    var loaded by remember(lessonId, presentationId) { mutableStateOf(false) }
+    LaunchedEffect(lessonId, presentationId) {
+        val slides = yktResult { client.slides(presentationId, lessonId) }.getOrNull()
+        cover = slides?.firstOrNull()?.cover?.takeIf { it.isNotBlank() }?.let { absUrl(client.region.base, it) }
+        loaded = true
+    }
+    Box(
+        modifier.clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFFF2F3F5))
+            .border(1.dp, Color(0xFFE4E7EC), RoundedCornerShape(6.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val url = cover
+        when {
+            !url.isNullOrBlank() -> RemoteImage(url, Modifier.fillMaxSize(), placeholderColor = null)
+            !loaded -> XiaouLoader(size = 18.dp)
+            else -> Text("课件", color = Color(0xFF9AA0A8), fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -413,7 +825,11 @@ private fun HomeworkTab(client: YktClient, course: YktCourse) {
             .onFailure { error = it.message ?: "加载失败" }
     }
     LoadBlock(error, progress == null, { reload++ }) {
-        val leaves = progress?.leaves.orEmpty().filter { it.leafType == 6 }
+        val allLeaves = progress?.leaves.orEmpty()
+        val typed = allLeaves.filter { it.leafType == 6 }
+        val leaves = if (typed.isNotEmpty()) typed else allLeaves.filter {
+            Regex("(作业|试卷|考试|测验|习题)").containsMatchIn(it.name)
+        }
         LazyColumn(Modifier.fillMaxSize()) {
             if (leaves.isEmpty()) {
                 item {
@@ -422,15 +838,30 @@ private fun HomeworkTab(client: YktClient, course: YktCourse) {
                         Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            } else {
+                item {
+                    Text(
+                        "共 ${leaves.size} 项作业/测验",
+                        Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp),
+                        fontSize = 12.sp, color = Color(0xFF8A8F99),
+                    )
+                }
             }
             items(leaves) { lf ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Text(lf.name, fontWeight = FontWeight.Medium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(lf.name, Modifier.weight(1f), fontWeight = FontWeight.Medium, lineHeight = 21.sp)
+                        if (lf.locked) Text("已锁定", fontSize = 11.sp, color = Color(0xFFD9534F))
+                    }
                     val bits = mutableListOf<String>()
                     if (lf.deadlineSec > 0) bits += "截止 ${formatTs(lf.deadlineSec * 1000)}"
                     if (lf.userScore != null && lf.totalScore != null) bits += "得分 ${fmtScore(lf.userScore)}/${fmtScore(lf.totalScore)}"
+                    else if (lf.userScore != null) bits += "得分 ${fmtScore(lf.userScore)}"
                     if (lf.status.isNotBlank()) bits += lf.status
-                    if (bits.isNotEmpty()) Text(bits.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (bits.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(bits.joinToString(" · "), fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
             }
@@ -442,42 +873,86 @@ private fun HomeworkTab(client: YktClient, course: YktCourse) {
 
 @Composable
 private fun DiscussionTab(client: YktClient, course: YktCourse) {
-    var data by remember { mutableStateOf<Pair<List<YktAnnouncement>, List<YktTopic>>?>(null) }
+    var topics by remember { mutableStateOf<List<YktTopic>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload, client) {
-        data = null; error = null
-        yktResult { client.announcements(course.classroomId) to client.topics(course.classroomId) }
-            .onSuccess { data = it }
+        topics = null; error = null
+        yktResult { client.topics(course.classroomId) }
+            .onSuccess { topics = it }
             .onFailure { error = it.message ?: "加载失败" }
     }
-    LoadBlock(error, data == null, { reload++ }) {
-        val (ann, topics) = data ?: (emptyList<YktAnnouncement>() to emptyList<YktTopic>())
-        LazyColumn(Modifier.fillMaxSize()) {
-            if (ann.isNotEmpty()) {
-                item { Text("公告", Modifier.padding(start = 20.dp, top = 10.dp, bottom = 4.dp), fontWeight = FontWeight.SemiBold) }
-                items(ann) { a ->
+    LoadBlock(error, topics == null, { reload++ }) {
+        val rows = topics.orEmpty()
+        if (rows.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text("讨论区还没有帖子。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    Text(
+                        "共 ${rows.size} 条讨论",
+                        Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp),
+                        fontSize = 12.sp, color = Color(0xFF8A8F99),
+                    )
+                }
+                items(rows) { t ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                        Text(a.title, fontWeight = FontWeight.Medium)
-                        if (a.content.isNotBlank()) Text(a.content, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (a.time.isNotBlank()) Text(a.time, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(t.title.ifBlank { t.content.take(30) }, fontWeight = FontWeight.Medium, lineHeight = 21.sp)
+                        if (t.content.isNotBlank()) Text(t.content, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            listOf(t.author, "${t.replies} 回复", t.time).filter { it.isNotBlank() }.joinToString(" · "),
+                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
                 }
             }
-            item { Text("讨论", Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp), fontWeight = FontWeight.SemiBold) }
-            if (topics.isEmpty()) {
-                item { Text("讨论区还没有帖子。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementsTab(client: YktClient, course: YktCourse) {
+    var list by remember { mutableStateOf<List<YktAnnouncement>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload, client) {
+        list = null; error = null
+        yktResult { client.announcements(course.classroomId) }
+            .onSuccess { list = it }
+            .onFailure { error = it.message ?: "加载失败" }
+    }
+    LoadBlock(error, list == null, { reload++ }) {
+        val rows = list.orEmpty()
+        if (rows.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text("老师还没有发布公告。", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items(topics) { t ->
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                    Text(t.title.ifBlank { t.content.take(30) }, fontWeight = FontWeight.Medium)
-                    if (t.content.isNotBlank()) Text(t.content, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(listOf(t.author, "${t.replies} 回复", t.time).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    Text(
+                        "共 ${rows.size} 条公告",
+                        Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp),
+                        fontSize = 12.sp, color = Color(0xFF8A8F99),
+                    )
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-            }
-            item {
+                items(rows) { a ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 11.dp)) {
+                        Text(a.title, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp)
+                        if (a.content.isNotBlank()) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(a.content, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (a.time.isNotBlank()) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(a.time, fontSize = 11.sp, color = Color(0xFF8A8F99))
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                }
             }
         }
     }
@@ -495,20 +970,38 @@ private fun ScoresTab(client: YktClient, course: YktCourse) {
             .onFailure { error = it.message ?: "加载失败" }
     }
     LoadBlock(error, progress == null, { reload++ }) {
-        val scored = progress?.leaves.orEmpty().filter { it.userScore != null || it.status.isNotBlank() || it.total != null }
+        val leaves = progress?.leaves.orEmpty()
+        val withData = leaves.filter { it.userScore != null || it.status.isNotBlank() || it.total != null || it.totalScore != null }
+        val shown = if (withData.isNotEmpty()) withData else leaves
         LazyColumn(Modifier.fillMaxSize()) {
-            if (scored.isEmpty()) {
+            if (leaves.isNotEmpty()) {
+                item {
+                    Text(
+                        "共 ${leaves.size} 项学习内容 · ${withData.size} 项有得分/状态记录",
+                        Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp),
+                        fontSize = 12.sp, color = Color(0xFF8A8F99),
+                    )
+                }
+            }
+            if (shown.isEmpty()) {
                 item { Text("该课程暂无可显示的学情分数。", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            items(scored) { lf ->
+            items(shown) { lf ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Text(lf.name, fontWeight = FontWeight.Medium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(lf.name, Modifier.weight(1f), fontWeight = FontWeight.Medium, lineHeight = 21.sp)
+                        if (lf.locked) Text("已锁定", fontSize = 11.sp, color = Color(0xFFD9534F))
+                    }
                     val bits = mutableListOf<String>()
                     if (lf.userScore != null && lf.totalScore != null) bits += "得分 ${fmtScore(lf.userScore)}/${fmtScore(lf.totalScore)}"
                     else if (lf.userScore != null) bits += "得分 ${fmtScore(lf.userScore)}"
                     if (lf.done != null && lf.total != null) bits += "进度 ${lf.done}/${lf.total}"
                     if (lf.status.isNotBlank()) bits += lf.status
-                    if (bits.isNotEmpty()) Text(bits.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (lf.deadlineSec > 0) bits += "截止 ${formatTs(lf.deadlineSec * 1000)}"
+                    if (bits.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(bits.joinToString(" · "), fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
             }
@@ -517,7 +1010,7 @@ private fun ScoresTab(client: YktClient, course: YktCourse) {
 }
 
 @Composable
-private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane: () -> Unit) {
+private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane: () -> Unit, onImmersiveChange: (Boolean) -> Unit) {
     val scopeRegionBase = client.region.base
     var presentations by remember { mutableStateOf<List<YktPresentation>?>(null) }
     var replay by remember { mutableStateOf<YktReplay?>(null) }
@@ -539,13 +1032,29 @@ private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane:
 
     val current = openPresentation
     if (current != null) {
-        PresentationPane(client, lesson.id, current) { openPresentation = null }
+        PresentationPane(client, lesson.id, current, lesson.title, onBackPane = { openPresentation = null }, onImmersiveChange = onImmersiveChange)
         return
     }
 
     YktTop(lesson.title.ifBlank { "课堂详情" }, formatTs(lesson.createTime * 1000), onBack = onBackPane)
     LoadBlock(error, presentations == null, { reload++ }) {
         LazyColumn(Modifier.fillMaxSize()) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Text(
+                        lesson.title.ifBlank { "课堂详情" },
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                        lineHeight = 22.sp,
+                    )
+                    val info = buildList {
+                        formatTs(lesson.createTime * 1000).takeIf { it.isNotBlank() }?.let { add(it) }
+                        add(if (lesson.finished) "已结束" else "进行中")
+                    }.joinToString(" · ")
+                    Text(info, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+            }
             val scoreValue = score
             if (scoreValue != null && (scoreValue.studentScore != 0.0 || scoreValue.parts.isNotEmpty())) {
                 item {
@@ -600,22 +1109,53 @@ private fun LessonDetailPane(client: YktClient, lesson: YktActivity, onBackPane:
 }
 
 @Composable
-private fun PresentationPane(client: YktClient, lessonId: String, presentation: YktPresentation, onBackPane: () -> Unit) {
+private fun PresentationPane(
+    client: YktClient,
+    lessonId: String,
+    presentation: YktPresentation,
+    sourceLabel: String,
+    onBackPane: () -> Unit,
+    onImmersiveChange: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val latestOnImmersiveChange by rememberUpdatedState(onImmersiveChange)
+    BackHandler { onBackPane() }
+    DisposableEffect(presentation.id) {
+        latestOnImmersiveChange(true)
+        onDispose {
+            if (YktOpenPresentationState.current?.presentationId == presentation.id) {
+                YktOpenPresentationState.current = null
+            }
+            latestOnImmersiveChange(false)
+        }
+    }
     var slides by remember { mutableStateOf<List<YktSlide>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var downloading by remember { mutableStateOf(false) }
     LaunchedEffect(reload, client, presentation.id) {
         slides = null; error = null
+        if (YktOpenPresentationState.current?.presentationId == presentation.id) {
+            YktOpenPresentationState.current = null
+        }
         yktResult { client.slides(presentation.id, lessonId) }
-            .onSuccess { slides = it }
+            .onSuccess { list ->
+                slides = list
+                if (list.isNotEmpty()) {
+                    YktOpenPresentationState.current = YktOpenPresentation(
+                        presentationId = presentation.id,
+                        title = presentation.title.ifBlank { "课件" },
+                        course = sourceLabel,
+                        slideUrls = list.sortedBy { it.index }.map { absUrl(client.region.base, it.cover) },
+                    )
+                }
+            }
             .onFailure { error = it.message ?: "加载失败" }
     }
     YktTop(
         presentation.title.ifBlank { "课件" },
-        "${slides?.size ?: presentation.slidesCount} 页",
+        "${slides?.size?.let { "$it 页" } ?: "加载中"}",
         onBack = onBackPane,
         action = {
             TextButton(
@@ -624,17 +1164,17 @@ private fun PresentationPane(client: YktClient, lessonId: String, presentation: 
                     downloading = true
                     scope.launch {
                         val result = yktResult {
-                            YuketangDownloader.downloadPresentationPdf(context, client, lessonId, presentation)
+                            YuketangDownloader.downloadPresentationPdf(context, client, lessonId, presentation, sourceLabel)
                         }
                         downloading = false
-                        result.onSuccess { path ->
-                            Toast.makeText(context, "已保存到 $path", Toast.LENGTH_LONG).show()
+                        result.onSuccess {
+                            Toast.makeText(context, "已保存到资料库「雨课堂课件」", Toast.LENGTH_LONG).show()
                         }.onFailure { e ->
-                            Toast.makeText(context, e.message ?: "下载失败", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, e.message ?: "保存失败", Toast.LENGTH_LONG).show()
                         }
                     }
                 },
-            ) { Text(if (downloading) "下载中…" else "下载 PDF") }
+            ) { Text(if (downloading) "保存中…" else "保存到资料库") }
         },
     )
     LoadBlock(error, slides == null, { reload++ }) {
@@ -642,13 +1182,28 @@ private fun PresentationPane(client: YktClient, lessonId: String, presentation: 
         if (data.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("这份课件没有可显示的页面。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
-            LazyVerticalGrid(columns = GridCells.Fixed(2), Modifier.fillMaxSize().padding(8.dp)) {
-                items(data) { s ->
-                    Column(Modifier.padding(4.dp)) {
-                        RemoteImage(absUrl(client.region.base, s.cover), Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            LazyColumn(
+                Modifier.fillMaxSize().background(Color(0xFFF2F3F5)),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(data, key = { it.index }) { s ->
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.White)
+                            .padding(bottom = 6.dp),
+                    ) {
+                        RemoteImage(
+                            absUrl(client.region.base, s.cover),
+                            Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                            placeholderColor = Color(0xFFF4F5F7),
+                        )
                         Text(
                             "第 ${s.index} 页" + if (s.hasProblem) " · 含题" else "",
-                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                            fontSize = 12.sp,
+                            color = Color(0xFF8A8F99),
                         )
                     }
                 }
@@ -658,7 +1213,12 @@ private fun PresentationPane(client: YktClient, lessonId: String, presentation: 
 }
 
 @Composable
-private fun RemoteImage(url: String, modifier: Modifier) {
+private fun RemoteImage(
+    url: String,
+    modifier: Modifier,
+    placeholderColor: Color? = Color.Unspecified,
+    contentScale: ContentScale = ContentScale.Fit,
+) {
     val bmp by produceState<Bitmap?>(null, url) {
         value = null
         value = withContext(Dispatchers.IO) {
@@ -675,9 +1235,13 @@ private fun RemoteImage(url: String, modifier: Modifier) {
     }
     val b = bmp
     if (b != null) {
-        Image(b.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = ContentScale.Fit)
+        Image(b.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = contentScale)
     } else {
-        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+        when (placeholderColor) {
+            null -> Unit
+            Color.Unspecified -> Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+            else -> Box(modifier.background(placeholderColor))
+        }
     }
 }
 

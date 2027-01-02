@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,7 @@ import com.openschedule.core.ui.EmptyState
 import com.openschedule.core.ui.LiquidGlassCard
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.ScreenHeader
+import com.openschedule.core.ui.XiaouLoader
 import kotlinx.coroutines.launch
 
 @Composable
@@ -159,10 +159,7 @@ fun AnnouncementHistoryScreen(
                         enabled = !refreshing,
                     ) {
                         if (refreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            XiaouLoader(size = 20.dp)
                         } else {
                             Icon(Icons.Filled.Refresh, contentDescription = "刷新公告")
                         }

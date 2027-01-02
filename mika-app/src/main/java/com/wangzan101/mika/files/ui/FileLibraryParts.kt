@@ -1,5 +1,7 @@
 package com.wangzan101.mika.files.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import android.text.format.DateFormat as AndroidDateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -395,7 +397,7 @@ internal fun LibraryBatchBar(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 if (working) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.onAccent)
+                    XiaouLoader(size = 16.dp, color = c.onAccent)
                     Text(
                         stringResource(if (sharing) R.string.file_library_sharing else R.string.file_library_adding, done, total),
                         Modifier.padding(start = 8.dp),

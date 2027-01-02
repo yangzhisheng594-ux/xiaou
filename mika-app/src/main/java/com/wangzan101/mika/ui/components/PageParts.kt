@@ -1,5 +1,7 @@
 package com.wangzan101.mika.ui.components
 
+import com.openschedule.core.ui.XiaouLoader
+
 import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
@@ -24,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -133,7 +134,7 @@ fun LoadingNote(text: String = stringResource(R.string.loading), modifier: Modif
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(22.dp), color = c.accent, trackColor = c.hair, strokeWidth = 2.dp)
+        XiaouLoader(size = 22.dp, color = c.accent)
         Text(text, style = MikaType.Body, color = c.ink3, textAlign = TextAlign.Center)
     }
 }

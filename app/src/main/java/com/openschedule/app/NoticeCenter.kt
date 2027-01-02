@@ -58,7 +58,6 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.core.ui.luminousGlassHalo
+import com.openschedule.core.ui.XiaouLoader
 import com.openschedule.core.data.Announcement
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -224,11 +224,14 @@ internal fun NoticeCenter(
             }
             if (refreshing) {
                 item(key = "progress") {
-                    LinearProgressIndicator(
-                        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(2.dp).clip(CircleShape),
-                        color = NoticePrimary,
-                        trackColor = Color.Transparent,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        XiaouLoader(size = 16.dp, color = NoticePrimary)
+                        Text("正在刷新通知…", fontSize = 12.sp, color = NoticePrimary)
+                    }
                 }
             }
             item(key = "sources") {

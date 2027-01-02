@@ -36,6 +36,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.haze)
+    implementation("androidx.graphics:graphics-shapes:1.0.1")
     implementation(libs.kotlinx.serialization.json)
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.ui)

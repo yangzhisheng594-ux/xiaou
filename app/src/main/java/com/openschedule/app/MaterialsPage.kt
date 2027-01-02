@@ -48,10 +48,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openschedule.core.ui.LiquidGlassIconButton
 import com.openschedule.core.ui.LocalIsDarkTheme
+import com.openschedule.core.ui.XiaouLoading
 import io.github.dzhz.ui.surface.ContinuousCapsule
 import io.github.dzhz.ui.surface.rememberRimTouch
 import io.github.dzhz.ui.surface.softRim
 import io.github.dzhz.ui.surface.trackRimTouch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 资料库配色对齐岱宗盒子：中性浅灰页面 + 纯白卡片，颜色只放在小图标块里。
@@ -203,7 +206,7 @@ private fun SubjectCell(title: String, dark: Boolean, modifier: Modifier = Modif
 
 @Composable
 private fun SubjectCard(
-    groups: List<Map.Entry<String, List<MaterialLink>>>,
+    subjects: List<String>,
     grid: Boolean,
     dark: Boolean,
     cardBg: Color,
@@ -217,11 +220,11 @@ private fun SubjectCard(
         color = cardBg,
     ) {
         if (grid) {
-            val rows = groups.chunked(2)
+            val rows = subjects.chunked(2)
             Column {
                 rows.forEachIndexed { index, row ->
                     Row(Modifier.fillMaxWidth()) {
-                        row.forEach { entry -> SubjectCell(entry.key, dark, Modifier.weight(1f)) { onOpen(entry.key) } }
+                        row.forEach { title -> SubjectCell(title, dark, Modifier.weight(1f)) { onOpen(title) } }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                     if (index != rows.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = divider)
@@ -229,9 +232,9 @@ private fun SubjectCard(
             }
         } else {
             Column {
-                groups.forEachIndexed { index, entry ->
-                    SubjectCell(entry.key, dark, Modifier.fillMaxWidth()) { onOpen(entry.key) }
-                    if (index != groups.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = divider)
+                subjects.forEachIndexed { index, title ->
+                    SubjectCell(title, dark, Modifier.fillMaxWidth()) { onOpen(title) }
+                    if (index != subjects.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = divider)
                 }
             }
         }
@@ -291,6 +294,51 @@ private fun MaterialFileRow(file: MaterialLink, dark: Boolean, modifier: Modifie
     }
 }
 
+@Composable
+private fun LocalMaterialFileRow(file: LocalMaterial, dark: Boolean) {
+    val context = LocalContext.current
+    val tone = subjectTone(file.subject)
+    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF17181B)
+    val secondary = if (dark) Color(0xFF8E8E93) else Color(0xFF8A8F98)
+    val accentBlue = if (dark) Color(0xFF6AA6FF) else Color(0xFF3482FF)
+    val kind = file.name.substringBefore(" ·").ifBlank { "PDF" }
+    val subtitle = listOf(file.subject, file.date).filter { it.isNotBlank() }.joinToString(" · ")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tileBg(tone, dark)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(kind.take(1), color = tileInk(tone, dark), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                file.name,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+                color = ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(subtitle, fontSize = 12.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(
+            onClick = {
+                if (!CourseFiles.open(context, file.file)) {
+                    Toast.makeText(context, "没有能打开 PDF 的应用", Toast.LENGTH_SHORT).show()
+                }
+            },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        ) {
+            Text("打开", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentBlue)
+        }
+    }
+}
+
 /** 搜索结果里的一行资料。 */
 @Composable
 internal fun MaterialRow(file: MaterialLink) {
@@ -303,7 +351,9 @@ internal fun MaterialRow(file: MaterialLink) {
 
 @Composable
 internal fun Materials(back: () -> Unit) {
+    val context = LocalContext.current
     var catalog by remember { mutableStateOf(emptyList<MaterialLink>()) }
+    var localCatalog by remember { mutableStateOf(emptyList<LocalMaterial>()) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableIntStateOf(0) }
     var grid by rememberSaveable { mutableStateOf(true) }
@@ -328,12 +378,23 @@ internal fun Materials(back: () -> Unit) {
         ) { feedbackCategory = "" }
     }
     val results = remember(catalog, query) { catalog.filter { it.matches(query.trim()) } }
+    val localResults = remember(localCatalog, query) {
+        val q = query.trim()
+        localCatalog.filter { it.subject.contains(q, true) || it.name.contains(q, true) }
+    }
     val groups = results.groupBy { it.subject }.entries.toList()
     val ordered = when (sort) {
         1 -> groups.sortedBy { it.key }
         2 -> groups.sortedByDescending { it.value.maxOf(MaterialLink::date) }
         3 -> groups.sortedByDescending { it.value.sumOf(MaterialLink::bytes) }
         else -> groups
+    }
+    val subjects = buildList {
+        if (localResults.isNotEmpty()) add(CoursewareMaterials.SUBJECT)
+        addAll(ordered.map { it.key })
+    }
+    LaunchedEffect(Unit) {
+        localCatalog = withContext(Dispatchers.IO) { CoursewareMaterials.list(context) }
     }
     Column(
         Modifier.fillMaxSize().background(pageBrush).verticalScroll(rememberScrollState())
@@ -359,8 +420,10 @@ internal fun Materials(back: () -> Unit) {
             }
         }
         GlassSearchField(query, { query = it })
-        if (selected.isEmpty()) {
-            if (!loading && catalog.isEmpty()) {
+        if (selected.isEmpty() && loading) {
+            XiaouLoading("正在读取资料…", loaderColor = accentBlue)
+        } else if (selected.isEmpty()) {
+            if (!loading && catalog.isEmpty() && localCatalog.isEmpty()) {
                 Surface(shape = shapeCard, color = cardBg, modifier = Modifier.fillMaxWidth()) {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 26.dp),
@@ -378,7 +441,7 @@ internal fun Materials(back: () -> Unit) {
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "科目 ${groups.size} · 资料 ${results.size}",
+                        "科目 ${subjects.size} · 资料 ${results.size + localResults.size}",
                         fontSize = 13.sp,
                         color = secondary,
                         modifier = Modifier.weight(1f),
@@ -391,7 +454,7 @@ internal fun Materials(back: () -> Unit) {
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { grid = !grid }.padding(horizontal = 4.dp, vertical = 4.dp),
                     )
                 }
-                if (ordered.isEmpty()) {
+                if (subjects.isEmpty()) {
                     Surface(shape = shapeCard, color = cardBg, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             "没有匹配的资料",
@@ -402,13 +465,16 @@ internal fun Materials(back: () -> Unit) {
                         )
                     }
                 } else {
-                    SubjectCard(ordered, grid, dark, cardBg, divider) { selected = it }
+                    SubjectCard(subjects, grid, dark, cardBg, divider) { selected = it }
                 }
             }
         } else {
-            val files = results.filter { it.subject == selected }
-            Text("${files.size} 条资料", fontSize = 13.sp, color = secondary, modifier = Modifier.padding(start = 4.dp))
-            if (files.isEmpty()) {
+            val isLocal = selected == CoursewareMaterials.SUBJECT
+            val files = if (isLocal) emptyList() else results.filter { it.subject == selected }
+            val localFiles = if (isLocal) localResults else emptyList()
+            val total = files.size + localFiles.size
+            Text("$total 条资料", fontSize = 13.sp, color = secondary, modifier = Modifier.padding(start = 4.dp))
+            if (total == 0) {
                 Surface(shape = shapeCard, color = cardBg, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         "没有匹配的资料",
@@ -425,6 +491,10 @@ internal fun Materials(back: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column {
+                        localFiles.forEachIndexed { index, file ->
+                            LocalMaterialFileRow(file, dark)
+                            if (index != localFiles.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = divider)
+                        }
                         files.forEachIndexed { index, file ->
                             MaterialFileRow(file, dark)
                             if (index != files.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = divider)

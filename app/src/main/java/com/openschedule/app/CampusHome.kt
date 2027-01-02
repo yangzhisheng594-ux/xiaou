@@ -117,6 +117,19 @@ private const val DEFAULT_PINS = "card,hzau.freeroom,scores,hzau.mobility"
 internal fun pins(raw: String?): List<String> = (raw.orEmpty().split(',') + DEFAULT_PINS.split(','))
     .filter { key -> tools.any { it.key == key } }.distinct().take(4)
 
+private val toolHues = listOf(
+    0xFF2563EB, 0xFF0891B2, 0xFF16A34A, 0xFFF59E0B, 0xFF9333EA, 0xFFF97316,
+    0xFF4F46E5, 0xFF0EA5E9, 0xFFEF4444, 0xFF0D9488, 0xFF65A30D, 0xFF2563EB,
+)
+private const val TOOL_TINT = 0.14f
+
+@Composable
+private fun toolTone(index: Int): Color {
+    val base = Color(toolHues[index.mod(toolHues.size)])
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.45f
+    return if (dark) lerp(base, Color.White, 0.42f) else base
+}
+
 @Composable
 internal fun tone(index: Int): Color {
     val hues = listOf(0xFF2F6FD6, 0xFF4F6B8A, 0xFF5B6B82, 0xFF3F6E8A, 0xFF5A6B9A, 0xFF4E7C8A)
@@ -147,7 +160,7 @@ private fun ToolTiles(entries: List<CampusTool>, columns: Int, unreadScores: Boo
 
 @Composable
 private fun RowScope.ToolTile(item: CampusTool, columns: Int, unreadScores: Boolean, click: (CampusTool) -> Unit) {
-    val color = tone(tools.indexOf(item))
+    val color = toolTone(tools.indexOf(item))
     var bounds by remember { mutableStateOf<Rect?>(null) }
     val density = LocalDensity.current
     val cornerPx = with(density) { 18.dp.toPx() }
@@ -158,7 +171,7 @@ private fun RowScope.ToolTile(item: CampusTool, columns: Int, unreadScores: Bool
         .graphicsLayer {
             alpha = if (CardZoomOrigins.hiddenKey == zoomKey) 0f else 1f
         }
-        .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, 0.115f))
+        .clip(RoundedCornerShape(18.dp)).background(lerp(MaterialTheme.colorScheme.surface, color, TOOL_TINT))
         .clickable(role = androidx.compose.ui.semantics.Role.Button) {
             bounds?.let { bounds ->
                 val contentWidth = with(density) { bounds.width.toDp() }
@@ -194,7 +207,7 @@ private fun ToolTileFaceBox(
     contentHeight: Dp,
     modifier: Modifier,
 ) {
-    val bg = lerp(MaterialTheme.colorScheme.surface, color, 0.115f)
+    val bg = lerp(MaterialTheme.colorScheme.surface, color, TOOL_TINT)
     Box(modifier.fillMaxSize().background(bg)) {
         Box(
             Modifier

@@ -30,10 +30,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,9 +56,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.openschedule.core.ui.XiaouLoader
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -118,12 +121,23 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
     var token by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
+    var totpCode by remember { mutableStateOf("") }
     var reloadTick by remember { mutableIntStateOf(0) }
     BackHandler { onClose() }
+    // 跳去微信扫码授权期间用前台服务保活，避免系统冻结进程掐断 /app-web-login 长轮询丢掉确认结果。
+    DisposableEffect(Unit) {
+        YuketangLoginKeepAlive.start(context)
+        onDispose { YuketangLoginKeepAlive.stop(context) }
+    }
 
     LaunchedEffect(reloadTick) {
+        if (store.loggedIn) {
+            onLogged()
+            return@LaunchedEffect
+        }
         val pending = if (reloadTick == 0) store.pendingLogin() else null
-        val restored = if (pending != null && pending.first == region) {
+        // alpha105 的微信 OAuth 二维码（wx1|）已被微信限制只能摄像头扫，丢弃旧 pending 重新生成 app-web 二维码。
+        val restored = if (pending != null && pending.first == region && !pending.second.startsWith("wx1|")) {
             store.pendingQrImage()?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
         } else null
         if (pending != null && restored != null) {
@@ -162,9 +176,16 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
         val current = token ?: return@LaunchedEffect
         if (pollState.token != current) return@LaunchedEffect
         when {
-            pollState.success -> onLogged()
-            pollState.expired -> error = "二维码已过期，请刷新二维码"
-            !pollState.error.isNullOrBlank() -> error = pollState.error!!
+            pollState.success -> { YuketangLoginKeepAlive.stop(context); onLogged() }
+            pollState.expired -> { YuketangLoginKeepAlive.stop(context); error = "二维码已过期，请刷新二维码" }
+            // 50201 人工动态码 / 50202 待绑定：不再需要后台长连接保活，由下方对应面板展示输入框或说明。
+            pollState.stage == YktLoginStage.TOTP_REQUIRED -> YuketangLoginKeepAlive.stop(context)
+            pollState.stage == YktLoginStage.TOTP_BIND_REQUIRED -> YuketangLoginKeepAlive.stop(context)
+            pollState.stage == YktLoginStage.FAILED -> {
+                YuketangLoginKeepAlive.stop(context)
+                error = pollState.error ?: "登录失败，请刷新二维码重试"
+                totpCode = ""
+            }
         }
     }
 
@@ -172,11 +193,15 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                if (store.loggedIn) {
+                    onLogged()
+                    return@LifecycleEventObserver
+                }
                 val t = token
                 val st = YktLoginPoller.state.value
                 if (t != null && !st.success && !st.expired) {
-                    // 切去微信再回来时旧长连接可能已被系统冻死；必须取消旧连接监听，用同一 token 重建唯一一条长连接。
-                    YktLoginPoller.recheck(context, region, t, force = true)
+                    // 原长连接还活着就继续等，不要在返回瞬间取消可能已送达的登录结果；断了才用同一 token 重连。
+                    YktLoginPoller.recheck(context, region, t, force = false)
                 }
             }
         }
@@ -220,12 +245,15 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
                             contentScale = ContentScale.Fit,
                         )
                     }
-                    if (loading) CircularProgressIndicator()
+                    if (loading) XiaouLoader(size = 44.dp)
                     if (!loading && bmp == null) {
                         Text("二维码未生成", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
+                val activeStage = if (token != null && pollState.token == token) pollState.stage else YktLoginStage.IDLE
+                val totpPanel = activeStage == YktLoginStage.TOTP_REQUIRED ||
+                    (activeStage == YktLoginStage.VERIFYING && pollState.challengeToken.isNotBlank())
                 if (error.isNotBlank()) {
                     Text(
                         error,
@@ -234,11 +262,58 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                } else if (totpPanel) {
+                    Text("需要动态码验证", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "该账号已开启动态码验证，请输入身份验证器当前的 6 位动态码。",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = totpCode,
+                        onValueChange = { input -> totpCode = input.filter(Char::isDigit).take(6) },
+                        singleLine = true,
+                        label = { Text("6 位动态码") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val t = token ?: return@Button
+                            YktLoginPoller.submitTotp(context, region, t, pollState.challengeToken, totpCode)
+                        },
+                        enabled = totpCode.length == 6 && !pollState.running,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(if (pollState.running) "验证中…" else "验证动态码", fontSize = 15.sp) }
+                    if (!pollState.error.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            pollState.error!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else if (activeStage == YktLoginStage.TOTP_BIND_REQUIRED) {
+                    Text(
+                        pollState.error ?: "该账号尚未绑定雨课堂动态码验证器，请先到雨课堂官方渠道完成绑定，再回来刷新二维码登录。",
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 } else {
                     Text(
-                        if (loading) "正在获取二维码…" else "等待扫码确认…",
+                        if (loading) "正在获取二维码…" else loginStatusText(activeStage),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
                     )
                     val net = pollState.networkError
                     if (token != null && pollState.token == token && !net.isNullOrBlank()) {
@@ -290,6 +365,20 @@ private fun YuketangQrLoginPage(region: YktRegion, onClose: () -> Unit, onLogged
             }
         }
     }
+}
+
+/** 认证状态机各阶段给用户看的一句话。 */
+private fun loginStatusText(stage: YktLoginStage): String = when (stage) {
+    YktLoginStage.WAITING_SCAN -> "等待扫码确认…"
+    YktLoginStage.TOTP_REQUIRED -> "需要动态码验证"
+    YktLoginStage.TOTP_BIND_REQUIRED -> "需要先绑定动态码验证器"
+    YktLoginStage.VERIFYING -> "正在验证动态码…"
+    YktLoginStage.EXCHANGING_SESSION -> "已授权，正在换取网页会话…"
+    YktLoginStage.VALIDATING_SESSION -> "正在验证课程接口权限…"
+    YktLoginStage.AUTHENTICATED -> "登录成功"
+    YktLoginStage.EXPIRED -> "二维码已过期，请刷新二维码"
+    YktLoginStage.FAILED -> "登录失败，请刷新二维码重试"
+    YktLoginStage.IDLE -> "等待扫码确认…"
 }
 
 /** 把当前二维码存到相册 Pictures/小U，方便同机微信「扫一扫 → 相册」选取。 */

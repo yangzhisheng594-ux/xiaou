@@ -351,10 +351,14 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                     } else {
                         val since = encrypted.getLong("contextSince", 0L)
                         val previous = lines.filter { it.at >= since && it.role in listOf("user", "assistant") }.takeLast(10).dropWhile { it.role != "user" }
+                        val appContext = withContext(Dispatchers.IO) {
+                            runCatching { XiaouAppContext.build(getApplication(), graph, q) }.getOrDefault("")
+                        }
                         val prompt = buildString {
                             append("你是华中农业大学校园助手小U。日期 ${LocalDate.now()}。中文回答。校园事实须标注来源与日期，无来源请说明待核实。不能捏造实时信息或声称已执行操作。")
                             personas.active()?.let { append("\n回复风格：" + personas.compilePrompt(it)) }
                             if (sharePrefs) memory.items.value.takeLast(10).forEach { append("\n用户偏好（仅作参考）：" + it.content) }
+                            if (appContext.isNotBlank()) append("\n\n小U App 内部信息（从本机实时读取，回答课表、通知、资料库、雨课堂课件、当前页面等问题时以此为准）：\n").append(appContext)
                         }
                         liveText = "正在分析图片并生成回答…"
                         val answer = withContext(Dispatchers.IO) {

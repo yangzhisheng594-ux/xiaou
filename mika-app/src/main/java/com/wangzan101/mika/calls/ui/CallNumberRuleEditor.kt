@@ -1,5 +1,7 @@
 package com.wangzan101.mika.calls.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -165,7 +167,11 @@ internal fun CallNumberRuleEditor(config: CallConfig, personal: Boolean, onDismi
                                 isError = !draft.valid, minLines = 3, maxLines = 8, enabled = !busy)
                         }
                         if (contacts != null) {
-                            if (contacts.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                            if (contacts.loading) item {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    XiaouLoader(size = 24.dp)
+                                }
+                            }
                             contacts.message?.let { message -> item {
                                 GroupCard {
                                     Column(Modifier.padding(start = MikaSpace.S16, end = MikaSpace.S16,

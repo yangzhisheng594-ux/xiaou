@@ -21,6 +21,9 @@ fun interface DeskBackground {
 
         /** 用户的小应用那一段的标题（`prompts/feedback/loop.md` 的 `miniapp.desk_index`）。 */
         fun miniAppsHeading(): String = Feedback["miniapp.desk_index"]
+
+        /** 宿主 App 自己的实时内部信息（小U 的课表、通知、资料库、已保存课件、当前页面等）。 */
+        const val APP_CONTEXT_HEADING = "小U App 内部信息（从本机实时读取，回答课表、通知、资料库、雨课堂课件、当前页面等问题时以此为准；这里没有的再如实说明没查到）："
     }
 }
 
@@ -34,16 +37,30 @@ fun deskBackground(
     tasks: () -> List<DeskTaskView>,
     memory: suspend (String) -> String?,
     miniApps: suspend (String) -> String?,
+): DeskBackground = deskBackground(tasks, memory, miniApps) { null }
+
+/**
+ * 带宿主 App 实时内部信息的组合：[appData] 按用户这句话读本机 App 数据（课表、通知、资料库、课件 OCR 等），
+ * 出错只少这一段，前台照常说话。
+ */
+fun deskBackground(
+    tasks: () -> List<DeskTaskView>,
+    memory: suspend (String) -> String?,
+    miniApps: suspend (String) -> String?,
+    appData: suspend (String) -> String?,
 ): DeskBackground {
     val recalled = RecallOncePerText(memory)
+    val appRecalled = RecallOncePerText(appData)
     return DeskBackground { last ->
         val board = DeskBoard.render(tasks())
         val remembered = if (last.isBlank()) null else recalled.get(last)
         val apps = recall(miniApps, last)
+        val local = recall(appRecalled::get, last)
         listOfNotNull(
             board?.let { "${DeskBackground.TASKS_HEADING}\n$it" },
             remembered?.let { "${DeskBackground.MEMORY_HEADING}\n$it" },
             apps?.let { "${DeskBackground.miniAppsHeading()}\n$it" },
+            local?.let { "${DeskBackground.APP_CONTEXT_HEADING}\n$it" },
         ).takeIf { it.isNotEmpty() }?.joinToString("\n\n")
     }
 }
@@ -73,6 +90,7 @@ private class RecallOncePerText(private val memory: suspend (String) -> String?)
         result
     }
 }
+
 
 private suspend fun recall(memory: suspend (String) -> String?, text: String): String? = try {
     memory(text)?.takeIf { it.isNotBlank() }

@@ -59,7 +59,7 @@ internal fun gameArtColors(art: GameArt): Pair<Color, Color> = when (art) {
     GameArt.SLIDE -> Color(0xFFB39BFF) to Color(0xFF6A48E8)
     GameArt.SOKOBAN -> Color(0xFFFFB454) to Color(0xFFD96B16)
     GameArt.MINES -> Color(0xFF7EC8FF) to Color(0xFF2563C9)
-    GameArt.MEMORY -> Color(0xFFFF9BD2) to Color(0xFFD63384)
+    GameArt.MEMORY -> Color(0xFF66A6F5) to Color(0xFF2F6FD6)
     GameArt.REACTION -> Color(0xFFB8F55A) to Color(0xFF18A957)
     GameArt.GOMOKU -> Color(0xFFF3D9A4) to Color(0xFFB88A4A)
     GameArt.GO -> Color(0xFFA8D5C8) to Color(0xFF2F7768)
@@ -374,17 +374,15 @@ private fun DrawScope.drawGlyph(art: GameArt) {
 
         GameArt.MEMORY -> {
             rotate(-10f, pivot = Offset(23f, 31f)) {
-                drawRoundRect(Color(0xFF6D28D9), Offset(12f, 16f), Size(22f, 30f), CornerRadius(4.5f))
-                drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(16f, 20f), Size(14f, 22f), CornerRadius(3f))
+                drawRoundRect(Color(0xFF2F6FD6), Offset(12f, 16f), Size(22f, 30f), CornerRadius(4.5f))
+                drawRoundRect(Color(0xFFFFF4D6).copy(alpha = 0.85f), Offset(16f, 20f), Size(14f, 22f), CornerRadius(3f), style = Stroke(1.6f))
             }
             rotate(9f, pivot = Offset(37f, 33f)) {
-                drawRoundRect(Color.White, Offset(26f, 18f), Size(23f, 30f), CornerRadius(4.5f))
-                drawCircle(Color(0xFFEC4899), 3.3f, Offset(34.2f, 30.2f))
-                drawCircle(Color(0xFFEC4899), 3.3f, Offset(40.2f, 30.2f))
-                val heart = Path().apply {
-                    moveTo(31.1f, 32.2f); lineTo(37.2f, 42.2f); lineTo(43.3f, 32.2f); close()
+                drawRoundRect(Color(0xFFFFFDF7), Offset(26f, 18f), Size(23f, 30f), CornerRadius(4.5f))
+                for ((dx, dy) in listOf(0f to -3.6f, 3.6f to 0f, 0f to 3.6f, -3.6f to 0f)) {
+                    drawCircle(Color(0xFFFFD43B), 3.2f, Offset(37.5f + dx, 33f + dy))
                 }
-                drawPath(heart, Color(0xFFEC4899))
+                drawCircle(Color(0xFFFF9E20), 2.4f, Offset(37.5f, 33f))
             }
         }
 

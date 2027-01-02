@@ -35,7 +35,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
@@ -77,6 +76,7 @@ import com.openschedule.core.data.FeedbackStore
 import com.openschedule.core.data.FeedbackSubmitResult
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.LocalIsDarkTheme
+import com.openschedule.core.ui.XiaouLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -770,7 +770,7 @@ private fun FbPrimaryButton(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                XiaouLoader(size = 20.dp, color = Color.White)
                 Text(text = text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
         } else {

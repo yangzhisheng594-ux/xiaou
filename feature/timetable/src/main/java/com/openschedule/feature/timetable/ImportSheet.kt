@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.openschedule.core.data.InstalledModule
+import com.openschedule.core.ui.XiaouLoader
 import com.openschedule.core.model.TimetableImporter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,9 +153,8 @@ fun ImportSheet(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 if (importing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
+                                    XiaouLoader(
+                                        size = 16.dp,
                                         color = MaterialTheme.colorScheme.onPrimary,
                                     )
                                     Spacer(Modifier.size(8.dp))
@@ -213,7 +212,7 @@ fun ImportSheet(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        XiaouLoader(size = 22.dp)
                     }
                 }
                 if (importers.isEmpty() && !loading) {
@@ -280,9 +279,8 @@ fun ImportSheet(
                         .height(50.dp),
                 ) {
                     if (importing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
+                        XiaouLoader(
+                            size = 18.dp,
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {

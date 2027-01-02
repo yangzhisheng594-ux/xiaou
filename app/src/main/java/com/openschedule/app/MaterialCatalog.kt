@@ -18,9 +18,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.io.InputStream
 import java.net.URI
+import java.text.SimpleDateFormat
 import java.time.LocalDate
+import java.util.Date
+import java.util.Locale
 
 @Serializable
 internal data class MaterialLink(
@@ -31,6 +35,37 @@ internal data class MaterialLink(
 }
 
 private const val LIMIT = 1024 * 1024
+
+/** 雨课堂下载到小U里的 PDF 课件，直接作为资料库「雨课堂课件」分类展示。 */
+internal data class LocalMaterial(
+    val subject: String,
+    val name: String,
+    val file: File,
+    val date: String,
+    val bytes: Long,
+)
+
+internal object CoursewareMaterials {
+    const val SUBJECT = "雨课堂课件"
+    // 与 plugin/yuketang YuketangDownloader.LIBRARY_DIR 保持一致。
+    private const val DIR = "yuketang_courseware"
+
+    fun list(context: Context): List<LocalMaterial> {
+        val files = File(context.filesDir, DIR).listFiles()?.filter {
+            it.isFile && it.extension.equals("pdf", ignoreCase = true)
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+        return files.map { f ->
+            LocalMaterial(
+                subject = SUBJECT,
+                name = f.name.removeSuffix(".pdf"),
+                file = f,
+                date = fmt.format(Date(f.lastModified())),
+                bytes = f.length(),
+            )
+        }
+    }
+}
 
 internal fun parseMaterials(data: String): List<MaterialLink> =
     validateMaterials(Json.decodeFromString<List<MaterialLink>>(data.removePrefix("\uFEFF")))

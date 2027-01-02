@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +57,7 @@ import com.openschedule.core.model.WeekMath
 import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.ScreenHeader
 import com.openschedule.core.ui.SectionTitle
+import com.openschedule.core.ui.XiaouLoader
 import java.time.LocalDate
 
 @Composable
@@ -89,7 +89,7 @@ fun WeatherScreen(
                 Icon(Icons.Filled.Tune, contentDescription = "和风天气设置")
             }
             if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                XiaouLoader(size = 20.dp)
             } else {
                 IconButton(onClick = viewModel::refreshWeather) {
                     Icon(Icons.Filled.Refresh, contentDescription = "刷新天气")
@@ -384,7 +384,7 @@ private fun AddWeatherPlaceSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    XiaouLoader(size = 18.dp)
                     Text("搜索中", style = MaterialTheme.typography.bodySmall)
                 }
             }

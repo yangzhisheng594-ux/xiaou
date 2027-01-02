@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.openschedule.core.ui.LocalBrandAccent
+import com.openschedule.core.ui.XiaouLoader
 import java.util.Locale
 
 /**
@@ -391,9 +391,8 @@ private fun CheckingBody(currentVersion: String, subtitle: String? = null) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(18.dp),
-            strokeWidth = 2.2.dp,
+        XiaouLoader(
+            size = 18.dp,
             color = LocalBrandAccent.current,
         )
         Spacer(Modifier.width(10.dp))
@@ -503,9 +502,8 @@ private fun PrimaryPillButton(
         ),
     ) {
         if (busy) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
+            XiaouLoader(
+                size = 18.dp,
                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
             )
             Spacer(Modifier.width(8.dp))

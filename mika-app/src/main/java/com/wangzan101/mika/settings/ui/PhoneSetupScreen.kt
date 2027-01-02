@@ -1,5 +1,7 @@
 package com.wangzan101.mika.settings.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import com.wangzan101.mika.cap.phone.setup.PhoneSetupCopy
 import com.wangzan101.mika.R
 import androidx.compose.ui.res.stringResource
@@ -36,7 +38,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.wangzan101.mika.ui.components.MikaTextField
 import androidx.compose.material3.Text
@@ -658,7 +659,7 @@ private fun ArtTile(icon: ImageVector, dark: Boolean) {
 private fun Ring() {
     val c = MikaTheme.colors
     Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.fillMaxSize(), color = c.ink, trackColor = c.hair, strokeWidth = 3.dp)
+        XiaouLoader(size = 88.dp, color = c.ink)
         Icon(MikaIcons.Phone, null, Modifier.size(36.dp), tint = c.ink)
     }
 }
@@ -683,7 +684,7 @@ private fun RunList(p: AutoProgress, connecting: Boolean) {
                 Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
                     when {
                         done -> DoneDot(20.dp)
-                        i == current -> CircularProgressIndicator(Modifier.size(16.dp), color = c.ink, strokeWidth = 2.dp)
+                        i == current -> XiaouLoader(size = 18.dp, color = c.ink)
                         else -> Box(Modifier.size(18.dp).border(1.5.dp, c.ink3.copy(alpha = 0.6f), CircleShape))
                     }
                 }
@@ -707,7 +708,7 @@ private fun DoneDot(size: Dp) {
 @Composable
 private fun WaitLine(text: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag("setup-waiting"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        CircularProgressIndicator(Modifier.size(13.dp), color = MikaTheme.colors.ink2, strokeWidth = 2.dp)
+        XiaouLoader(size = 16.dp, color = MikaTheme.colors.ink2)
         Spacer(Modifier.width(8.dp))
         Text(text, style = MikaType.Caption, color = MikaTheme.colors.ink2)
     }
@@ -1113,7 +1114,7 @@ private fun ConnectPort(onConnect: (Int) -> Unit) {
 @Composable
 private fun WorkingLine(scanning: Boolean) {
     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CircularProgressIndicator(Modifier.size(14.dp), color = MikaTheme.colors.accent, strokeWidth = 2.dp)
+        XiaouLoader(size = 16.dp, color = MikaTheme.colors.accent)
         Text(
             if (scanning) PhoneSetupCopy.SCANNING_PORTS else PhoneSetupCopy.WORKING, Modifier.testTag("setup-working"),
             style = MikaType.Caption, color = MikaTheme.colors.ink2,

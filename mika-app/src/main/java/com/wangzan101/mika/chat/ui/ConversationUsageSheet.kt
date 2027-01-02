@@ -1,5 +1,7 @@
 package com.wangzan101.mika.chat.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import androidx.activity.compose.BackHandler
 import com.wangzan101.mika.ui.components.MikaSheet
 import androidx.compose.foundation.background
@@ -18,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -103,7 +104,7 @@ internal fun ConversationUsageContent(
                 CurrentModelSection(providers, mainOverride)
                 RequestContextDetails(usage)
             }
-            result == null -> CircularProgressIndicator(Modifier.padding(top = 12.dp).size(24.dp))
+            result == null -> XiaouLoader(modifier = Modifier.padding(top = 12.dp), size = 24.dp)
             else -> Text(stringResource(R.string.usage_allowance_unavailable), color = c.ink2)
         }
         // 明细、历史和各家全量额度都留在「Token 用量」页,面板只给一个就近入口

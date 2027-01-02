@@ -7,7 +7,6 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.CookieManager
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -18,15 +17,17 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -42,6 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.view.View
+import com.openschedule.core.ui.WebLoadingScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -88,6 +92,12 @@ private fun YuketangLoginPage(region: YktRegion, onClose: () -> Unit, onLogged: 
     val pageError = remember { mutableStateOf("") }
     val webView = remember { mutableStateOf<WebView?>(null) }
     val fitJs = remember { yktLoginFitJs() }
+    // 加载期间隐藏真实 WebView，露出下层整屏加载页；探测到可见内容后 160ms 淡入，替换旧版顶部 2dp 细进度条。
+    val webAlpha by animateFloatAsState(
+        targetValue = if (loading.value) 0f else 1f,
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "ykt_web_alpha",
+    )
     BackHandler { onClose() }
 
     LaunchedEffect(Unit) {
@@ -127,7 +137,6 @@ private fun YuketangLoginPage(region: YktRegion, onClose: () -> Unit, onLogged: 
                     }) { Text("刷新") }
                 },
             )
-            if (loading.value) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             if (pageError.value.isNotBlank()) {
                 Text(
                     pageError.value,
@@ -136,10 +145,16 @@ private fun YuketangLoginPage(region: YktRegion, onClose: () -> Unit, onLogged: 
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
+                update = { v ->
+                    v.visibility = if (loading.value) View.INVISIBLE else View.VISIBLE
+                    v.alpha = webAlpha
+                },
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        alpha = 0f
                         setBackgroundColor(AndroidColor.WHITE)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -152,24 +167,59 @@ private fun YuketangLoginPage(region: YktRegion, onClose: () -> Unit, onLogged: 
                         settings.userAgentString = YktClient.UA
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                if (newProgress >= 100) loading.value = false
-                            }
-                        }
                         webViewClient = object : WebViewClient() {
+                            private var revealToken = 0
+                            private var revealDone = false
+
+                            private fun cancelReveal() {
+                                revealToken++
+                                revealDone = true
+                            }
+
+                            private fun revealPage() {
+                                if (revealDone) return
+                                revealDone = true
+                                loading.value = false
+                            }
+
+                            private fun tryReveal(view: WebView, final: Boolean, attempt: Int = 0) {
+                                if (revealDone) return
+                                val token = revealToken
+                                view.evaluateJavascript(YKT_PAGE_REVEAL_PROBE_JS) { raw ->
+                                    if (token != revealToken || revealDone) return@evaluateJavascript
+                                    if (raw.trim('"') == "1") {
+                                        revealPage()
+                                    } else if (attempt < REVEAL_MAX_ATTEMPTS) {
+                                        view.postDelayed({
+                                            if (token == revealToken && !revealDone) tryReveal(view, final, attempt + 1)
+                                        }, REVEAL_POLL_MS)
+                                    } else if (final) {
+                                        revealPage()
+                                    }
+                                }
+                            }
+
+                            override fun onPageCommitVisible(view: WebView, url: String?) {
+                                if (url == null || (!url.startsWith("http://") && !url.startsWith("https://"))) return
+                                view.evaluateJavascript(fitJs, null)
+                                tryReveal(view, final = false)
+                            }
+
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                revealToken++
+                                revealDone = false
                                 loading.value = true
                                 pageError.value = ""
                             }
 
                             override fun onPageFinished(view: WebView, url: String?) {
-                                loading.value = false
+                                tryReveal(view, final = true)
                                 view.evaluateJavascript(fitJs, null)
                             }
 
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                                 if (request.isForMainFrame) {
+                                    cancelReveal()
                                     loading.value = false
                                     pageError.value = "页面加载失败，点右上角刷新重试"
                                 }
@@ -177,6 +227,7 @@ private fun YuketangLoginPage(region: YktRegion, onClose: () -> Unit, onLogged: 
 
                             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
                                 if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                                    cancelReveal()
                                     loading.value = false
                                     pageError.value = "页面加载失败（HTTP ${errorResponse.statusCode}），点右上角刷新重试"
                                 }
@@ -212,6 +263,41 @@ private fun YuketangLoginPage(region: YktRegion, onClose: () -> Unit, onLogged: 
                     view.destroy()
                 },
             )
+            if (loading.value || webAlpha < 0.999f) {
+                WebLoadingScreen(
+                    host = "长江雨课堂",
+                    title = "正在进入长江雨课堂",
+                    stages = YktWebLoadingStages,
+                )
+            }
+            }
         }
     }
 }
+
+private val YktWebLoadingStages = listOf(
+    "正在打开登录页…",
+    "正在建立安全连接…",
+    "正在加载页面内容…",
+)
+
+private const val REVEAL_MAX_ATTEMPTS = 8
+private const val REVEAL_POLL_MS = 60L
+private val YKT_PAGE_REVEAL_PROBE_JS = """
+(function() {
+  try {
+    var b = document.body;
+    if (!b) return 0;
+    var cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+    if (cx <= 0 || cy <= 0 || !document.elementFromPoint(cx, cy)) return 0;
+    var txt = (b.innerText || '').replace(/\s+/g, '');
+    if (txt.length >= 2) return 1;
+    var nodes = b.querySelectorAll('canvas,img,video,button,input,select,textarea,iframe,svg');
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i].getBoundingClientRect();
+      if (r.width > 2 && r.height > 2) return 1;
+    }
+    return 0;
+  } catch (e) { return 0; }
+})()
+""".trimIndent()

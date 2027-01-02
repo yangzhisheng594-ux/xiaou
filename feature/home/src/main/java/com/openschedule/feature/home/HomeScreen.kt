@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -117,6 +116,7 @@ import com.openschedule.core.ui.LocalFloatingNavSpace
 import com.openschedule.core.ui.LocalWallpaperActive
 import com.openschedule.core.ui.NavIcons
 import com.openschedule.core.ui.ScreenHeader
+import com.openschedule.core.ui.XiaouLoader
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -1288,9 +1288,8 @@ private fun WeatherWidget(
                         }
                     }
                 } else if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+                    XiaouLoader(
+                        size = 18.dp,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
@@ -1313,9 +1312,8 @@ private fun WeatherWidget(
                 )
             } else {
                 if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+                    XiaouLoader(
+                        size = 18.dp,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }

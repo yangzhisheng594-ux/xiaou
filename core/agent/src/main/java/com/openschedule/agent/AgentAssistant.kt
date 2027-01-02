@@ -19,4 +19,7 @@ interface AgentAssistant {
     fun answer(context: Context, conversationId: String, text: String) = Unit
     fun resume(context: Context, conversationId: String) = Unit
     fun finishTakeover(context: Context, conversationId: String, skip: Boolean) = Unit
+
+    /** 安装宿主 App 的实时内部信息读取器（每次前台问模型前按用户原话取一次）。 */
+    fun installAppContext(provider: (suspend (String) -> String?)?) = Unit
 }

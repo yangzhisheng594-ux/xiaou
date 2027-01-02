@@ -1,5 +1,7 @@
 package com.wangzan101.mika.voicecall.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import com.wangzan101.mika.core.frontdesk.DeskTaskPhase
 import android.text.format.DateFormat
 import android.view.View
@@ -46,7 +48,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -503,7 +504,7 @@ private fun TaskSteps(item: VoiceCallFeedItem.Task) {
             Row(Modifier.onSizeChanged { heights[index] = it.height }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                     if (running) {
-                        CircularProgressIndicator(Modifier.size(14.dp), color = c.accent, strokeWidth = 2.dp)
+                        XiaouLoader(size = 14.dp, color = c.accent)
                     } else {
                         Box(Modifier.size(16.dp).background(c.okSoft, CircleShape), contentAlignment = Alignment.Center) {
                             Icon(MikaIcons.Check, null, Modifier.size(11.dp), tint = c.ok)
@@ -839,7 +840,7 @@ private fun WatchedScreen(call: VoiceCallHolder, items: List<VoiceCallFeedItem>,
         ) {
             val bmp = frame
             if (bmp == null) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = c.accent, strokeWidth = 2.dp)
+                XiaouLoader(size = 20.dp, color = c.accent)
             } else {
                 Image(bmp.asImageBitmap(), title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             }

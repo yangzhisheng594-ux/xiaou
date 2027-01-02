@@ -1,5 +1,7 @@
 package com.wangzan101.mika.about.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.wangzan101.mika.ui.components.MikaTextField
 import androidx.compose.material3.Text
@@ -73,7 +74,7 @@ fun UpdateMirrorsScreen(store: UpdateMirrorStore, onBack: () -> Unit) {
     }
     if (!ready) {
         PageScaffold(stringResource(R.string.about_mirror_sources), onBack) {
-            CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp), color = MikaTheme.colors.accent)
+            XiaouLoader(modifier = Modifier.padding(16.dp), size = 24.dp, color = MikaTheme.colors.accent)
         }
         return
     }

@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -72,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openschedule.core.data.CampusAccountStore
 import com.openschedule.core.data.CampusLoginResult
 import com.openschedule.core.ui.LiquidGlassSurface
+import com.openschedule.core.ui.XiaouLoader
 import com.openschedule.core.ui.LiquidGlassTabBar
 import com.openschedule.feature.plugins.MarketDownload
 import com.openschedule.feature.plugins.MarketPlugin
@@ -652,9 +652,8 @@ private fun LoginGuideStep(
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         if (loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
+                            XiaouLoader(
+                                size = 18.dp,
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                             Spacer(Modifier.width(8.dp))
@@ -756,7 +755,7 @@ private fun PluginsGuideStep(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        XiaouLoader(size = 20.dp)
                         Text("加载插件列表...", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -889,10 +888,7 @@ private fun OnboardingPluginCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
+                        XiaouLoader(size = 18.dp)
                         Text(
                             text = pct,
                             style = MaterialTheme.typography.labelMedium,

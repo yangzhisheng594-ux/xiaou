@@ -1,5 +1,7 @@
 package com.wangzan101.mika.about.ui
 
+import com.openschedule.core.ui.XiaouLoader
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.RowScope
@@ -26,7 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -229,7 +230,9 @@ private fun Hero(versionName: String, build: String, beta: Boolean) {
 @Composable
 internal fun RowScope.TrailingValue(v: AboutCopy.CheckValue) {
     if (v.spinner) {
-        CircularProgressIndicator(Modifier.size(16.dp).testTag("update-spinner"), color = MikaTheme.colors.accent, strokeWidth = 2.dp)
+        Box(Modifier.size(16.dp).testTag("update-spinner")) {
+            XiaouLoader(size = 16.dp, color = MikaTheme.colors.accent)
+        }
         return
     }
     if (v.dot) UpdateDot()

@@ -8,15 +8,18 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.openschedule.agent.AgentHost
+import com.openschedule.core.ui.XiaouLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -101,7 +104,16 @@ internal fun DeviceSettings() {
                 catch (_: Exception) { note = "检查未通过，请核对 Shizuku 授权和版本。" }
                 finally { checking = false; state = connection(context) }
             }
-        }, enabled = !checking) { Text("执行只读自检") }
+        }, enabled = !checking) {
+            if (checking) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    XiaouLoader(size = 16.dp)
+                    Text("正在检查…")
+                }
+            } else {
+                Text("执行只读自检")
+            }
+        }
     }
     TextButton({ state = connection(context); note = "状态已刷新。" }, enabled = !checking) { Text("检查连接") }
     if (note.isNotEmpty()) Text(note)

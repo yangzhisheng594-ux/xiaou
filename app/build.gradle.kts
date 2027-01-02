@@ -38,8 +38,8 @@ android {
         minSdk = 29
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 141
-        versionName = "0.1.0-alpha104"
+        versionCode = 143
+        versionName = "0.1.0-alpha106"
         // 小游戏云服务地址（排行榜/投稿/联机），由 gradle.properties 的 xiaou.gameApiBase 注入；留空则相关入口隐藏
         buildConfigField("String", "GAME_API_BASE", "\"${(project.findProperty("xiaou.gameApiBase") as String?)?.trim().orEmpty()}\"")
         // 瘦身：只打真机在用的 arm64，去掉 x86/x86_64/armeabi-v7a 三套 .so（约 -158MB）
@@ -160,6 +160,9 @@ dependencies {
     implementation(libs.okhttp)
     // 跨年分享卡里的二维码（和选课插件同一套 zxing core，纯 Java，无原生库）
     implementation(libs.zxing.core)
+    // 小U AI 助手读取雨课堂课件/资料：本机 OCR（内置中英文模型）
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.text.recognition.chinese)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("androidx.security:security-crypto:1.1.0")

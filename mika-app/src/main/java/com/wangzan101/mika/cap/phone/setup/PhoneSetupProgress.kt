@@ -1,12 +1,13 @@
 package com.wangzan101.mika.cap.phone.setup
 
+import com.openschedule.core.ui.XiaouLoader
+
 import android.view.Gravity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +42,7 @@ internal class PhoneSetupProgress(service: ScreenAccessibility) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!waiting.value) {
-                        CircularProgressIndicator(Modifier.size(14.dp), color = colors.accent, strokeWidth = 2.dp)
+                        XiaouLoader(size = 14.dp, color = colors.accent)
                     }
                     Text(
                         stringResource(if (waiting.value) R.string.phone_setup_confirm_prompt else R.string.phone_setup_mika_working),

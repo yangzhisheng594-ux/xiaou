@@ -28,6 +28,7 @@ import com.openschedule.agent.AccessLevel
 import com.openschedule.agent.AgentHost
 import com.openschedule.agent.AutomationAccess
 import com.openschedule.agent.SandboxInfo
+import com.openschedule.core.ui.XiaouLoader
 import kotlinx.coroutines.launch
 
 private fun permissionTitle(p: AccessKey): String = when (p) {
@@ -142,8 +143,10 @@ internal fun AutomationSettings() {
             color = MaterialTheme.colorScheme.primary,
         )
         is SandboxInfo.Installing -> {
-            Text("正在准备运行环境 ${sb.percent}% · ${sb.step}")
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                XiaouLoader(size = 18.dp)
+                Text("正在准备运行环境 ${sb.percent}% · ${sb.step}")
+            }
         }
         SandboxInfo.NotInstalled -> {
             Button({ automation.ensureSandbox(appContext, retryFailed = true); toast(context, "已开始安装，可留在本页看进度") }) { Text("安装运行环境") }

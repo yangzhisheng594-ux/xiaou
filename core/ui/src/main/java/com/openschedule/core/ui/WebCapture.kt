@@ -3,6 +3,7 @@ package com.openschedule.core.ui
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Message
+import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -11,6 +12,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +63,25 @@ import androidx.core.view.WindowCompat
 import kotlinx.serialization.json.Json
 
 private val pageJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+private val CAPTURE_REVEAL_PROBE_JS = """
+(function() {
+  try {
+    var b = document.body;
+    if (!b) return 0;
+    var cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+    if (cx <= 0 || cy <= 0 || !document.elementFromPoint(cx, cy)) return 0;
+    var txt = (b.innerText || '').replace(/\s+/g, '');
+    if (txt.length >= 2) return 1;
+    var nodes = b.querySelectorAll('canvas,img,video,button,input,select,textarea,iframe,svg');
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i].getBoundingClientRect();
+      if (r.width > 2 && r.height > 2) return 1;
+    }
+    return 0;
+  } catch (e) { return 0; }
+})()
+""".trimIndent()
 
 /**
  * A browser the user drives themselves, plus one explicit capture action.
@@ -121,10 +143,14 @@ private fun WebCaptureContent(
     val dark = LocalIsDarkTheme.current
     val view = LocalView.current
     var pageTitle by remember { mutableStateOf(title) }
-    var progress by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var localError by remember { mutableStateOf<String?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    val webAlpha by animateFloatAsState(
+        targetValue = if (loading) 0f else 1f,
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "web_capture_alpha",
+    )
 
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
@@ -141,6 +167,7 @@ private fun WebCaptureContent(
     val webView = remember(startUrl) {
         WebView(context).apply {
             val mainWebView = this
+            alpha = 0f
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -158,13 +185,43 @@ private fun WebCaptureContent(
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
             webViewClient = object : WebViewClient() {
+                private var revealToken = 0
+                private var revealDone = false
+                private fun cancelReveal() { revealToken++; revealDone = true }
+                private fun revealNow() {
+                    if (revealDone) return
+                    revealDone = true
+                    loading = false
+                }
+                private fun tryReveal(view: WebView, final: Boolean, attempt: Int = 0) {
+                    if (revealDone) return
+                    val token = revealToken
+                    view.evaluateJavascript(CAPTURE_REVEAL_PROBE_JS) { raw ->
+                        if (token != revealToken || revealDone) return@evaluateJavascript
+                        if (raw.trim('"') == "1") {
+                            revealNow()
+                        } else if (attempt < 8) {
+                            view.postDelayed({
+                                if (token == revealToken && !revealDone) tryReveal(view, final, attempt + 1)
+                            }, 60L)
+                        } else if (final) {
+                            revealNow()
+                        }
+                    }
+                }
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    if (url == null || (!url.startsWith("http://") && !url.startsWith("https://"))) return
+                    tryReveal(view, final = false)
+                }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    revealToken++
+                    revealDone = false
                     loading = true
                     localError = null
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    loading = false
+                    view?.let { tryReveal(it, final = true) }
                     canGoBack = view?.canGoBack() == true
                     pageTitle = view?.title?.takeIf { it.isNotBlank() } ?: title
                     view?.evaluateJavascript(POPUP_HOOK_JS, null)
@@ -176,6 +233,7 @@ private fun WebCaptureContent(
                     error: android.webkit.WebResourceError?,
                 ) {
                     if (request?.isForMainFrame != true) return
+                    cancelReveal()
                     loading = false
                     localError = error?.description?.toString() ?: "页面打不开"
                 }
@@ -193,10 +251,6 @@ private fun WebCaptureContent(
             }
 
             webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress = newProgress
-                }
-
                 override fun onReceivedTitle(view: WebView?, title: String?) {
                     if (!title.isNullOrBlank()) pageTitle = title
                 }
@@ -290,20 +344,25 @@ private fun WebCaptureContent(
                 Icon(Icons.Filled.Close, contentDescription = "关闭")
             }
         }
-        if (loading && progress in 1..99) {
-            LinearProgressIndicator(
-                progress = { progress / 100f },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            Spacer(Modifier.height(4.dp))
-        }
-
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
                 factory = { webView },
+                update = { v ->
+                    v.visibility = if (loading) View.INVISIBLE else View.VISIBLE
+                    v.alpha = webAlpha
+                },
                 modifier = Modifier.fillMaxSize(),
             )
+            if (loading || webAlpha < 0.999f) {
+                val host = remember(webView.url, startUrl) {
+                    android.net.Uri.parse(webView.url ?: startUrl).host.orEmpty()
+                }
+                WebLoadingScreen(
+                    host = host,
+                    title = "正在打开网页",
+                    detail = host.takeIf { it.isNotBlank() },
+                )
+            }
 
             Column(
                 modifier = Modifier
@@ -365,9 +424,8 @@ private fun WebCaptureContent(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     icon = {
                         if (busy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
+                            XiaouLoader(
+                                size = 18.dp,
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                         } else {

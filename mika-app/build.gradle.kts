@@ -62,6 +62,7 @@ kotlin {
 
 dependencies {
     api(project(":mika-core"))
+    implementation(project(":core:ui"))
     implementation(libs.protobuf.lite)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

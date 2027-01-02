@@ -2,6 +2,7 @@ package com.wangzan101.mika.frontdesk
 
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
+import com.wangzan101.mika.XiaouAppContextFeed
 import com.wangzan101.mika.chat.AndroidBranchWorkspace
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.chat.RetryAttachmentStatus
@@ -110,9 +111,11 @@ class DeskRegistry(
         return DeskToolExecutor(tasks, entry.ledger, words, clock, conversationId) { entry.desk.track(it.taskId, it.title) }
     }
 
-    /** 每次调模型前给前台备的背景:这条会话的任务板、这句话的相关记忆和用户的小应用。 */
+    /** 每次调模型前给前台备的背景:这条会话的任务板、这句话的相关记忆、用户的小应用和宿主 App 的实时内部信息。 */
     fun background(conversationId: String): DeskBackground =
-        deskBackground({ desk(conversationId).active.value }, memory, miniApps)
+        deskBackground({ desk(conversationId).active.value }, memory, miniApps) { said ->
+            XiaouAppContextFeed.provider?.invoke(said)?.takeIf { it.isNotBlank() }
+        }
 
     /**
      * 运行 [runKey] 以 [end] 收尾时,是不是有一个前台此刻正跟着这次运行、会把这个结局说出来(页面开着在聊天里说,

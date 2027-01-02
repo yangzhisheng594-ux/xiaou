@@ -40,6 +40,11 @@ object XiaouAgentBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lives = ConcurrentHashMap<String, LiveTurn>()
 
+    /** 小U 安装自己的 App 内部信息读取器（每轮前台调用模型前实时取一次）。 */
+    fun installAppContext(provider: (suspend (String) -> String?)?) {
+        XiaouAppContextFeed.provider = provider
+    }
+
     /** 小U 面板固定用这一条对话，重启后接着用。 */
     fun conversation(context: Context): String? {
         val a = app(context) ?: return null

@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -12,16 +15,22 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -42,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -62,6 +72,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.PI
 import kotlin.math.roundToInt
 import com.openschedule.core.ui.CardZoomHost
 import com.openschedule.core.ui.CardZoomOrigins
@@ -72,6 +84,7 @@ import com.openschedule.core.ui.liquidGlassFill
 import com.openschedule.core.ui.luminousGlassHalo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.openschedule.app.games.G2048Dir
 import com.openschedule.app.games.GameCloud
 import com.openschedule.app.games.GamesApi
@@ -79,6 +92,7 @@ import com.openschedule.app.games.G2048Snapshot
 import com.openschedule.app.games.G2048TileKind
 import com.openschedule.app.games.G2048UiTile
 import com.openschedule.app.games.G2048_UNDO_LIMIT
+import com.openschedule.R
 import com.openschedule.app.games.g2048ApplyMove
 import com.openschedule.app.games.g2048Move
 import com.openschedule.app.games.g2048NewGame
@@ -91,7 +105,10 @@ import com.openschedule.app.hop.rememberHopLandmarks
 import com.openschedule.app.hop.GameSound
 import com.openschedule.app.hop.Sfx
 import com.openschedule.app.hop.rememberGameHaptics
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -196,8 +213,8 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
             prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过",
         ),
         GameItem(
-            "memory", "记忆翻牌", "校园 emoji 配对", GameArt.MEMORY, Color(0xFFDB2777),
-            prefs.getInt("best_memory", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过",
+            "memory", "记忆翻牌", "大学学科 + 自定义题库 · 8 对一局", GameArt.MEMORY, Color(0xFF2F6FD6),
+            prefs.getInt("best_memory_organic", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过",
         ),
         GameItem(
             "reaction", "反应挑战", "看准变绿立刻点", GameArt.REACTION, Color(0xFF16A34A),
@@ -997,11 +1014,166 @@ internal fun StatChip(label: String, value: String, modifier: Modifier = Modifie
 
 /* ---------------- 记忆翻牌 ---------------- */
 
-private data class MemCard(val emoji: String, val matched: Boolean = false, val flipped: Boolean = false)
+private enum class MemRole { EMOJI, EXPR, TERM, DESC }
 
-private val MEM_EMOJIS = listOf("📚", "📝", "🎓", "☕", "🚲", "🏀", "🧪", "🌱")
+private data class MemFace(val text: String, val role: MemRole)
 
-private fun newMemoryDeck(): List<MemCard> = (MEM_EMOJIS + MEM_EMOJIS).shuffled().map { MemCard(it) }
+private data class MemPair(val a: MemFace, val b: MemFace)
+
+private data class MemTheme(
+    val id: String,
+    val label: String,
+    val accent: Color,
+    val emojis: List<String>? = null,
+    val pairs: List<MemPair> = emptyList(),
+)
+
+private data class MemCard(val pair: Int, val face: MemFace, val matched: Boolean = false, val flipped: Boolean = false)
+
+private fun memExprPair(expr: String, name: String) = MemPair(MemFace(expr, MemRole.EXPR), MemFace(name, MemRole.TERM))
+
+private fun memDescPair(term: String, desc: String) = MemPair(MemFace(term, MemRole.TERM), MemFace(desc, MemRole.DESC))
+
+private fun memBankFace(text: String) = MemFace(text, if (text.length <= 6) MemRole.TERM else MemRole.DESC)
+
+private fun MemoryBankPack.toMemTheme() = MemTheme(
+    id = id,
+    label = name,
+    accent = Color(accentArgb),
+    pairs = pairs.map { (a, b) -> MemPair(memBankFace(a), memBankFace(b)) },
+)
+
+private val MEM_THEMES = listOf(
+    MemTheme(
+        id = "organic",
+        label = "有机化学",
+        accent = Color(0xFFCC6438),
+        pairs = listOf(
+            memExprPair("SN2", "双分子亲核取代"),
+            memExprPair("SN1", "单分子亲核取代"),
+            memExprPair("E2", "双分子消除"),
+            memExprPair("Diels–Alder", "[4+2] 环加成"),
+            memExprPair("Aldol 缩合", "β-羟基羰基化合物"),
+            memExprPair("RMgX", "格氏试剂"),
+            memExprPair("Wittig 反应", "醛酮 → 烯烃"),
+            memDescPair("Markovnikov 规则", "亲电加成区域选择性"),
+        ),
+    ),
+    MemTheme(
+        id = "inorganic",
+        label = "无机化学",
+        accent = Color(0xFF2A82A8),
+        pairs = listOf(
+            memExprPair("[Co(NH3)6]3+", "六氨合钴(III)离子"),
+            memExprPair("[Fe(CN)6]4−", "六氰合铁(II)酸根"),
+            memExprPair("Ksp", "溶度积常数"),
+            memExprPair("VSEPR", "价层电子对互斥理论"),
+            memExprPair("HSAB 原则", "软硬酸碱原则"),
+            memExprPair("Nernst 方程", "电极电势与浓度关系"),
+            memDescPair("镧系收缩", "镧系原子半径递减"),
+            memDescPair("惰性电子对效应", "6s² 电子难参加成键"),
+        ),
+    ),
+    MemTheme(
+        id = "biology",
+        label = "生物",
+        accent = Color(0xFFBC7E22),
+        pairs = listOf(
+            memDescPair("TCA 循环", "线粒体基质"),
+            memDescPair("卡尔文循环", "叶绿体基质"),
+            memDescPair("呼吸链复合体 IV", "细胞色素 c 氧化酶"),
+            memDescPair("泛素-蛋白酶体", "依赖 ATP 降解蛋白"),
+            memDescPair("DNA 半保留复制", "梅塞尔森-斯塔尔实验"),
+            memDescPair("mRNA 剪接", "剪接体催化"),
+            memDescPair("PCR 变性", "94–95℃ 解链"),
+            memDescPair("ATP 合酶", "氧化磷酸化偶联位点"),
+        ),
+    ),
+    MemTheme(
+        id = "physics",
+        label = "物理",
+        accent = Color(0xFF5962C6),
+        pairs = listOf(
+            memExprPair("∇·E = ρ/ε₀", "高斯定理微分形式"),
+            memExprPair("∮B·dl = μ₀I + μ₀ε₀ dΦE/dt", "麦克斯韦-安培定律"),
+            memExprPair("L = Iω", "角动量"),
+            memExprPair("dW = p dV", "准静态体积功"),
+            memExprPair("η = 1 − Tc/Th", "卡诺热机效率"),
+            memExprPair("ΔxΔp ≥ ħ/2", "海森堡不确定性原理"),
+            memExprPair("γ = 1/√(1−v²/c²)", "洛伦兹因子"),
+            memExprPair("iħ ∂ψ/∂t = Ĥψ", "薛定谔方程"),
+        ),
+    ),
+    MemTheme(
+        id = "math",
+        label = "数学",
+        accent = Color(0xFFB35793),
+        pairs = listOf(
+            memExprPair("∮ f(z) dz = 2πi Σ Res", "留数定理"),
+            memExprPair("rank(A) + nullity(A) = n", "秩-零化度定理"),
+            memExprPair("∮ P dx + Q dy = ∬(∂Q/∂x − ∂P/∂y)dA", "格林公式"),
+            memExprPair("e^(iπ) + 1 = 0", "欧拉恒等式"),
+            memExprPair("lim(1+1/n)^n = e", "重要极限"),
+            memExprPair("∫₀^∞ e^(−x²) dx = √π/2", "高斯积分"),
+            memExprPair("Av = λv", "特征值与特征向量"),
+            memExprPair("P(A∩B) = P(A)P(B)", "事件独立"),
+        ),
+    ),
+    MemTheme(
+        id = "computer",
+        label = "计算机",
+        accent = Color(0xFF3F78A8),
+        pairs = listOf(
+            memDescPair("Dijkstra 算法", "非负权单源最短路"),
+            memDescPair("动态规划", "最优子结构 + 重叠子问题"),
+            memDescPair("TCP 三次握手", "建立可靠连接"),
+            memDescPair("虚拟内存", "分页/分段地址映射"),
+            memDescPair("红黑树", "近似平衡二叉搜索树"),
+            memDescPair("缓存局部性", "时间局部性与空间局部性"),
+            memDescPair("死锁四条件", "互斥/占有等待/不可剥夺/循环等待"),
+            memDescPair("NP 完全问题", "多项式时间可验证且可归约"),
+        ),
+    ),
+)
+
+private fun memoryBestKey(themeId: String): String =
+    if (themeId == "campus") "best_memory" else "best_memory_$themeId"
+
+private data class MemoryRound(val deck: List<MemCard>, val pairs: List<MemPair>)
+
+private fun buildMemoryRound(theme: MemTheme): MemoryRound {
+    val deck = ArrayList<MemCard>(16)
+    theme.emojis?.forEachIndexed { i, emoji ->
+        val face = MemFace(emoji, MemRole.EMOJI)
+        deck += MemCard(i, face)
+        deck += MemCard(i, face)
+    }
+    val chosen = if (theme.emojis != null) emptyList() else theme.pairs.shuffled().take(8)
+    chosen.forEachIndexed { i, p ->
+        deck += MemCard(i, p.a)
+        deck += MemCard(i, p.b)
+    }
+    return MemoryRound(deck.shuffled(), chosen)
+}
+
+private fun memoryPairSummary(round: MemoryRound, pairId: Int): String? {
+    val pair = round.pairs.getOrNull(pairId) ?: return null
+    return "${pair.a.text} · ${pair.b.text}"
+}
+
+/** 8 对以内：步数不超过 对数+2 为 3 星，不超过 对数+6 为 2 星。 */
+private fun memoryStars(moves: Int, pairs: Int): Int = when {
+    moves <= pairs + 2 -> 3
+    moves <= pairs + 6 -> 2
+    else -> 1
+}
+
+private val MemBlue = Color(0xFF2F6FD6)
+private val MemBlueCard = Color(0xFF4E88DB)
+private val MemBlueLight = Color(0xFF86B4F1)
+private val MemMatched = Color(0xFFF1F6FF)
+private val MemGold = Color(0xFFE8C27A)
+private val MemStar = Color(0xFFF0B94A)
 
 @Composable
 private fun MemoryGame(onBack: () -> Unit) {
@@ -1009,24 +1181,110 @@ private fun MemoryGame(onBack: () -> Unit) {
     val dark = LocalIsDarkTheme.current
     val haptics = rememberGameHaptics()
     val prefs = remember { gamePrefs(context) }
-    var deck by remember { mutableStateOf(newMemoryDeck()) }
+    val scope = rememberCoroutineScope()
+    var packs by remember { mutableStateOf(MemoryBankStore.load(context)) }
+    val allThemes = remember(packs) { MEM_THEMES + packs.map { it.toMemTheme() } }
+    var themeId by rememberSaveable { mutableStateOf(MEM_THEMES.first().id) }
+    val theme = allThemes.firstOrNull { it.id == themeId } ?: MEM_THEMES.first()
+    var roundData by remember { mutableStateOf(buildMemoryRound(theme)) }
+    val deck = roundData.deck
     var open by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var round by remember { mutableIntStateOf(0) }
     var moves by remember { mutableIntStateOf(0) }
     var seconds by remember { mutableIntStateOf(0) }
     var started by remember { mutableStateOf(false) }
-    var best by remember { mutableIntStateOf(prefs.getInt("best_memory", 0)) }
-    val won = deck.all { it.matched }
+    var lastMatched by remember { mutableStateOf<String?>(null) }
+    var best by remember { mutableIntStateOf(prefs.getInt(memoryBestKey(theme.id), 0)) }
+    var showBankSheet by remember { mutableStateOf(false) }
+    var bankBusy by remember { mutableStateOf(false) }
+    var bankMessage by remember { mutableStateOf<String?>(null) }
+    val won = deck.isNotEmpty() && deck.all { it.matched }
+    val earnedStars = if (won) memoryStars(moves, deck.size / 2) else 0
+    val restart: () -> Unit = {
+        roundData = buildMemoryRound(theme); open = emptyList(); moves = 0; seconds = 0; started = false; lastMatched = null; round++
+    }
+    val switchTheme: (MemTheme) -> Unit = { next ->
+        themeId = next.id
+        roundData = buildMemoryRound(next)
+        open = emptyList(); moves = 0; seconds = 0; started = false; lastMatched = null
+        best = prefs.getInt(memoryBestKey(next.id), 0)
+        round++
+    }
+    val applyUpdated: (List<MemoryBankPack>, MemoryBankPack) -> Unit = { next, pack ->
+        packs = next
+        showBankSheet = false
+        switchTheme(pack.toMemTheme())
+    }
+    val localPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val existing = packs
+            scope.launch {
+                bankBusy = true
+                bankMessage = null
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val fileName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        } ?: uri.lastPathSegment
+                        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            stream.reader(Charsets.UTF_8).use { MemoryBankStore.readLimited(it) }
+                        } ?: throw IllegalArgumentException("无法读取这个文件")
+                        val pack = MemoryBankStore.fromLocal(existing, fileName, raw)
+                        val next = MemoryBankStore.merge(existing, pack)
+                        MemoryBankStore.save(context, next)
+                        next to pack
+                    }
+                }
+                bankBusy = false
+                result.onSuccess { (next, pack) -> applyUpdated(next, pack) }
+                    .onFailure { bankMessage = it.message ?: "导入失败，请检查题库格式" }
+            }
+        }
+    }
+    val subscribe: (String) -> Unit = { rawUrl ->
+        val url = rawUrl.trim()
+        if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
+            bankMessage = "链接需以 http:// 或 https:// 开头"
+        } else {
+            val existing = packs
+            scope.launch {
+                bankBusy = true
+                bankMessage = null
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val raw = MemoryBankStore.fetch(url)
+                        val pack = MemoryBankStore.fromOnline(existing, url, raw)
+                        val next = MemoryBankStore.merge(existing, pack)
+                        MemoryBankStore.save(context, next)
+                        next to pack
+                    }
+                }
+                bankBusy = false
+                result.onSuccess { (next, pack) -> applyUpdated(next, pack) }
+                    .onFailure { bankMessage = "订阅失败：${it.message ?: "请检查链接和题库格式"}" }
+            }
+        }
+    }
+    val deletePack: (MemoryBankPack) -> Unit = { pack ->
+        val next = packs.filterNot { it.id == pack.id }
+        MemoryBankStore.save(context, next)
+        packs = next
+        if (themeId == pack.id) switchTheme(MEM_THEMES.first())
+    }
     LaunchedEffect(started, won) {
         while (started && !won) { delay(1000); seconds++ }
     }
     LaunchedEffect(open) {
         if (open.size == 2) {
             val (a, b) = open
-            delay(650)
-            val match = deck[a].emoji == deck[b].emoji
+            val pairId = deck[a].pair
+            val match = pairId == deck[b].pair
+            // 配对快判；错配多停一会儿，给足记忆时间
+            delay(if (match) 260 else 850)
             if (match) {
                 GameSound.play(Sfx.COIN, 0.55f)
                 haptics.tick()
+                lastMatched = memoryPairSummary(roundData, pairId)
             } else {
                 GameSound.play(Sfx.TICK, 0.25f, 0.8f)
             }
@@ -1042,59 +1300,547 @@ private fun MemoryGame(onBack: () -> Unit) {
     LaunchedEffect(won) {
         if (won && moves > 0 && (best == 0 || moves < best)) {
             best = moves
-            prefs.edit().putInt("best_memory", best).apply()
+            prefs.edit().putInt(memoryBestKey(theme.id), best).apply()
         }
         if (won) {
             GameSound.play(Sfx.TADA, 0.8f)
             haptics.success()
         }
     }
-    GameShell("记忆翻牌", onBack, "翻开两张相同图案就配对，步数越少越好",
-        trailing = { TextButton({
-            deck = newMemoryDeck(); open = emptyList(); moves = 0; seconds = 0; started = false
-        }) { Text("重开") } }) {
+    GameShell("记忆翻牌", onBack, "",
+        trailing = { TextButton(onClick = restart) {
+            Text("重开", color = MemBlue, fontWeight = FontWeight.SemiBold)
+        } }) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            allThemes.forEach { item ->
+                val selected = item.id == theme.id
+                Surface(
+                    onClick = { if (!selected) switchTheme(item) },
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) item.accent else if (dark) Color(0xFF1B2638) else Color.White,
+                    border = BorderStroke(1.dp, if (selected) item.accent else if (dark) Color(0xFF2C3E5A) else Color(0xFFDCE6F5)),
+                    shadowElevation = if (selected) 0.dp else 1.dp,
+                ) {
+                    Text(
+                        item.label,
+                        Modifier.widthIn(max = 140.dp).padding(horizontal = 13.dp, vertical = 7.dp),
+                        color = if (selected) Color.White else if (dark) Color(0xFFBBD8FF) else Color(0xFF42566F),
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Surface(
+                onClick = { bankMessage = null; showBankSheet = true },
+                shape = RoundedCornerShape(50),
+                color = if (dark) Color(0xFF1B2638) else Color.White,
+                border = BorderStroke(1.dp, if (dark) Color(0xFF2C3E5A) else Color(0xFFC9D9F3)),
+                shadowElevation = 1.dp,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = if (dark) Color(0xFFBBD8FF) else MemBlue, modifier = Modifier.size(15.dp))
+                    Text("题库", color = if (dark) Color(0xFFBBD8FF) else MemBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatChip("步数", moves.toString(), Modifier.weight(1f))
             StatChip("用时", "${seconds}s", Modifier.weight(1f))
             StatChip("最少", if (best > 0) "${best}步" else "-", Modifier.weight(1f))
         }
         if (won) {
-            Surface(shape = RoundedCornerShape(16.dp), color = if (dark) Color(0xFF203044) else Color(0xFFEAF3FF)) {
-                Text("全部配对完成！用了 $moves 步、$seconds 秒。", Modifier.fillMaxWidth().padding(12.dp), color = if (dark) Color(0xFFB9D8FF) else XiaouInk, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (dark) Color(0xFF1C2D4A) else lerp(Color.White, theme.accent, 0.07f),
+                border = BorderStroke(1.dp, if (dark) Color(0xFF2E4B7A) else theme.accent.copy(alpha = 0.28f)),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MemoryStarRow(earnedStars)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "全部配对完成",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            color = if (dark) Color(0xFFBBD8FF) else lerp(theme.accent, Color.Black, 0.22f),
+                        )
+                        Text(
+                            "$moves 步 · ${seconds} 秒",
+                            fontSize = 11.sp,
+                            color = if (dark) Color(0xFF9DB7DA) else Color(0xFF74839B),
+                        )
+                    }
+                    Button(
+                        onClick = restart,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = Color.White),
+                    ) { Text("再来一局", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        } else {
+            lastMatched?.let { summary ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (dark) Color(0xFF1C2D4A) else lerp(Color.White, theme.accent, 0.08f),
+                    border = BorderStroke(1.dp, if (dark) Color(0xFF2E4B7A) else theme.accent.copy(alpha = 0.24f)),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Text("已配对", fontSize = 11.sp, color = if (dark) Color(0xFF9DB7DA) else Color(0xFF74839B))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            summary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (dark) Color(0xFFBBD8FF) else Color(0xFF22406E),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (r in 0 until 4) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (c in 0 until 4) {
-                        val index = r * 4 + c
-                        val card = deck[index]
-                        val shown = card.matched || card.flipped || index in open
-                        Surface(
-                            onClick = {
-                                if (!won && index !in open && open.size < 2 && !card.matched) {
-                                    if (!started) started = true
-                                    val next = open + index
-                                    open = next
-                                    GameSound.play(Sfx.TICK, 0.4f)
-                                    haptics.lowTick()
-                                    if (next.size == 2) moves++
-                                }
-                            },
-                            modifier = Modifier.weight(1f).aspectRatio(0.86f),
-                            shape = RoundedCornerShape(16.dp),
-                            color = when {
-                                card.matched -> if (dark) Color(0xFF223247) else Color(0xFFE3EEFB)
-                                shown -> if (dark) Color(0xFF1B2029) else Color.White
-                                else -> if (dark) Color(0xFF2A3749) else Color(0xFFB9CBE0)
-                            },
-                            border = BorderStroke(1.dp, if (shown) {
-                                if (dark) Color(0xFF355178) else Color(0xFFD3DFEE)
-                            } else Color.Transparent),
+        key(round, theme.id) {
+            val cardCount = deck.size
+            val columns = 4
+            val rows = (cardCount + columns - 1) / columns
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (r in 0 until rows) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (c in 0 until columns) {
+                            val index = r * columns + c
+                            if (index < cardCount) {
+                                val card = deck[index]
+                                MemoryCardFace(
+                                    index = index,
+                                    face = card.face,
+                                    accent = theme.accent,
+                                    matched = card.matched,
+                                    open = card.flipped || index in open,
+                                    onClick = {
+                                        if (!won && index !in open && open.size < 2 && !card.matched) {
+                                            if (!started) started = true
+                                            val next = open + index
+                                            open = next
+                                            GameSound.play(Sfx.TICK, 0.4f)
+                                            haptics.lowTick()
+                                            if (next.size == 2) moves++
+                                        }
+                                    },
+                                )
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showBankSheet) {
+        MemoryBankSheet(
+            packs = packs,
+            busy = bankBusy,
+            message = bankMessage,
+            onDismiss = { showBankSheet = false },
+            onImportLocal = { localPicker.launch(arrayOf("*/*")) },
+            onSubscribe = subscribe,
+            onRefresh = { pack -> pack.sourceUrl?.let(subscribe) },
+            onSelect = { pack -> showBankSheet = false; switchTheme(pack.toMemTheme()) },
+            onDelete = deletePack,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MemoryBankSheet(
+    packs: List<MemoryBankPack>,
+    busy: Boolean,
+    message: String?,
+    onDismiss: () -> Unit,
+    onImportLocal: () -> Unit,
+    onSubscribe: (String) -> Unit,
+    onRefresh: (MemoryBankPack) -> Unit,
+    onSelect: (MemoryBankPack) -> Unit,
+    onDelete: (MemoryBankPack) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var url by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<MemoryBankPack?>(null) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(start = 18.dp, end = 18.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("记忆题库", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                "本地文件导入后离线可玩；在线链接可随时更新。每局随机抽 8 对。",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            message?.let {
+                Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+            }
+            OutlinedButton(
+                onClick = onImportLocal,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("导入本地题库（txt / csv / json）") }
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("在线题库 JSON 链接") },
+                placeholder = { Text("https://example.com/bank.json") },
+                shape = RoundedCornerShape(14.dp),
+            )
+            Button(
+                onClick = { onSubscribe(url) },
+                enabled = !busy && url.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = LocalContentColor.current,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (busy) "拉取中…" else "订阅 / 更新")
+            }
+            Text(
+                "格式：每行「正面|背面」或「正面,背面」，至少 4 组；JSON 用 {\"name\":\"名称\",\"pairs\":[[\"正面\",\"背面\"]]}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "已有自定义题库",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (packs.isEmpty()) {
+                Text("还没有导入或订阅题库", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                packs.forEach { pack ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                if (shown) Text(card.emoji, fontSize = 30.sp)
-                                else Icon(Icons.Rounded.Style, null, tint = if (dark) Color(0xFFB9D8FF).copy(alpha = 0.78f) else Color(0xFF1F3B63).copy(alpha = 0.68f), modifier = Modifier.size(24.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    pack.name,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${pack.pairs.size} 对 · ${if (pack.sourceUrl == null) "本地" else "在线"}",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(
+                                onClick = { onSelect(pack) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            ) { Text("使用", fontSize = 12.sp) }
+                            if (pack.sourceUrl != null) {
+                                TextButton(
+                                    onClick = { onRefresh(pack) },
+                                    enabled = !busy,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) { Text("更新", fontSize = 12.sp) }
+                            }
+                            TextButton(
+                                onClick = { pendingDelete = pack },
+                                enabled = !busy,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            ) { Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    pendingDelete?.let { pack ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除「${pack.name}」？") },
+            text = { Text("只删除导入的题库，不影响内置学科。") },
+            confirmButton = {
+                TextButton(onClick = { onDelete(pack); pendingDelete = null }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
+        )
+    }
+}
+
+/** 结算三星：逐颗弹出，参考 sromku/memory-game 的星级反馈。 */
+@Composable
+private fun MemoryStarRow(stars: Int) {
+    val scales = remember { List(3) { Animatable(1f) } }
+    LaunchedEffect(stars) {
+        for (i in 0 until 3) {
+            if (i < stars) scales[i].snapTo(0.35f) else scales[i].snapTo(1f)
+        }
+        for (i in 0 until 3) {
+            if (i < stars) {
+                delay(if (i == 0) 110 else 120)
+                scales[i].animateTo(1.22f, tween(150))
+                scales[i].animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 420f))
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        for (i in 0 until 3) {
+            Icon(
+                imageVector = Icons.Rounded.Star,
+                contentDescription = null,
+                tint = if (i < stars) MemStar else Color(0xFFD8E5F8),
+                modifier = Modifier.size(27.dp).graphicsLayer {
+                    scaleX = scales[i].value
+                    scaleY = scales[i].value
+                },
+            )
+        }
+    }
+}
+
+/**
+ * 单张牌：纯蓝渐变卡背（无花纹）+ 420ms 翻牌 + 配对起跳/盖勾。
+ * emoji 主题保留悬浮呼吸/轻摆，学科主题正面显示公式、名称或功能。
+ */
+@Composable
+private fun RowScope.MemoryCardFace(
+    index: Int,
+    face: MemFace,
+    accent: Color,
+    matched: Boolean,
+    open: Boolean,
+    onClick: () -> Unit,
+) {
+    val shown = matched || open
+    val rotation by animateFloatAsState(
+        targetValue = if (shown) 180f else 0f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "memCardFlip",
+    )
+    val idle = rememberInfiniteTransition(label = "memIdle")
+    val idlePhase = idle.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 2600, easing = LinearEasing)),
+        label = "memIdlePhase",
+    )
+    val phaseOffset = index * 0.17f
+    val pop = remember { Animatable(1f) }
+    val hop = remember { Animatable(0f) }
+    val hopLean = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(matched) {
+        if (matched) {
+            pop.snapTo(1f)
+            pop.animateTo(1.06f, tween(90))
+            pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f))
+        } else {
+            pop.snapTo(1f)
+        }
+    }
+    LaunchedEffect(matched) {
+        if (matched && face.role == MemRole.EMOJI) {
+            // 520ms 起跳 + 随机侧倾，落地回正
+            hopLean.floatValue = (if (Random.nextBoolean()) 1f else -1f) * (6f + Random.nextFloat() * 8f)
+            hop.snapTo(0f)
+            hop.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
+            hop.snapTo(0f)
+        } else {
+            hop.snapTo(0f)
+        }
+    }
+    val showFront = rotation > 90f
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .weight(1f)
+            .aspectRatio(0.86f)
+            .graphicsLayer {
+                rotationY = rotation
+                cameraDistance = 16f * density
+                scaleX = pop.value
+                scaleY = pop.value
+            },
+        shape = shape,
+        color = Color.Transparent,
+        border = when {
+            showFront && matched -> BorderStroke(2.dp, accent)
+            showFront && open -> BorderStroke(1.5.dp, MemGold)
+            showFront -> BorderStroke(1.dp, Color(0xFFE6ECF7))
+            else -> BorderStroke(1.dp, Color(0xFF5E8ED8))
+        },
+        shadowElevation = if (matched) 0.dp else 2.dp,
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .background(
+                    when {
+                        !showFront -> Brush.verticalGradient(listOf(MemBlueLight, MemBlueCard))
+                        matched -> Brush.verticalGradient(
+                            listOf(
+                                lerp(Color.White, accent, 0.09f),
+                                lerp(Color.White, accent, 0.05f),
+                            )
+                        )
+                        else -> Brush.verticalGradient(listOf(Color(0xFFFFFEFA), Color(0xFFFFFAF0)))
+                    }
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!showFront) {
+                // 只留一层极淡顶部光泽，无任何花纹/图案
+                Canvas(Modifier.matchParentSize()) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.11f), Color.Transparent),
+                            startY = 0f,
+                            endY = size.height * 0.45f,
+                        )
+                    )
+                }
+            } else {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer { rotationY = 180f },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (face.role == MemRole.EMOJI) {
+                        // 图标底部柔和落影，让立体图标像站在牌面上
+                        Canvas(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 9.dp)
+                                .fillMaxWidth(0.50f)
+                                .height(14.dp)
+                        ) {
+                            drawOval(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0x244E88DB), Color.Transparent),
+                                )
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(8.dp)
+                                .graphicsLayer {
+                                    val hopP = hop.value
+                                    val p = (idlePhase.value + phaseOffset) % 1f
+                                    val arc = sin(hopP * PI).toFloat()
+                                    if (arc > 0f) {
+                                        scaleX = 1f - 0.06f * arc
+                                        scaleY = 1f + 0.10f * arc
+                                        rotationZ = hopLean.floatValue * arc
+                                        translationY = -arc * size.height * 0.20f
+                                    } else {
+                                        val breath = sin(p * 2f * PI).toFloat()
+                                        scaleX = 1f - 0.018f * breath
+                                        scaleY = 1f + 0.028f * breath
+                                        rotationZ = 2.2f * sin(p * 2f * PI + 1f).toFloat()
+                                        translationY = 0f
+                                    }
+                                    transformOrigin = TransformOrigin(0.5f, 0.82f)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(face.text, fontSize = 32.sp)
+                        }
+                    } else {
+                        Text(
+                            text = face.text,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp),
+                            color = if (face.role == MemRole.DESC) Color(0xFF3F526B) else Color(0xFF1E3A60),
+                            fontSize = when (face.role) {
+                                MemRole.EXPR -> when {
+                                    face.text.length <= 4 -> 22.sp
+                                    face.text.length <= 6 -> 18.sp
+                                    face.text.length <= 9 -> 15.sp
+                                    face.text.length <= 14 -> 13.sp
+                                    else -> 12.sp
+                                }
+                                MemRole.TERM -> when {
+                                    face.text.length <= 3 -> 21.sp
+                                    face.text.length <= 5 -> 17.sp
+                                    else -> 14.sp
+                                }
+                                MemRole.DESC -> when {
+                                    face.text.length <= 5 -> 15.sp
+                                    face.text.length <= 7 -> 13.sp
+                                    else -> 12.sp
+                                }
+                                MemRole.EMOJI -> 32.sp
+                            },
+                            fontWeight = if (face.role == MemRole.DESC) FontWeight.Medium else FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (matched) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(18.dp)
+                                .background(accent, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Canvas(Modifier.size(11.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val sw = 1.8.dp.toPx()
+                                drawLine(Color.White, Offset(w * 0.12f, h * 0.55f), Offset(w * 0.40f, h * 0.82f), sw, StrokeCap.Round)
+                                drawLine(Color.White, Offset(w * 0.40f, h * 0.82f), Offset(w * 0.90f, h * 0.20f), sw, StrokeCap.Round)
                             }
                         }
                     }

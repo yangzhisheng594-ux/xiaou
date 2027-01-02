@@ -606,6 +606,7 @@ fun AppShell(
     val assistant = remember { AssistantState.shared(context.applicationContext as android.app.Application) }
     var showTasks by rememberSaveable { mutableStateOf(false) }
     var campusImmersive by remember { mutableStateOf(false) }
+    var yktReading by remember { mutableStateOf(false) }
     var profileAllSettingsOpen by remember { mutableStateOf(false) }
     var navDockRect by remember { mutableStateOf<Rect?>(null) }
     var assistantCoversDock by remember { mutableStateOf(false) }
@@ -633,9 +634,7 @@ fun AppShell(
             Toast.makeText(context, "没有可用浏览器，请先安装夸克或系统浏览器", Toast.LENGTH_SHORT).show()
         }
     }
-    var campusNetGateUrl by remember { mutableStateOf<String?>(null) }
-    var campusNetChecking by remember { mutableStateOf(false) }
-    val campusNetAction = remember { mutableStateOf<(() -> Unit)?>(null) }
+    var cardDialog by remember { mutableStateOf(false) }
 
     fun openResolvedUrl(url: String) {
         Log.w("CampusBrowser", "openExternal url=$url")
@@ -662,30 +661,10 @@ fun AppShell(
         }
     }
 
-    /** 仅少数确实只允许校内网直连的入口先探测；其余校内网站直接打开，登录/打不开由页面与浏览器兜底。 */
-    fun openCampusGate(url: String, onReachable: () -> Unit) {
-        campusNetGateUrl = url
-        campusNetChecking = true
-        campusNetAction.value = onReachable
-        uiScope.launch {
-            val ok = withContext(Dispatchers.IO) { campusUrlReachable(url) }
-            if (campusNetGateUrl != url) return@launch
-            campusNetChecking = false
-            if (ok) {
-                campusNetGateUrl = null
-                val action = campusNetAction.value
-                campusNetAction.value = null
-                action?.invoke()
-            }
-        }
-    }
-
-    fun openCampusIntranet(url: String) {
-        openCampusGate(url) { openResolvedUrl(url) }
-    }
-
+    // 所有网页都直接进入校园浏览器：立刻展示整屏加载动画，不再做前置连通性探测/等待网络闸门；
+    // 真打不开由浏览器页面内的网络诊断与 aTrust 提示兜底，进入路径最短。
     val openExternal: (String) -> Unit = { url ->
-        if (needsCampusIntranetUrl(url)) openCampusIntranet(url) else openResolvedUrl(url)
+        openResolvedUrl(url)
     }
     val openProactiveNotice: (ProactiveNotice) -> Unit = { notice ->
         graph.announcementStore.markRead(notice.id)
@@ -697,18 +676,14 @@ fun AppShell(
             announcementToShow = item
         }
     }
-    campusNetGateUrl?.let { gateUrl ->
-        CampusNetDialog(
-            title = campusGateTitle(gateUrl),
-            checking = campusNetChecking,
-            onDismiss = { campusNetGateUrl = null; campusNetChecking = false; campusNetAction.value = null },
-            onRetry = {
-                if (!campusNetChecking) {
-                    val action = campusNetAction.value
-                    if (action != null) openCampusGate(gateUrl, action) else openCampusIntranet(gateUrl)
-                }
+    if (cardDialog) {
+        CampusCardDialog(
+            store = graph.campusAccountStore,
+            onDismiss = { cardDialog = false },
+            onOpenWeb = {
+                cardDialog = false
+                openExternal(graph.hotUpdates.link("card", CARD_URL))
             },
-            onGuide = { campusNetGateUrl = null; campusNetChecking = false; campusNetAction.value = null; openDestination("guide") },
         )
     }
     val launchTool: (String) -> Unit = { key ->
@@ -737,7 +712,7 @@ fun AppShell(
                     }
                 }
             }
-            key == "card" -> openExternal(graph.hotUpdates.link("card", CARD_URL))
+            key == "card" -> cardDialog = true
             key == "phone" -> openExternal(graph.hotUpdates.link("phone", PHONE_URL))
             key in settings.disabledPlugins -> {
                 Toast.makeText(context, "已停用，可在插件管理中恢复", Toast.LENGTH_LONG).show()
@@ -1003,6 +978,16 @@ fun AppShell(
     } else {
         destinations.first { it.id == "home" }
     }
+    LaunchedEffect(active.id, active.label, yktOpen, openNativeId, openModuleId, pluginSettingsId, wallpaperOpen) {
+        XiaouPageTracker.page = when {
+            yktOpen -> "长江雨课堂"
+            openNativeId != null -> "内置插件：$openNativeId"
+            openModuleId != null -> "扩展模块：$openModuleId"
+            pluginSettingsId != null -> "插件设置"
+            wallpaperOpen -> "壁纸设置"
+            else -> active.label
+        }
+    }
 
     var exitArmedAt by remember { mutableLongStateOf(0L) }
     var showExitHint by remember { mutableStateOf(false) }
@@ -1196,7 +1181,7 @@ fun AppShell(
                   ) { page ->
                     Box(Modifier.fillMaxSize().padding(innerPadding)) {
                     when {
-                        page.yktOpen -> YuketangScreen { yktOpen = false }
+                        page.yktOpen -> YuketangScreen({ yktOpen = false }, onImmersiveChange = { yktReading = it })
                         page.openNativeId != null -> {
                             val plugin = nativePlugins.firstOrNull { it.id == page.openNativeId }
                             NativePluginScreen(
@@ -1279,7 +1264,7 @@ fun AppShell(
             }
             }
             } // 背景采样层只包页面内容：底栏与助手浮层留在外层，避免把遮罩/收起中的输入卡片录进底栏玻璃
-            if (!campusImmersive) {
+            if (!campusImmersive && !yktReading) {
             FloatingNav(
                 onDockBounds = { navDockRect = it },
                 slots = navSlots,
@@ -2231,54 +2216,3 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-/**
- * 只对校外直连会超时的少数内网系统做前置提示。
- * 教育教学在线、门户、选课、考试、空教室、图书馆、校车、场馆、缴费、请假报修、健康运动等均可校外直接访问。
- */
-private val campusIntranetOnlyHosts = setOf(
-    "ykt.hzau.edu.cn",     // 校园卡
-    "libroom.hzau.edu.cn", // 研讨间预约
-    "zhsa.hzau.edu.cn",    // 智慧食安
-)
-
-private fun needsCampusIntranetUrl(url: String): Boolean {
-    val uri = Uri.parse(url)
-    val scheme = uri.scheme.orEmpty().lowercase()
-    if (scheme != "http" && scheme != "https") return false
-    val host = uri.host.orEmpty().lowercase()
-    return host in campusIntranetOnlyHosts
-}
-
-private fun campusGateTitle(url: String): String {
-    val host = Uri.parse(url).host.orEmpty().lowercase()
-    return when {
-        host == "ykt.hzau.edu.cn" -> "校园卡打不开"
-        host == "portal-paas.hzau.edu.cn" -> "校园门户打不开"
-        host == "jyjx.hzau.edu.cn" -> "教育教学在线打不开"
-        host == "libseat.hzau.edu.cn" || host == "libroom.hzau.edu.cn" -> "图书馆系统打不开"
-        host == "zhcg.hzau.edu.cn" -> "场馆预约打不开"
-        host == "zizhu.hzau.edu.cn" || host == "sdgl.hzau.edu.cn" || host == "jccpay.hzau.edu.cn" -> "缴费系统打不开"
-        host == "bx.hzau.edu.cn" || host == "bkxgxt.hzau.edu.cn" -> "学工系统打不开"
-        host == "tygl.hzau.edu.cn" -> "健康运动打不开"
-        host == "car.hzau.edu.cn" || host == "bus.hzau.edu.cn" -> "校车服务打不开"
-        host == "lion.hzau.edu.cn" -> "空教室打不开"
-        else -> "校内网站打不开"
-    }
-}
-
-/** 内网入口连通性探测：能收到 HTTP 响应即视为可达；超时/连不上/403 视为校外不可达。 */
-private fun campusUrlReachable(url: String): Boolean = runCatching {
-    val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-        requestMethod = "GET"
-        connectTimeout = 3_000
-        readTimeout = 3_000
-        instanceFollowRedirects = false
-        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
-    }
-    try {
-        val code = conn.responseCode
-        code in 100..599 && code != 403
-    } finally {
-        conn.disconnect()
-    }
-}.getOrDefault(false)

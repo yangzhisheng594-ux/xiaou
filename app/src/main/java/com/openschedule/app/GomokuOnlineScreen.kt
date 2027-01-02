@@ -95,6 +95,7 @@ import com.openschedule.app.xiangqi.rules.Piece
 import com.openschedule.app.xiangqi.rules.Position
 import com.openschedule.app.xiangqi.rules.Rule
 import com.openschedule.core.ui.LocalIsDarkTheme
+import com.openschedule.core.ui.XiaouLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1257,7 +1258,11 @@ private fun EmptyLobbyCard(game: BoardOnlineGame, loading: Boolean) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GameAppIcon(game.art, size = 56.dp, shadow = false)
+            if (loading) {
+                XiaouLoader(size = 32.dp)
+            } else {
+                GameAppIcon(game.art, size = 56.dp, shadow = false)
+            }
             Text(
                 if (loading) "正在加载房间…" else "还没有空房间",
                 fontSize = 14.sp,
