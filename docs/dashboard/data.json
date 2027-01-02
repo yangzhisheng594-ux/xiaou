@@ -1,12 +1,12 @@
 {
- "generated": "2027-01-02 03:14",
+ "generated": "2027-01-02 12:06",
  "range": {
   "days": 30,
   "since": "2026-12-04"
  },
  "usage": {
   "totalDevices": 2,
-  "crashes": 109,
+  "crashes": 110,
   "daily": [
    {
     "day": "2027-01-01",
@@ -17,7 +17,7 @@
    {
     "day": "2027-01-02",
     "dau": 2,
-    "launches": 16,
+    "launches": 64,
     "activations": 1
    }
   ],
@@ -65,6 +65,22 @@
     "devices": 1
    },
    {
+    "ver": "0.1.0-alpha106-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha106-pocket",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha105-sheet",
+    "devices": 1
+   },
+   {
+    "ver": "0.1.0-alpha104-sheet",
+    "devices": 1
+   },
+   {
     "ver": "0.1.0-alpha103-sheet",
     "devices": 1
    },
@@ -97,17 +113,17 @@
    {
     "name": "tab_timetable",
     "users": 2,
-    "hits": 11
+    "hits": 30
    },
    {
     "name": "tab_settings",
     "users": 2,
-    "hits": 14
+    "hits": 24
    },
    {
     "name": "tab_home",
     "users": 2,
-    "hits": 34
+    "hits": 103
    }
   ],
   "dailyCrashes": [
@@ -126,6 +142,10 @@
    {
     "day": "2026-12-31",
     "n": 28
+   },
+   {
+    "day": "2027-01-02",
+    "n": 1
    }
   ]
  },
