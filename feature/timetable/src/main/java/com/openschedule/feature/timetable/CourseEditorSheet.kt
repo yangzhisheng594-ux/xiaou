@@ -97,13 +97,13 @@ fun CourseEditorSheet(
                     )
                 }
                 ?.takeIf { it.isNotEmpty() }
-                ?: listOf(
-                    CourseSlot(
-                        day = defaultDay,
-                        startPeriod = defaultPeriod.coerceIn(1, periodCount),
-                        endPeriod = defaultPeriod.coerceIn(1, periodCount),
-                    ),
-                ),
+                ?: run {
+                    // 默认两节连堂最常用：起点对齐到奇数小节（大节开头），结束节 = 下一节
+                    val raw = defaultPeriod.coerceIn(1, periodCount)
+                    val start = if (raw > 1 && raw % 2 == 0) raw - 1 else raw
+                    val end = if (start % 2 == 1) (start + 1).coerceAtMost(periodCount).coerceAtLeast(start) else start
+                    listOf(CourseSlot(day = defaultDay, startPeriod = start, endPeriod = end))
+                },
         )
     }
     var color by remember { mutableStateOf(normalizedColor(initial?.color ?: 0)) }

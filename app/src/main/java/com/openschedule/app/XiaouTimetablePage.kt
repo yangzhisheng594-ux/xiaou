@@ -222,6 +222,7 @@ internal fun XiaouTimetablePage(
     campusAccountStore: CampusAccountStore? = null,
     onCampusLoggedIn: () -> Unit = {},
     onCampusSyncRequested: () -> Unit = {},
+    timetableImporting: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -273,6 +274,10 @@ internal fun XiaouTimetablePage(
 
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 点课表空格「+」时记下点的是哪一天哪一大节，新建课程默认就填这一格的连堂两节
+    var editorDay by rememberSaveable { mutableIntStateOf(0) }
+    var editorPeriod by rememberSaveable { mutableIntStateOf(0) }
+    val openEditorAt: (Int, Int) -> Unit = { day, start -> editorDay = day; editorPeriod = start; editingId = null; editorOpen = true }
     var detailId by rememberSaveable(table.id) { mutableStateOf<String?>(null) }
     var loginSheetOpen by rememberSaveable { mutableStateOf(false) }
     val campusAccount = campusAccountStore?.account?.collectAsStateWithLifecycle()?.value
@@ -420,10 +425,11 @@ internal fun XiaouTimetablePage(
                             if (table.courses.isEmpty()) {
                                 EmptyTimetable(
                                     campusAuthorized = campusAuthorized,
+                                    importing = timetableImporting,
                                     onLoginOrSync = {
                                         if (campusAuthorized) onCampusSyncRequested() else loginSheetOpen = true
                                     },
-                                    onAdd = { editingId = null; editorOpen = true },
+                                    onAdd = { editingId = null; editorDay = 0; editorPeriod = 0; editorOpen = true },
                                 )
                             } else {
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFloatingNavSpace.current + 24.dp)) {
@@ -436,6 +442,7 @@ internal fun XiaouTimetablePage(
                                             table = table,
                                             week = week,
                                             onCourseClick = { course -> detailId = course.id },
+                                            onEmptyClick = { day, start -> openEditorAt(day, start) },
                                         )
                                     }
                                     Spacer(Modifier.height(12.dp))
@@ -560,20 +567,20 @@ internal fun XiaouTimetablePage(
             timetable = table,
             settings = settings,
             initial = editingId?.let { id -> table.courses.firstOrNull { it.id == id } },
-            defaultDay = selectedDayIso.coerceIn(1, 7),
-            defaultPeriod = periodHint,
-            onDismiss = { editorOpen = false; editingId = null },
+            defaultDay = if (editingId == null && editorDay in 1..7) editorDay else selectedDayIso.coerceIn(1, 7),
+            defaultPeriod = if (editingId == null && editorPeriod > 0) editorPeriod else periodHint,
+            onDismiss = { editorOpen = false; editingId = null; editorDay = 0; editorPeriod = 0 },
             onSave = { course ->
                 store.update { current ->
                     val exists = current.courses.any { it.id == course.id }
                     current.copy(courses = if (exists) current.courses.map { if (it.id == course.id) course else it } else current.courses + course)
                 }
-                editorOpen = false; editingId = null
+                editorOpen = false; editingId = null; editorDay = 0; editorPeriod = 0
             },
             onDelete = { course ->
                 store.update { current -> current.copy(courses = current.courses.filterNot { it.id == course.id }) }
                 CourseFiles.deleteAll(context, course.id)
-                editorOpen = false; editingId = null
+                editorOpen = false; editingId = null; editorDay = 0; editorPeriod = 0
             },
         )
     }
@@ -701,6 +708,7 @@ private fun WeekdayStrip(week: Int, monday: LocalDate, selectedDayIso: Int, toda
 @Composable
 private fun EmptyTimetable(
     campusAuthorized: Boolean,
+    importing: Boolean,
     onLoginOrSync: () -> Unit,
     onAdd: () -> Unit,
 ) {
@@ -714,8 +722,8 @@ private fun EmptyTimetable(
         Text("还没有课程", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(6.dp))
         Text(
-            if (campusAuthorized) "已登录教务，直接同步课程和考试；也可以手动添加"
-            else "登录教务可自动导入课程和考试；没有学号/密码也可以手动添加",
+            if (campusAuthorized) "点一下直接导入教务课表，连堂两节自动并成一大节"
+            else "点一下导入教务课表（首次需登录学号密码）；也可以手动添加",
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -723,12 +731,17 @@ private fun EmptyTimetable(
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = onLoginOrSync,
+            enabled = !importing,
             shape = CircleShape,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
-            Icon(Icons.Rounded.School, null, Modifier.size(18.dp))
+            if (importing) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            } else {
+                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+            }
             Spacer(Modifier.width(6.dp))
-            Text(if (campusAuthorized) "从教务同步课表" else "登录教务导入课表", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (importing) "正在导入课表…" else "可以导入课表", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
@@ -744,17 +757,24 @@ private fun EmptyTimetable(
 }
 
 @Composable
-private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> Unit) {
+private fun WeekCanvas(
+    table: Timetable,
+    week: Int,
+    onCourseClick: (Course) -> Unit,
+    onEmptyClick: (day: Int, startPeriod: Int) -> Unit = { _, _ -> },
+) {
     val periods = table.periods
     val ink = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val rowHeight = 58.dp
+    // 大节视图：每 2 小节并成一大节（1-2、3-4…），6 行一屏放下，贴合教务连堂排课
+    val bigCount = (periods.size + 1) / 2
+    val rowHeight = 84.dp
     val timeColWidth = 44.dp
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
     Box(
-        Modifier.fillMaxWidth().height(rowHeight * periods.size).drawBehind {
+        Modifier.fillMaxWidth().height(rowHeight * bigCount).drawBehind {
             val rh = rowHeight.toPx(); val tw = timeColWidth.toPx(); val laneW = (size.width - tw) / 7f
-            for (i in 0..periods.size) drawLine(lineColor, Offset(0f, i * rh), Offset(size.width, i * rh), 1.dp.toPx())
+            for (i in 0..bigCount) drawLine(lineColor, Offset(0f, i * rh), Offset(size.width, i * rh), 1.dp.toPx())
             for (i in 0..7) {
                 val x = tw + i * laneW
                 drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
@@ -763,15 +783,17 @@ private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> U
     ) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(timeColWidth).fillMaxHeight()) {
-                periods.forEach { p ->
+                for (big in 0 until bigCount) {
+                    val first = periods.getOrNull(big * 2)
+                    val last = periods.getOrNull(big * 2 + 1) ?: first
                     Column(
                         Modifier.fillMaxWidth().height(rowHeight),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text("${p.index}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.78f), lineHeight = 15.sp)
-                        Text(p.start, fontSize = 10.sp, color = muted.copy(alpha = 0.86f), lineHeight = 11.sp)
-                        Text(p.end, fontSize = 10.sp, color = muted.copy(alpha = 0.86f), lineHeight = 11.sp)
+                        Text("${big + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.78f), lineHeight = 15.sp)
+                        Text(first?.start.orEmpty(), fontSize = 10.sp, color = muted.copy(alpha = 0.86f), lineHeight = 11.sp)
+                        Text(last?.end.orEmpty(), fontSize = 10.sp, color = muted.copy(alpha = 0.86f), lineHeight = 11.sp)
                     }
                 }
             }
@@ -779,11 +801,31 @@ private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> U
                 val blocks = remember(table.courses, week, day) { layoutTimetableBlocks(table.courses, week, day) }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val laneW = maxWidth
+                    // 空格「+」：点一下直接新建课程，默认填这一大节的两小节连堂
+                    for (big in 0 until bigCount) {
+                        val from = big * 2 + 1
+                        val to = (from + 1).coerceAtMost(periods.size.coerceAtLeast(from))
+                        val taken = blocks.any { it.slot.startPeriod <= to && from <= it.slot.endPeriod }
+                        if (!taken) {
+                            Box(
+                                Modifier
+                                    .offset(y = rowHeight * big)
+                                    .width(laneW)
+                                    .height(rowHeight)
+                                    .clickable(role = Role.Button) { onEmptyClick(day, from) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Add, "在第${big + 1}大节添加课程", Modifier.size(18.dp), tint = muted.copy(alpha = 0.28f))
+                            }
+                        }
+                    }
                     blocks.forEach { block ->
                         val colors = blockColors(block.course)
                         val w = laneW / block.cols
                         val start = block.slot.startPeriod.coerceAtLeast(1)
-                        val span = (block.slot.endPeriod - start + 1).coerceAtLeast(1)
+                        val end = block.slot.endPeriod.coerceAtLeast(start)
+                        val startBig = (start - 1) / 2
+                        val span = ((end - 1) / 2 - startBig + 1).coerceAtLeast(1)
                         // 竖屏每列只有约 45dp：收紧字号换行，让课程全名和教室都能完整露出
                         val tight = w < 56.dp
                         val titleSize = if (tight) (if (span <= 1) 10.5.sp else 11.5.sp) else 12.5.sp
@@ -805,7 +847,7 @@ private fun WeekCanvas(table: Timetable, week: Int, onCourseClick: (Course) -> U
                         val locLines = if (span <= 1) 2 else 3
                         Box(
                             Modifier
-                                .offset(x = w * block.col, y = rowHeight * (start - 1))
+                                .offset(x = w * block.col, y = rowHeight * startBig)
                                 .width(w)
                                 .height(rowHeight * span - 1.dp)
                                 .padding(horizontal = 1.5.dp, vertical = 1.5.dp)
