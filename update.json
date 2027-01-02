@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha114",
-  "title": "小U 0.1.0-alpha114 · 下线失效的学校官网公告源",
-  "notes": "小U 0.1.0-alpha114 · 下线失效的学校官网公告源\n1）学校官网首页已无通知公告区，该源每次同步都解析失败，并在公告页顶弹「学校官网页面结构无法识别」；已从公告同步管线移除，公告页不再出现该提示。\n2）公告源保留：本科生院通知公告 + 小U云端 announcements.json；同步状态只反映在用源。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha114",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha114/xiaou-0.1.0-alpha114.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha114/xiaou-0.1.0-alpha114.apk",
+  "version": "0.1.0-alpha115",
+  "title": "小U 0.1.0-alpha115 · 修插件组件发布时序竞态",
+  "notes": "小U 0.1.0-alpha115 · 修插件组件发布时序竞态\n1）插件同步时先把首页组件/页面发布完，再把模块置为 Active；修掉偶发的「状态已 Active 但组件列表还空」竞态。\n2）含 alpha114：下线失效的学校官网公告源，公告页不再报结构无法识别。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha115",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha115/xiaou-0.1.0-alpha115.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha115/xiaou-0.1.0-alpha115.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha114/xiaou-0.1.0-alpha114.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha114/xiaou-0.1.0-alpha114.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha115/xiaou-0.1.0-alpha115.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha115/xiaou-0.1.0-alpha115.apk"
   ],
-  "sha256": "55effe098c3e5bc2adc437127f8bedb639fbef39ca476f86c8ee7b19ee71474d",
+  "sha256": "a617772ecbc8b172e09d1be717b8d59ef8632484e470b192604b83af59c62ce1",
   "sizeBytes": 32991235,
   "forced": false
 }
