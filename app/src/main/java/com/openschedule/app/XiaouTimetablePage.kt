@@ -434,11 +434,17 @@ internal fun XiaouTimetablePage(
                                         onCourseClick = { course -> detailId = course.id },
                                         preloadCell = preloadCell,
                                         onEmptyClick = { day, start ->
-                                            preloadCell = day to ((start - 1) / 2)
-                                            editorDay = day
-                                            editorPeriod = start
-                                            editingId = null
-                                            editorOpen = true
+                                            val cell = day to ((start - 1) / 2)
+                                            if (preloadCell == cell) {
+                                                // 再点一下灰色格才弹出填课表
+                                                editorDay = day
+                                                editorPeriod = start
+                                                editingId = null
+                                                editorOpen = true
+                                            } else {
+                                                // 第一下只把这一格变灰出「+」
+                                                preloadCell = cell
+                                            }
                                         },
                                     )
                                 }
