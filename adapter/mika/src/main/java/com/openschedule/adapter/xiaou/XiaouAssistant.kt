@@ -9,10 +9,12 @@ import com.openschedule.agent.AgentReply
 import com.wangzan101.mika.XiaouAgentBridge
 
 class XiaouAssistant : AgentAssistant {
-    override fun configureModel(context: Context, baseUrl: String, model: String, apiKey: String, vision: Boolean): Boolean =
-        XiaouAgentBridge.configureModel(context, baseUrl, model, apiKey, vision)
+    override fun configureModel(context: Context, baseUrl: String, model: String, apiKey: String, vision: Boolean, protocol: String): Boolean =
+        XiaouAgentBridge.configureModel(context, baseUrl, model, apiKey, vision, protocol)
 
     override fun conversation(context: Context): String? = XiaouAgentBridge.conversation(context)
+
+    override fun resetConversation(context: Context) = XiaouAgentBridge.resetConversation(context)
 
     override fun send(context: Context, conversationId: String, text: String): Boolean =
         XiaouAgentBridge.send(context, conversationId, text)
@@ -51,4 +53,7 @@ class XiaouAssistant : AgentAssistant {
 
     override fun installAppContext(provider: (suspend (String) -> String?)?) =
         XiaouAgentBridge.installAppContext(provider)
+
+    override fun installPromptRules(provider: (() -> String?)?) =
+        XiaouAgentBridge.installPromptRules(provider)
 }

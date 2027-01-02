@@ -3,6 +3,7 @@ package com.openschedule.app
 import android.content.Context
 import com.openschedule.BuildConfig
 import com.openschedule.adapter.xiaou.XiaouHostApplication
+import com.openschedule.adapter.xiaou.XiaouPersona
 import com.openschedule.adapter.xiaou.XiaouPlatform
 import com.openschedule.adapter.zhengfang.ZhengfangImporter
 import com.openschedule.agent.AgentHost
@@ -29,6 +30,7 @@ class OpenScheduleApp : XiaouHostApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        XiaouPersona.migrateLegacy(this)
         AgentHost.install(XiaouPlatform.create(this))
         AppLog.install(this)
         CrashReporter.install(this)

@@ -40,10 +40,21 @@ object XiaouAgentBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lives = ConcurrentHashMap<String, LiveTurn>()
 
+    @Volatile private var rulesProvider: (() -> String?)? = null
+
     /** 小U 安装自己的 App 内部信息读取器（每轮前台调用模型前实时取一次）。 */
     fun installAppContext(provider: (suspend (String) -> String?)?) {
         XiaouAppContextFeed.provider = provider
     }
+
+    /** 小U 安装校园助手的固定系统规则（身份、来源与日期要求）。 */
+    fun installPromptRules(provider: (() -> String?)?) {
+        rulesProvider = provider
+    }
+
+    /** 给小U 前台用的人格层追加的宿主规则；没装或读取失败时为 null。 */
+    internal fun promptRules(): String? =
+        runCatching { rulesProvider?.invoke() }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /** 小U 面板固定用这一条对话，重启后接着用。 */
     fun conversation(context: Context): String? {
@@ -56,15 +67,18 @@ object XiaouAgentBridge {
     }
 
     /** 把 xiaou 模型设置里填的地址/模型/密钥同步成 Mika 的主模型，Agent 才有模型可用。 */
-    fun configureModel(context: Context, baseUrl: String, model: String, apiKey: String, vision: Boolean = false): Boolean {
+    fun configureModel(
+        context: Context,
+        baseUrl: String,
+        model: String,
+        apiKey: String,
+        vision: Boolean = false,
+        protocol: String = "openai",
+    ): Boolean {
         val a = app(context) ?: return false
         val base = baseUrl.trim().trimEnd('/')
         if (base.isEmpty() || model.isBlank() || apiKey.isBlank()) return false
-        val kind = when {
-            base.contains("anthropic.com") -> ProviderConfig.Kind.Anthropic
-            base.contains("generativelanguage.googleapis.com") -> ProviderConfig.Kind.Gemini
-            else -> ProviderConfig.Kind.OpenAiCompat
-        }
+        val kind = providerKind(protocol, base)
         val store = a.providers
         val provider = store.connect(
             name = "小U",
@@ -78,6 +92,30 @@ object XiaouAgentBridge {
         )
         val caps = Capabilities(toolCalls = true, vision = vision, contextTokens = 64_000, reasoning = false)
         return store.use(ModelRole.Main, provider.id, model, caps)
+    }
+
+    /** 以小U 设置里选的协议为准；旧调用方没传协议时才按地址猜。 */
+    internal fun providerKind(protocol: String, baseUrl: String): ProviderConfig.Kind = when (protocol.trim().lowercase()) {
+        "claude", "anthropic" -> ProviderConfig.Kind.Anthropic
+        "gemini" -> ProviderConfig.Kind.Gemini
+        "openai" -> ProviderConfig.Kind.OpenAiCompat
+        else -> when {
+            baseUrl.contains("anthropic.com", ignoreCase = true) -> ProviderConfig.Kind.Anthropic
+            baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) -> ProviderConfig.Kind.Gemini
+            else -> ProviderConfig.Kind.OpenAiCompat
+        }
+    }
+
+    /** 清空小U 当前这条前台对话：丢掉旧对话编号并删除旧记录，下一轮从全新上下文开始。 */
+    fun resetConversation(context: Context) {
+        val a = app(context) ?: return
+        val prefs = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = prefs.getString(KEY_CONVERSATION, null)
+        prefs.edit().remove(KEY_CONVERSATION).apply()
+        if (!old.isNullOrBlank()) {
+            lives.remove(old)
+            runCatching { a.conversations.delete(old) }
+        }
     }
 
     fun turns(context: Context, conversationId: String): List<Turn> {

@@ -79,4 +79,24 @@ class CampusAssistantTest {
         assertEquals("ok", AssistantApi.decode(Provider.GEMINI, """{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}"""))
         assertThrows(ChatProblem::class.java) { AssistantApi.decode(Provider.CLAUDE, """{"content":[]}""") }
     }
+
+    @Test fun sharedRulesKeepCampusIdentityAndFactBoundary() {
+        val rules = xiaouAssistantRules(java.time.LocalDate.of(2027, 1, 2))
+        assertTrue(rules.contains("华中农业大学"))
+        assertTrue(rules.contains("2027-01-02"))
+        assertTrue(rules.contains("来源"))
+        assertTrue(rules.contains("待核实"))
+        assertTrue(rules.contains("不能捏造"))
+    }
+
+    @Test fun preferenceBlockKeepsLatestTenAndSkipsEmptyNotes() {
+        assertEquals("", preferenceBlock(emptyList()))
+        assertEquals("", preferenceBlock(listOf(" ", "")))
+        val block = preferenceBlock((1..12).map { "偏好$it" })
+        assertTrue(block.contains("偏好3"))
+        assertTrue(block.contains("偏好12"))
+        assertFalse(block.contains("偏好1\n"))
+        assertFalse(block.contains("偏好2\n"))
+        assertEquals(10, block.lines().count { it.startsWith("· ") })
+    }
 }

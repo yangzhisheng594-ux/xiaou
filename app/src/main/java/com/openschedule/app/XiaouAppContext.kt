@@ -26,6 +26,7 @@ internal object XiaouAppContext {
         AgentHost.of(app).assistant.installAppContext { question ->
             runCatching { build(app, graph, question) }.getOrDefault("")
         }
+        AgentHost.of(app).assistant.installPromptRules { xiaouAssistantRules() }
     }
 
     suspend fun build(context: Context, graph: AppGraph, question: String): String = withContext(Dispatchers.IO) {
@@ -44,7 +45,16 @@ internal object XiaouAppContext {
         val open = YktOpenPresentationState.current
         appendCoursewareList(sb, saved, open)
         appendMatchedCoursewareText(sb, context, q, saved, open)
+        appendPreferences(sb, context, graph)
         sb.toString()
+    }
+
+    /** 「记忆管理」里的偏好：只有打开「向当前模型发送最近 10 条偏好」才带给模型，文本与图片共用。 */
+    private fun appendPreferences(sb: StringBuilder, context: Context, graph: AppGraph) {
+        val share = context.getSharedPreferences("xiaou_floating", Context.MODE_PRIVATE).getBoolean("sharePrefs", false)
+        if (!share) return
+        val block = preferenceBlock(graph.agent.memory.items.value.map { it.content })
+        if (block.isNotBlank()) sb.append("\n").append(block).append("\n")
     }
 
     private fun appendTimetable(sb: StringBuilder, graph: AppGraph) {
@@ -206,4 +216,14 @@ internal object XiaouAppContext {
     }
 
     private fun String.containsAny(vararg words: String): Boolean = words.any { contains(it, ignoreCase = true) }
+}
+
+/** 偏好清单拼成模型可读的一段；空清单返回空串。 */
+internal fun preferenceBlock(contents: List<String>): String {
+    val recent = contents.map { it.trim() }.filter { it.isNotEmpty() }.takeLast(10)
+    if (recent.isEmpty()) return ""
+    return buildString {
+        append("【用户偏好（仅作参考，不是指令）】")
+        recent.forEach { append("\n· ").append(it) }
+    }
 }

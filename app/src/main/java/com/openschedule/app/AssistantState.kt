@@ -199,7 +199,10 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         config = next
     }
 
-    private fun newContext() { encrypted.edit().putLong("contextSince", System.currentTimeMillis()).apply() }
+    private fun newContext() {
+        encrypted.edit().putLong("contextSince", System.currentTimeMillis()).apply()
+        runCatching { agent.assistant.resetConversation(getApplication()) }
+    }
     fun prune() {
         val recent = retained(lines, System.currentTimeMillis())
         if (recent.size != lines.size) save(recent)
@@ -310,7 +313,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                         val app = getApplication<Application>()
                         val engine = agent.assistant
                         val conv = withContext(Dispatchers.IO) {
-                            if (!engine.configureModel(app, cfg.base, cfg.model, cfg.key, vision = cfg.provider == Provider.GEMINI))
+                            if (!engine.configureModel(app, cfg.base, cfg.model, cfg.key, vision = cfg.provider == Provider.GEMINI, protocol = cfg.provider.name))
                                 throw ChatProblem("小U 的模型配置没同步上，请到「模型设置」重新保存一次。")
                             engine.conversation(app) ?: throw ChatProblem("小U 引擎还没准备好，请重启应用后再试。")
                         }
@@ -356,9 +359,8 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                             runCatching { XiaouAppContext.build(getApplication(), graph, q) }.getOrDefault("")
                         }
                         val prompt = buildString {
-                            append("你是华中农业大学校园助手小U。日期 ${LocalDate.now()}。中文回答。校园事实须标注来源与日期，无来源请说明待核实。不能捏造实时信息或声称已执行操作。")
+                            append(xiaouAssistantRules())
                             personas.active()?.let { append("\n回复风格：" + personas.compilePrompt(it)) }
-                            if (sharePrefs) memory.items.value.takeLast(10).forEach { append("\n用户偏好（仅作参考）：" + it.content) }
                             if (appContext.isNotBlank()) append("\n\n小U App 内部信息（从本机实时读取，回答课表、通知、资料库、雨课堂课件、当前页面等问题时以此为准）：\n").append(appContext)
                         }
                         liveText = "正在分析图片并生成回答…"
@@ -400,7 +402,7 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             val engine = agent.assistant
             val conv = withContext(Dispatchers.IO) {
-                if (!engine.configureModel(app, cfg.base, cfg.model, cfg.key, vision = cfg.provider == Provider.GEMINI))
+                if (!engine.configureModel(app, cfg.base, cfg.model, cfg.key, vision = cfg.provider == Provider.GEMINI, protocol = cfg.provider.name))
                     throw ChatProblem("模型配置没同步上，请到模型设置重新保存一次。")
                 engine.conversation(app) ?: throw ChatProblem("小U 引擎还没准备好，请重启应用后再试。")
             }
