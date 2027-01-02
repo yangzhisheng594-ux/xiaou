@@ -179,7 +179,12 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
     }
     val openOnline: (() -> Unit)? = if (GameCloud.enabled) ({ online = true }) else null
 
-    GameShell("五子棋", onBack) {
+    BoardGameScaffold(
+        title = "五子棋",
+        onBack = onBack,
+        accent = BoardUiBlue,
+        background = Brush.verticalGradient(listOf(Color(0xFFDDF2FF), Color(0xFFF4FBFF), Color(0xFFFFF4DF))),
+    ) {
         BoardControlBar(
             aiMode = aiMode,
             online = false,
@@ -228,10 +233,15 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
             },
             statusColor = if (outcome != GomokuOutcome.ONGOING) BoardUiBlue else null,
         )
-        BoardFrame {
+        BoardFrame(
+            accent = BoardUiBlue,
+            rimTop = Color(0xFFD9A35C),
+            rimBottom = Color(0xFFB47835),
+            fieldTop = Color(0xFFF8DFA9),
+            fieldBottom = Color(0xFFE6BC75),
+        ) {
             Canvas(
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFFE2C88F))
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(21.dp))
                     .pointerInput(aiMode, outcome, thinking, turn, version) {
                         detectTapGestures { offset ->
                             if (outcome == GomokuOutcome.ONGOING && !thinking && !(aiMode && turn == GOMOKU_SJTU)) {
@@ -295,7 +305,7 @@ internal fun GomokuGameScreen(onBack: () -> Unit) {
                 Modifier.weight(1f),
                 enabled = !thinking && board.moveCount() > 0 && outcome == GomokuOutcome.ONGOING,
             )
-            BoardActionButton("重开", { reset() }, Modifier.weight(1f), primary = true)
+            BoardActionButton("重开", { reset() }, Modifier.weight(1f), accent = BoardUiBlue, primary = true)
         }
     }
     if (showRules) {

@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -166,11 +167,18 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
     }
     val resultSubtitle = over?.let { endReasonLabel(it.reason) }.orEmpty()
     val openOnline: (() -> Unit)? = if (GameCloud.enabled) ({ online = true }) else null
+    val xqAccent = Color(0xFFD8432F)
 
-    GameShell("中国象棋", onBack) {
+    BoardGameScaffold(
+        title = "中国象棋",
+        onBack = onBack,
+        accent = xqAccent,
+        background = Brush.verticalGradient(listOf(Color(0xFFFFE6D6), Color(0xFFFFF4E9), Color(0xFFFFE5E1))),
+    ) {
         BoardControlBar(
             aiMode = aiMode,
             online = false,
+            accent = xqAccent,
             onSelectAi = { if (!aiMode) { aiMode = true; reset() } },
             onSelectLocal = { if (aiMode) { aiMode = false; reset() } },
             onSelectOnline = openOnline,
@@ -181,6 +189,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                     BoardDifficultyRow(
                         labels = levels.map { it.label },
                         selectedIndex = levels.indexOf(difficulty),
+                        accent = xqAccent,
                         onSelect = { index ->
                             val level = levels[index]
                             if (difficulty != level) {
@@ -197,7 +206,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 BoardPlayer(
                     title = if (aiMode) "你" else "红方",
                     badge = "红",
-                    badgeColor = Color(0xFFC73A32),
+                    badgeColor = xqAccent,
                     active = playing && !thinking && snap.sideToMove == Side.RED,
                 ),
                 BoardPlayer(
@@ -212,16 +221,22 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 append("剩 ").append(remainingPieces)
                 if (aiMode) append(" · 胜 ").append(wins)
             },
+            accent = xqAccent,
             statusColor = when {
-                over != null -> BoardUiBlue
+                over != null -> xqAccent
                 snap.inCheck && playing -> Color(0xFFC73A32)
                 else -> null
             },
         )
-        BoardFrame {
+        BoardFrame(
+            accent = xqAccent,
+            rimTop = Color(0xFFD4A05B),
+            rimBottom = Color(0xFFA66A2E),
+            fieldTop = Color(0xFFF8E2B5),
+            fieldBottom = Color(0xFFEBC784),
+        ) {
             Canvas(
-                Modifier.fillMaxWidth().aspectRatio(0.9f).clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFFF1D9A8))
+                Modifier.fillMaxWidth().aspectRatio(0.9f).clip(RoundedCornerShape(21.dp))
                     .pointerInput(version, selected, targets, canInteract) {
                         detectTapGestures { offset ->
                             if (!canInteract) return@detectTapGestures
@@ -382,7 +397,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 enabled = playing,
                 danger = true,
             )
-            BoardActionButton("重开", { reset() }, Modifier.weight(1f), primary = true)
+            BoardActionButton("重开", { reset() }, Modifier.weight(1f), accent = xqAccent, primary = true)
         }
     }
     if (showRules) {
@@ -395,6 +410,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
                 "将死或困毙对方获胜；长将、长捉等按规则判负，六十回合无吃子和棋。",
                 "人机对战你执红先手，小U 执黑；终局后可选「再来一盘」或「退出游戏」。",
             ),
+            accent = xqAccent,
             onDismiss = { showRules = false },
         )
     }
@@ -402,6 +418,7 @@ internal fun XiangqiGameScreen(onBack: () -> Unit) {
         BoardResultDialog(
             title = resultTitle,
             subtitle = resultSubtitle,
+            accent = xqAccent,
             onReplay = { reset() },
             onExit = onBack,
         )

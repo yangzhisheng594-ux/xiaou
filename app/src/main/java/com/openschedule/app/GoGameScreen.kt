@@ -184,11 +184,18 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         else -> ""
     }
     val openOnline: (() -> Unit)? = if (GameCloud.enabled) ({ online = true }) else null
+    val goAccent = Color(0xFF4557DC)
 
-    GameShell("围棋 · 9 路", onBack) {
+    BoardGameScaffold(
+        title = "围棋 · 9 路",
+        onBack = onBack,
+        accent = goAccent,
+        background = Brush.verticalGradient(listOf(Color(0xFFE3ECFF), Color(0xFFF4F7FF), Color(0xFFFFF2E6))),
+    ) {
         BoardControlBar(
             aiMode = aiMode,
             online = false,
+            accent = goAccent,
             onSelectAi = { if (!aiMode) { aiMode = true; reset() } },
             onSelectLocal = { if (aiMode) { aiMode = false; reset() } },
             onSelectOnline = openOnline,
@@ -199,6 +206,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                     BoardDifficultyRow(
                         labels = levels.map { it.label },
                         selectedIndex = levels.indexOf(difficulty),
+                        accent = goAccent,
                         onSelect = { index ->
                             val level = levels[index]
                             if (difficulty != level) {
@@ -229,17 +237,22 @@ internal fun GoGameScreen(onBack: () -> Unit) {
             ),
             status = statusText,
             stat = if (aiMode) "胜 $wins · $phaseLabel" else phaseLabel,
-            accent = BoardUiBlue,
+            accent = goAccent,
             statusColor = when {
                 rejection != null && phase == GoPhase.PLAYING -> Color(0xFFC73A32)
-                phase == GoPhase.FINISHED -> BoardUiBlue
+                phase == GoPhase.FINISHED -> goAccent
                 else -> null
             },
         )
-        BoardFrame {
+        BoardFrame(
+            accent = goAccent,
+            rimTop = Color(0xFFC98B46),
+            rimBottom = Color(0xFF9F6629),
+            fieldTop = Color(0xFFF2D49A),
+            fieldBottom = Color(0xFFDCAE68),
+        ) {
             Canvas(
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFFD9B87C))
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(21.dp))
                     .pointerInput(phase, version, canTapBoard) {
                         detectTapGestures { offset ->
                             if (canTapBoard) {
@@ -322,6 +335,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                         GameSound.play(Sfx.SWISH, 0.45f)
                     },
                     Modifier.weight(1f),
+                    accent = goAccent,
                     enabled = canPlay,
                     primary = true,
                 )
@@ -354,6 +368,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                     "确认数子",
                     { state.confirmScore(); version++ },
                     Modifier.weight(2f),
+                    accent = goAccent,
                     primary = true,
                 )
                 BoardActionButton("重开", { reset() }, Modifier.weight(1f))
@@ -371,6 +386,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
                 "中国规则数子，黑贴 3.75 子，子数多者获胜。",
                 "人机对战你执黑先手，小U 执白；终局后可选「再来一盘」或「退出游戏」。",
             ),
+            accent = goAccent,
             onDismiss = { showRules = false },
         )
     }
@@ -378,6 +394,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         BoardResultDialog(
             title = resultTitle,
             subtitle = resultSubtitle,
+            accent = goAccent,
             onReplay = { reset() },
             onExit = onBack,
         )

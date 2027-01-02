@@ -1,16 +1,20 @@
 package com.openschedule.app
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Star
@@ -29,6 +34,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -37,15 +46,79 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.openschedule.core.ui.LocalIsDarkTheme
 
 internal val BoardUiBlue = Color(0xFF2F6FD6)
-private val BoardUiInk = Color(0xFF1E3A60)
-private val BoardUiMuted = Color(0xFF6B7F99)
-private val BoardUiTrackLight = Color(0xFFF0F5FD)
-private val BoardUiTrackDark = Color(0xFF0F1B2E)
+private val BoardUiInk = Color(0xFF1B2C4D)
+private val BoardUiMuted = Color(0xFF5F7390)
 
-/** 棋类顶部操作条：模式切换 + 规则入口（规则藏进弹窗），难度放下面一行。 */
+/** 棋类统一沉浸式页面：主题渐变背景 + 软装饰光斑 + 顶部返回/标题/音效。 */
+@Composable
+internal fun BoardGameScaffold(
+    title: String,
+    onBack: () -> Unit,
+    accent: Color = BoardUiBlue,
+    background: Brush,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box(Modifier.fillMaxSize().background(background)) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(
+                color = accent.copy(alpha = 0.085f),
+                radius = size.width * 0.62f,
+                center = Offset(size.width * 1.02f, size.height * 0.06f),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.36f),
+                radius = size.width * 0.52f,
+                center = Offset(size.width * -0.06f, size.height * 0.72f),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.22f),
+                radius = size.width * 0.32f,
+                center = Offset(size.width * 0.92f, size.height * 0.54f),
+            )
+        }
+        Column(
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 130.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    onClick = onBack,
+                    modifier = Modifier.size(42.dp),
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.84f),
+                    border = BorderStroke(1.dp, Color.White),
+                    shadowElevation = 3.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.ChevronLeft,
+                            contentDescription = "返回",
+                            tint = accent,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    color = BoardUiInk,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                GameSoundToggleButton()
+            }
+            content()
+        }
+    }
+}
+
+/** 棋类顶部浮动操作条：白色胶囊模式切换 + 旁边独立的“规则”按钮，不再套大卡片。 */
 @Composable
 internal fun BoardControlBar(
     aiMode: Boolean,
@@ -57,26 +130,23 @@ internal fun BoardControlBar(
     onRulesClick: () -> Unit,
     difficultySlot: (@Composable () -> Unit)? = null,
 ) {
-    val dark = LocalIsDarkTheme.current
-    val surfaceColor = if (dark) Color(0xFF17243B) else Color.White
-    val outline = if (dark) Color(0xFF284168) else Color(0xFFDCE8FA)
-    val track = if (dark) BoardUiTrackDark else BoardUiTrackLight
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = surfaceColor,
-        border = BorderStroke(1.dp, outline),
-        shadowElevation = 3.dp,
-    ) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(50),
+                color = Color.White.copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, Color.White),
+                shadowElevation = 3.dp,
             ) {
                 Row(
-                    Modifier.weight(1f).background(track, RoundedCornerShape(15.dp)).padding(3.dp),
+                    Modifier.padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BoardModeTab("人机对战", aiMode && !online, accent, Modifier.weight(1f), onSelectAi)
                     BoardModeTab("双人同屏", !aiMode && !online, accent, Modifier.weight(1f), onSelectLocal)
@@ -84,25 +154,26 @@ internal fun BoardControlBar(
                         BoardModeTab("联机对战", online, accent, Modifier.weight(1f), onSelectOnline)
                     }
                 }
-                Surface(
-                    onClick = onRulesClick,
-                    shape = RoundedCornerShape(14.dp),
-                    color = accent.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.30f)),
+            }
+            Surface(
+                onClick = onRulesClick,
+                shape = RoundedCornerShape(50),
+                color = Color.White.copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, Color.White),
+                shadowElevation = 3.dp,
+            ) {
+                Row(
+                    Modifier.height(46.dp).padding(horizontal = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        Modifier.height(42.dp).padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(Icons.Rounded.Info, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                        Text("规则", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
+                    Icon(Icons.Rounded.Info, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
+                    Text("规则", color = accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 }
             }
-            if (difficultySlot != null) {
-                Box(Modifier.padding(horizontal = 3.dp)) { difficultySlot() }
-            }
+        }
+        if (difficultySlot != null) {
+            Box(Modifier.padding(horizontal = 2.dp)) { difficultySlot() }
         }
     }
 }
@@ -115,18 +186,17 @@ private fun RowScope.BoardModeTab(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val dark = LocalIsDarkTheme.current
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(50),
         color = if (selected) accent else Color.Transparent,
-        shadowElevation = 0.dp,
+        shadowElevation = if (selected) 2.dp else 0.dp,
     ) {
         Box(Modifier.padding(vertical = 9.dp, horizontal = 2.dp), contentAlignment = Alignment.Center) {
             Text(
                 label,
-                color = if (selected) Color.White else if (dark) Color(0xFFB9D1F5) else Color(0xFF4A607C),
+                color = if (selected) Color.White else Color(0xFF50627C),
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                 maxLines = 1,
@@ -144,8 +214,6 @@ internal fun BoardDifficultyRow(
     accent: Color = BoardUiBlue,
     onSelect: (Int) -> Unit,
 ) {
-    val dark = LocalIsDarkTheme.current
-    val muted = if (dark) Color(0xFFB9D1F5) else BoardUiMuted
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -153,26 +221,24 @@ internal fun BoardDifficultyRow(
     ) {
         Text(
             "难度",
-            color = muted,
+            color = Color(0xFF526684),
             fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 3.dp, end = 1.dp),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 4.dp, end = 2.dp),
         )
         labels.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             Surface(
                 onClick = { if (!selected) onSelect(index) },
                 shape = RoundedCornerShape(50),
-                color = if (selected) accent.copy(alpha = 0.14f) else Color.Transparent,
-                border = BorderStroke(
-                    1.dp,
-                    if (selected) accent.copy(alpha = 0.48f) else if (dark) Color(0xFF2B4269) else Color(0xFFDCE8FA),
-                ),
+                color = if (selected) Color.White.copy(alpha = 0.92f) else Color.Transparent,
+                border = if (selected) BorderStroke(1.dp, accent.copy(alpha = 0.38f)) else null,
+                shadowElevation = if (selected) 2.dp else 0.dp,
             ) {
                 Text(
                     label,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    color = if (selected) accent else muted,
+                    color = if (selected) accent else Color(0xFF4A5E79),
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                     maxLines = 1,
@@ -191,7 +257,7 @@ internal data class BoardPlayer(
     val badgeBorder: Color? = null,
 )
 
-/** 棋类统一状态条：双方选手 + 当前状态 + 一个简洁数据。 */
+/** 棋类 HUD：两张浮动选手卡 + 一条胶囊状态/数据条。 */
 @Composable
 internal fun BoardStatusPanel(
     players: List<BoardPlayer>,
@@ -200,52 +266,50 @@ internal fun BoardStatusPanel(
     stat: String? = null,
     statusColor: Color? = null,
 ) {
-    val dark = LocalIsDarkTheme.current
-    val surfaceColor = if (dark) Color(0xFF17243B) else Color.White
-    val outline = if (dark) Color(0xFF284168) else Color(0xFFDCE8FA)
-    val textColor = if (dark) Color(0xFFE6EFFF) else BoardUiInk
-    val muted = if (dark) Color(0xFF93AACB) else BoardUiMuted
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = surfaceColor,
-        border = BorderStroke(1.dp, outline),
-        shadowElevation = 2.dp,
-    ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                players.forEach { player ->
-                    BoardPlayerChip(player, accent, Modifier.weight(1f), dark)
-                }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            players.forEach { player ->
+                BoardPlayerChip(player, accent, Modifier.weight(1f))
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).background(statusColor ?: accent, CircleShape))
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = Color.White.copy(alpha = 0.82f),
+            border = BorderStroke(1.dp, Color.White),
+            shadowElevation = 2.dp,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(7.dp).background(statusColor ?: accent, CircleShape))
                 Spacer(Modifier.width(7.dp))
                 Text(
                     status,
                     modifier = Modifier.weight(1f),
-                    color = statusColor ?: textColor,
-                    fontSize = 14.sp,
+                    color = statusColor ?: Color(0xFF203653),
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
-                    lineHeight = 18.sp,
+                    lineHeight = 17.sp,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!stat.isNullOrBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (dark) BoardUiTrackDark else BoardUiTrackLight,
-                    ) {
-                        Text(
-                            stat,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            color = muted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.width(1.dp).height(14.dp).background(Color(0xFFD3DFEF)))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stat,
+                        color = Color(0xFF667A95),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -253,67 +317,81 @@ internal fun BoardStatusPanel(
 }
 
 @Composable
-private fun BoardPlayerChip(player: BoardPlayer, accent: Color, modifier: Modifier = Modifier, dark: Boolean) {
-    val track = if (dark) BoardUiTrackDark else BoardUiTrackLight
-    val outline = if (dark) Color(0xFF2B4269) else Color(0xFFDCE8FA)
-    val textColor = if (dark) Color(0xFFE6EFFF) else BoardUiInk
+private fun BoardPlayerChip(player: BoardPlayer, accent: Color, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = if (player.active) accent.copy(alpha = if (dark) 0.20f else 0.11f) else track,
+        shape = RoundedCornerShape(20.dp),
+        color = if (player.active) Color.White.copy(alpha = 0.97f) else Color.White.copy(alpha = 0.60f),
         border = BorderStroke(
-            if (player.active) 1.5.dp else 1.dp,
-            if (player.active) accent.copy(alpha = 0.55f) else outline,
+            if (player.active) 2.dp else 1.dp,
+            if (player.active) accent else Color.White.copy(alpha = 0.85f),
         ),
+        shadowElevation = if (player.active) 4.dp else 1.dp,
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Surface(
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(34.dp),
                 shape = CircleShape,
                 color = player.badgeColor,
                 border = player.badgeBorder?.let { BorderStroke(1.2.dp, it) },
+                shadowElevation = if (player.active) 2.dp else 0.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         player.badge,
                         color = player.badgeTextColor,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                     )
                 }
             }
-            Text(
-                player.title,
-                color = if (player.active) accent else textColor,
-                fontSize = 13.sp,
-                fontWeight = if (player.active) FontWeight.ExtraBold else FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    player.title,
+                    modifier = Modifier.weight(1f),
+                    color = if (player.active) accent else Color(0xFF2A3F5F),
+                    fontSize = 14.sp,
+                    fontWeight = if (player.active) FontWeight.ExtraBold else FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (player.active) {
+                    Spacer(Modifier.width(4.dp))
+                    Box(Modifier.size(7.dp).background(accent, CircleShape))
+                }
+            }
         }
     }
 }
 
-/** 棋盘统一外框：白色圆角底板 + 轻边框 + 8dp 留白。 */
+/** 棋盘主体：厚木/彩色立体外框 + 柔和渐变盘面 + 阴影，不再用白卡片垫底。 */
 @Composable
 internal fun BoardFrame(
     accent: Color = BoardUiBlue,
+    rimTop: Color = Color(0xFFD29A52),
+    rimBottom: Color = Color(0xFFAE7130),
+    fieldTop: Color = Color(0xFFF5DDA8),
+    fieldBottom: Color = Color(0xFFE2BA74),
     content: @Composable () -> Unit,
 ) {
-    val dark = LocalIsDarkTheme.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = if (dark) Color(0xFF17243B) else Color.White,
-        border = BorderStroke(1.dp, if (dark) Color(0xFF284168) else accent.copy(alpha = 0.18f)),
-        shadowElevation = 4.dp,
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        Modifier.fillMaxWidth()
+            .shadow(10.dp, shape, clip = false)
+            .background(Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+            .padding(7.dp),
     ) {
-        Box(Modifier.padding(8.dp)) { content() }
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(21.dp))
+                .background(Brush.verticalGradient(listOf(fieldTop, fieldBottom))),
+        ) {
+            content()
+        }
     }
 }
 
@@ -321,7 +399,7 @@ internal fun BoardFrame(
 internal fun BoardActionBar(content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -337,42 +415,38 @@ internal fun BoardActionButton(
     primary: Boolean = false,
     danger: Boolean = false,
 ) {
-    val dark = LocalIsDarkTheme.current
     val bg = when {
-        !enabled -> if (dark) Color(0xFF1A2940) else Color(0xFFF2F5FA)
+        !enabled -> Color.White.copy(alpha = 0.42f)
         primary -> accent
-        danger -> if (dark) Color(0xFF3A2228) else Color(0xFFFFF1EE)
-        else -> if (dark) Color(0xFF1B2A42) else Color(0xFFF2F6FD)
+        danger -> Color(0xFFFFF0EC)
+        else -> Color.White.copy(alpha = 0.86f)
     }
     val fg = when {
-        !enabled -> if (dark) Color(0xFF586B86) else Color(0xFFA3B0C2)
+        !enabled -> Color(0xFF9AAABD)
         primary -> Color.White
-        danger -> Color(0xFFC0392B)
-        else -> if (dark) Color(0xFFBBD8FF) else Color(0xFF33557F)
+        danger -> Color(0xFFC93B2E)
+        else -> Color(0xFF2D466B)
     }
-    val border = BorderStroke(
-        1.dp,
-        when {
-            primary -> accent
-            danger -> fg.copy(alpha = 0.25f)
-            else -> if (dark) Color(0xFF2B4269) else Color(0xFFDCE8FA)
-        },
-    )
+    val borderColor = when {
+        primary -> accent
+        danger -> Color(0xFFFFCEC4)
+        else -> Color.White
+    }
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(15.dp),
+        shape = RoundedCornerShape(18.dp),
         color = bg,
         contentColor = fg,
-        border = border,
-        shadowElevation = if (primary && enabled) 2.dp else 0.dp,
+        border = BorderStroke(if (primary) 1.dp else 1.2.dp, if (enabled) borderColor else Color.White.copy(alpha = 0.5f)),
+        shadowElevation = if (!enabled) 0.dp else if (primary) 4.dp else 2.dp,
     ) {
-        Box(Modifier.padding(horizontal = 8.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
             Text(
                 label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
@@ -389,35 +463,31 @@ internal fun BoardRulesDialog(
     accent: Color = BoardUiBlue,
     onDismiss: () -> Unit,
 ) {
-    val dark = LocalIsDarkTheme.current
-    val surfaceColor = if (dark) Color(0xFF17243B) else Color.White
-    val textColor = if (dark) Color(0xFFE6EFFF) else BoardUiInk
-    val bodyColor = if (dark) Color(0xFFBBD0EE) else Color(0xFF4A607C)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-            shape = RoundedCornerShape(26.dp),
-            color = surfaceColor,
-            border = BorderStroke(1.dp, if (dark) Color(0xFF2B4269) else accent.copy(alpha = 0.18f)),
-            shadowElevation = 12.dp,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.16f)),
+            shadowElevation = 14.dp,
         ) {
             Column(Modifier.padding(start = 20.dp, end = 14.dp, top = 16.dp, bottom = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = CircleShape, color = accent.copy(alpha = 0.12f), modifier = Modifier.size(36.dp)) {
+                    Surface(shape = CircleShape, color = accent.copy(alpha = 0.12f), modifier = Modifier.size(38.dp)) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Info, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Info, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
                         }
                     }
                     Spacer(Modifier.width(9.dp))
-                    Text("$gameTitle 规则", modifier = Modifier.weight(1f), color = textColor, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("$gameTitle 规则", modifier = Modifier.weight(1f), color = BoardUiInk, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "关闭规则", tint = if (dark) Color(0xFF93AACB) else BoardUiMuted, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "关闭规则", tint = BoardUiMuted, modifier = Modifier.size(20.dp))
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Column(
                     Modifier.padding(end = 6.dp).heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -425,7 +495,7 @@ internal fun BoardRulesDialog(
                     rules.forEach { line ->
                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             Box(Modifier.padding(top = 7.dp).size(5.dp).background(accent, CircleShape))
-                            Text(line, color = bodyColor, fontSize = 13.sp, lineHeight = 20.sp)
+                            Text(line, color = Color(0xFF445A78), fontSize = 13.sp, lineHeight = 21.sp)
                         }
                     }
                 }
@@ -433,11 +503,12 @@ internal fun BoardRulesDialog(
                 Surface(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
-                    shape = RoundedCornerShape(15.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = accent,
+                    shadowElevation = 3.dp,
                 ) {
-                    Box(Modifier.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                        Text("知道了", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("知道了", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -454,10 +525,6 @@ internal fun BoardResultDialog(
     onReplay: () -> Unit,
     onExit: () -> Unit,
 ) {
-    val dark = LocalIsDarkTheme.current
-    val surfaceColor = if (dark) Color(0xFF17243B) else Color.White
-    val textColor = if (dark) Color(0xFFE6EFFF) else BoardUiInk
-    val muted = if (dark) Color(0xFF93AACB) else BoardUiMuted
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(
@@ -467,46 +534,52 @@ internal fun BoardResultDialog(
         ),
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = surfaceColor,
-            border = BorderStroke(1.dp, if (dark) Color(0xFF2B4269) else accent.copy(alpha = 0.20f)),
-            shadowElevation = 14.dp,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+            shape = RoundedCornerShape(30.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.18f)),
+            shadowElevation = 16.dp,
         ) {
-            Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(shape = CircleShape, color = accent.copy(alpha = 0.12f), modifier = Modifier.size(54.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Star, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(68.dp).background(
+                        Brush.linearGradient(listOf(accent.copy(alpha = 0.24f), accent.copy(alpha = 0.07f))),
+                        CircleShape,
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(48.dp).background(Color.White.copy(alpha = 0.74f), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Star, contentDescription = null, tint = accent, modifier = Modifier.size(29.dp))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(title, color = textColor, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                Text(title, color = BoardUiInk, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
                 if (subtitle.isNotBlank()) {
                     Spacer(Modifier.height(5.dp))
-                    Text(subtitle, color = muted, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 18.sp)
+                    Text(subtitle, color = BoardUiMuted, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 19.sp)
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(20.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
                         onClick = onReplay,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(17.dp),
                         color = accent,
                         border = BorderStroke(1.dp, accent),
-                        shadowElevation = 2.dp,
+                        shadowElevation = 4.dp,
                     ) {
-                        Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
                             Text("再来一盘", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         }
                     }
                     Surface(
                         onClick = onExit,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(17.dp),
                         color = accent.copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.30f)),
+                        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.30f)),
                     ) {
-                        Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
                             Text("退出游戏", color = accent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         }
                     }

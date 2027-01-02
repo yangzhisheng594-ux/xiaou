@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -176,11 +177,18 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
     }
     val resultSubtitle = if (winner == 3) "棋盘已下满" else "三子连珠"
     val openOnline: (() -> Unit)? = if (GameCloud.enabled) ({ online = true }) else null
+    val ticOrange = Color(0xFFEF7A2F)
 
-    GameShell("井字棋", onBack) {
+    BoardGameScaffold(
+        title = "井字棋",
+        onBack = onBack,
+        accent = BoardUiBlue,
+        background = Brush.verticalGradient(listOf(Color(0xFFDDF1FF), Color(0xFFF5FAFF), Color(0xFFFFF0DA))),
+    ) {
         BoardControlBar(
             aiMode = aiMode,
             online = false,
+            accent = BoardUiBlue,
             onSelectAi = { if (!aiMode) { aiMode = true; reset() } },
             onSelectLocal = { if (aiMode) { aiMode = false; reset() } },
             onSelectOnline = openOnline,
@@ -197,7 +205,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                 BoardPlayer(
                     title = if (aiMode) "小U" else "O 方",
                     badge = "○",
-                    badgeColor = Color(0xFFF08A3C),
+                    badgeColor = ticOrange,
                     active = !over && turn == 2,
                 ),
             ),
@@ -205,10 +213,15 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
             stat = if (aiMode) "胜 $wins" else null,
             accent = BoardUiBlue,
         )
-        BoardFrame {
+        BoardFrame(
+            accent = BoardUiBlue,
+            rimTop = Color(0xFF4A8DF8),
+            rimBottom = Color(0xFF2560D0),
+            fieldTop = Color(0xFFF4FAFF),
+            fieldBottom = Color(0xFFDCEEFF),
+        ) {
             Column(
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
-                    .background(if (dark) Color(0xFF14233B) else Color(0xFFEAF3FF)).padding(10.dp),
+                Modifier.fillMaxWidth().aspectRatio(1f).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (r in 0 until 3) {
@@ -233,9 +246,8 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 shape = RoundedCornerShape(18.dp),
                                 color = when {
-                                    isWin -> if (dark) Color(0xFF1E3A63) else Color(0xFFD6E8FF)
-                                    value != 0 -> if (dark) Color(0xFF1C304D) else Color(0xFFF9FCFF)
-                                    else -> if (dark) Color(0xFF17243B) else Color.White
+                                    isWin -> Color(0xFFFFF0C2)
+                                    else -> Color.White
                                 },
                                 border = BorderStroke(
                                     when {
@@ -244,26 +256,26 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                                         else -> 1.dp
                                     },
                                     when {
-                                        isWin -> BoardUiBlue
-                                        isLast -> BoardUiBlue.copy(alpha = 0.38f)
-                                        else -> if (dark) Color(0xFF2B4269) else Color(0xFFDCE8FA)
+                                        isWin -> Color(0xFFF0B94A)
+                                        isLast -> BoardUiBlue.copy(alpha = 0.45f)
+                                        else -> Color(0xFFD7E6FA)
                                     },
                                 ),
-                                shadowElevation = if (value == 0 && enabled) 1.dp else 0.dp,
+                                shadowElevation = if (isWin) 2.dp else if (value == 0 && enabled) 1.dp else 0.dp,
                             ) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     when (value) {
                                         1 -> Text(
                                             "✕",
-                                            fontSize = 42.sp,
+                                            fontSize = 44.sp,
                                             fontWeight = FontWeight.Black,
-                                            color = if (dark) Color(0xFF8FBEFF) else BoardUiBlue,
+                                            color = BoardUiBlue,
                                         )
                                         2 -> Text(
                                             "○",
-                                            fontSize = 40.sp,
+                                            fontSize = 42.sp,
                                             fontWeight = FontWeight.Black,
-                                            color = if (dark) Color(0xFFFFB37A) else Color(0xFFE97A2F),
+                                            color = ticOrange,
                                         )
                                     }
                                 }
@@ -274,7 +286,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
             }
         }
         BoardActionBar {
-            BoardActionButton("重开", { reset() }, Modifier.weight(1f), primary = true)
+            BoardActionButton("重开", { reset() }, Modifier.weight(1f), accent = BoardUiBlue, primary = true)
         }
     }
     if (showRules) {
@@ -286,6 +298,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                 "人机对战你执 X 先手，小U 执 O 后手；双人同屏轮流落子。",
                 "终局后可选「再来一盘」或「退出游戏」。",
             ),
+            accent = BoardUiBlue,
             onDismiss = { showRules = false },
         )
     }
@@ -293,6 +306,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
         BoardResultDialog(
             title = resultTitle,
             subtitle = resultSubtitle,
+            accent = BoardUiBlue,
             onReplay = { reset() },
             onExit = onBack,
         )
