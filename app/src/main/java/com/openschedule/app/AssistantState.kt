@@ -70,7 +70,8 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     var photo by mutableStateOf<Uri?>(null)
     var x by mutableFloatStateOf(prefs.getFloat("x", 0.96f))
     var y by mutableFloatStateOf(prefs.getFloat("y", 0.72f))
-    var size by mutableIntStateOf(prefs.getInt("size", 54))
+    // 小人偶默认 92dp；旧版悬浮球默认 54dp，直接沿用会把 3D 立绘压太小，读出来时兜底到最小档 72dp。
+    var size by mutableIntStateOf(prefs.getInt("size", 92).coerceAtLeast(72))
     var visible by mutableStateOf(prefs.getBoolean("visible", true))
     var sharePrefs by mutableStateOf(prefs.getBoolean("sharePrefs", false))
     var config by mutableStateOf(ModelConfig(

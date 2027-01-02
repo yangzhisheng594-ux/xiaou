@@ -28,7 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.openschedule.agent.MemoryNote
 
-internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设置", "memory" to "记忆管理", "persona" to "回复风格", "ball" to "悬浮球",
+internal val panelNames = linkedMapOf("chat" to "问小U", "model" to "模型设置", "memory" to "记忆管理", "persona" to "回复风格", "ball" to "小人偶",
     "skills" to "教小U", "access" to "无障碍辅助", "automation" to "权限与自动化", "system" to "系统与开发",
     "workspace" to "校园小窗", "device" to "无线调试", "role" to "系统数字助理")
 
@@ -164,10 +164,14 @@ internal fun BallSettings(s: AssistantState) {
         Switch(s.visible, { s.visible = it; s.saveBall() })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        mapOf(46 to "小", 54 to "中", 64 to "大").forEach { (dp, text) ->
+        mapOf(72 to "小", 92 to "中", 112 to "大").forEach { (dp, text) ->
             FilterChip(s.size == dp, { s.size = dp; s.saveBall() }, { Text(text) })
         }
     }
+    Text(
+        "点小人偶展开对话，长按说话；拖动可停靠屏幕边缘，展开时它会收起，合上后回到页面待命，静置一会儿会盘腿打坐。",
+        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp,
+    )
     OutsideBallSetting(s.outside)
-    OutlinedButton({ s.x = .96f; s.y = .93f; s.size = 54; s.visible = true; s.saveBall() }) { Text("恢复默认位置和大小") }
+    OutlinedButton({ s.x = .96f; s.y = .93f; s.size = 92; s.visible = true; s.saveBall() }) { Text("恢复默认位置和大小") }
 }
