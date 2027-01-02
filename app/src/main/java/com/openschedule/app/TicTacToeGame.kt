@@ -57,6 +57,14 @@ private fun ticWinner(board: List<Int>): Int {
     return if (board.all { it != 0 }) 3 else 0
 }
 
+private fun ticWinningCells(board: List<Int>): Set<Int> {
+    for (line in TIC_LINES) {
+        val a = board[line[0]]
+        if (a != 0 && a == board[line[1]] && a == board[line[2]]) return line.toSet()
+    }
+    return emptySet()
+}
+
 private fun minimaxTic(board: MutableList<Int>, aiTurn: Boolean, depth: Int): Int {
     val w = ticWinner(board)
     if (w == 2) return 10 - depth
@@ -104,13 +112,17 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
     var board by remember { mutableStateOf(List(9) { 0 }) }
     var turn by remember { mutableIntStateOf(1) }
     var wins by remember { mutableIntStateOf(prefs.getInt("tic_wins", 0)) }
+    var lastMove by remember { mutableIntStateOf(-1) }
+    var showRules by remember { mutableStateOf(false) }
     val winner = ticWinner(board)
+    val winningCells = ticWinningCells(board)
     val over = winner != 0
     val thinking = aiMode && turn == 2 && !over
 
     fun reset(keepMode: Boolean = true) {
         board = List(9) { 0 }
         turn = 1
+        lastMove = -1
         if (!keepMode) aiMode = true
     }
 
@@ -140,6 +152,7 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
             waitAiThink(started, 780L)
             if (move >= 0 && board[move] == 0) {
                 board = board.toMutableList().also { it[move] = 2 }
+                lastMove = move
                 turn = 1
                 haptics.tick()
                 GameSound.play(Sfx.KNOCK, 0.7f)
@@ -147,72 +160,112 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
         }
     }
 
-    GameShell(
-        "井字棋",
-        onBack,
-        "横、竖、斜连成三子就赢；人机模式小U执 O 后手",
-        trailing = { TextButton({ reset() }) { Text("重开") } },
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(aiMode, { if (!aiMode) { aiMode = true; reset() } }, { Text("人机对战") })
-            FilterChip(!aiMode, { if (aiMode) { aiMode = false; reset() } }, { Text("双人同屏") })
-            if (GameCloud.enabled) {
-                FilterChip(online, { online = true }, { Text("联机对战") })
-            }
-            Spacer(Modifier.weight(1f))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatChip("你", if (aiMode) "✕" else "X", Modifier.weight(1f))
-            StatChip("对手", if (aiMode) "小U ○" else "O", Modifier.weight(1f))
-            StatChip("人机胜", wins.toString(), Modifier.weight(1f))
-        }
-        Text(
-            when {
-                winner == 1 -> if (aiMode) "你赢了！" else "X 获胜！"
-                winner == 2 -> if (aiMode) "小U 赢了，再来一局" else "O 获胜！"
-                winner == 3 -> "平局"
-                thinking -> "小U 思考中…"
-                aiMode -> "轮到你落子（✕）"
-                turn == 1 -> "X 落子"
-                else -> "O 落子"
-            },
-            fontWeight = FontWeight.Bold,
-            fontSize = 17.sp,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-            color = if (over) Color(0xFF2E9B6E) else MaterialTheme.colorScheme.onSurface,
+    val status = when {
+        winner == 1 -> if (aiMode) "你赢了！" else "X 获胜！"
+        winner == 2 -> if (aiMode) "小U 赢了" else "O 获胜！"
+        winner == 3 -> "平局"
+        thinking -> "小U 思考中…"
+        aiMode -> "轮到你落子（✕）"
+        turn == 1 -> "X 落子"
+        else -> "O 落子"
+    }
+    val resultTitle = when (winner) {
+        1 -> if (aiMode) "你赢了" else "X 获胜"
+        2 -> if (aiMode) "小U 赢了" else "O 获胜"
+        else -> "平局"
+    }
+    val resultSubtitle = if (winner == 3) "棋盘已下满" else "三子连珠"
+    val openOnline: (() -> Unit)? = if (GameCloud.enabled) ({ online = true }) else null
+
+    GameShell("井字棋", onBack) {
+        BoardControlBar(
+            aiMode = aiMode,
+            online = false,
+            onSelectAi = { if (!aiMode) { aiMode = true; reset() } },
+            onSelectLocal = { if (aiMode) { aiMode = false; reset() } },
+            onSelectOnline = openOnline,
+            onRulesClick = { showRules = true },
         )
-        Column(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(if (dark) Color(0xFF1D222B) else Color(0xFFEEF2F7)).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (r in 0 until 3) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (c in 0 until 3) {
-                        val index = r * 3 + c
-                        val value = board[index]
-                        val enabled = value == 0 && !over && !(aiMode && turn == 2)
-                        Surface(
-                            onClick = {
-                                if (board[index] == 0 && ticWinner(board) == 0 && !(aiMode && turn == 2)) {
-                                    board = board.toMutableList().also { it[index] = turn }
-                                    turn = if (turn == 1) 2 else 1
-                                    haptics.tick()
-                                    GameSound.play(Sfx.TICK, 0.75f)
-                                }
-                            },
-                            enabled = enabled,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (value == 0) MaterialTheme.colorScheme.surface else if (dark) Color(0xFF223044) else Color(0xFFEAF3FF),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                when (value) {
-                                    1 -> Text("✕", fontSize = 42.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFF8FBEFF) else Color(0xFF2F6FD6))
-                                    2 -> Text("○", fontSize = 40.sp, fontWeight = FontWeight.Black, color = if (dark) Color(0xFFF3F5F8) else Color(0xFF17181B))
+        BoardStatusPanel(
+            players = listOf(
+                BoardPlayer(
+                    title = if (aiMode) "你" else "X 方",
+                    badge = "✕",
+                    badgeColor = BoardUiBlue,
+                    active = !over && turn == 1,
+                ),
+                BoardPlayer(
+                    title = if (aiMode) "小U" else "O 方",
+                    badge = "○",
+                    badgeColor = Color(0xFFF08A3C),
+                    active = !over && turn == 2,
+                ),
+            ),
+            status = status,
+            stat = if (aiMode) "胜 $wins" else null,
+            accent = BoardUiBlue,
+        )
+        BoardFrame {
+            Column(
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
+                    .background(if (dark) Color(0xFF14233B) else Color(0xFFEAF3FF)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (r in 0 until 3) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (c in 0 until 3) {
+                            val index = r * 3 + c
+                            val value = board[index]
+                            val enabled = value == 0 && !over && !(aiMode && turn == 2)
+                            val isWin = index in winningCells
+                            val isLast = index == lastMove
+                            Surface(
+                                onClick = {
+                                    if (board[index] == 0 && ticWinner(board) == 0 && !(aiMode && turn == 2)) {
+                                        board = board.toMutableList().also { it[index] = turn }
+                                        lastMove = index
+                                        turn = if (turn == 1) 2 else 1
+                                        haptics.tick()
+                                        GameSound.play(Sfx.TICK, 0.75f)
+                                    }
+                                },
+                                enabled = enabled,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                shape = RoundedCornerShape(18.dp),
+                                color = when {
+                                    isWin -> if (dark) Color(0xFF1E3A63) else Color(0xFFD6E8FF)
+                                    value != 0 -> if (dark) Color(0xFF1C304D) else Color(0xFFF9FCFF)
+                                    else -> if (dark) Color(0xFF17243B) else Color.White
+                                },
+                                border = BorderStroke(
+                                    when {
+                                        isWin -> 2.dp
+                                        isLast -> 1.5.dp
+                                        else -> 1.dp
+                                    },
+                                    when {
+                                        isWin -> BoardUiBlue
+                                        isLast -> BoardUiBlue.copy(alpha = 0.38f)
+                                        else -> if (dark) Color(0xFF2B4269) else Color(0xFFDCE8FA)
+                                    },
+                                ),
+                                shadowElevation = if (value == 0 && enabled) 1.dp else 0.dp,
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    when (value) {
+                                        1 -> Text(
+                                            "✕",
+                                            fontSize = 42.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (dark) Color(0xFF8FBEFF) else BoardUiBlue,
+                                        )
+                                        2 -> Text(
+                                            "○",
+                                            fontSize = 40.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (dark) Color(0xFFFFB37A) else Color(0xFFE97A2F),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -220,5 +273,28 @@ internal fun TicTacToeGame(onBack: () -> Unit) {
                 }
             }
         }
+        BoardActionBar {
+            BoardActionButton("重开", { reset() }, Modifier.weight(1f), primary = true)
+        }
+    }
+    if (showRules) {
+        BoardRulesDialog(
+            gameTitle = "井字棋",
+            rules = listOf(
+                "3×3 棋盘，X 先手、O 后手轮流落子。",
+                "横、竖、斜先连成三子即获胜；棋盘填满无三连则平局。",
+                "人机对战你执 X 先手，小U 执 O 后手；双人同屏轮流落子。",
+                "终局后可选「再来一盘」或「退出游戏」。",
+            ),
+            onDismiss = { showRules = false },
+        )
+    }
+    if (over && !showRules) {
+        BoardResultDialog(
+            title = resultTitle,
+            subtitle = resultSubtitle,
+            onReplay = { reset() },
+            onExit = onBack,
+        )
     }
 }

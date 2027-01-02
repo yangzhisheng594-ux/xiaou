@@ -67,6 +67,7 @@ internal fun GoGameScreen(onBack: () -> Unit) {
     val difficulty = GoDifficulty.entries.firstOrNull { it.name == difficultyName } ?: GoDifficulty.HARD
     var thinking by remember { mutableStateOf(false) }
     var wins by remember { mutableIntStateOf(prefs.getInt("go_wins", 0)) }
+    var showRules by remember { mutableStateOf(false) }
 
     val tick = state.version
     val phase = state.phase
@@ -159,151 +160,226 @@ internal fun GoGameScreen(onBack: () -> Unit) {
         }
     }
 
-    GameShell(
-        "围棋 · 9 路",
-        onBack,
-        if (aiMode) "人机对战 · ${difficulty.label} · 你执黑先手，小U执白；中国规则数子（黑贴 3.75 子）"
-        else "双人同屏 · 中国规则数子（黑贴 3.75 子）；连续两次虚手后点死子数子",
-        trailing = { TextButton({ reset() }) { Text("重开") } },
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = aiMode, onClick = { if (!aiMode) { aiMode = true; reset() } }, label = { Text("人机对战") })
-            FilterChip(selected = !aiMode, onClick = { if (aiMode) { aiMode = false; reset() } }, label = { Text("双人同屏") })
-            if (GameCloud.enabled) {
-                FilterChip(selected = online, onClick = { online = true }, label = { Text("联机对战") })
-            }
+    val phaseLabel = when (phase) {
+        GoPhase.PLAYING -> "对弈"
+        GoPhase.SCORING -> "数子"
+        GoPhase.FINISHED -> "终局"
+    }
+    val resultTitle = when {
+        result != null -> when (result.winner) {
+            Stone.BLACK -> if (aiMode) "你赢了" else "黑方获胜"
+            Stone.WHITE -> if (aiMode) "小U 赢了" else "白方获胜"
+            Stone.EMPTY -> "和棋"
         }
-        if (aiMode) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GoDifficulty.entries.forEach { level ->
-                    FilterChip(
-                        selected = difficulty == level,
-                        onClick = {
+        winner != null -> when (winner) {
+            Stone.BLACK -> if (aiMode) "你赢了" else "黑方获胜"
+            Stone.WHITE -> if (aiMode) "小U 赢了" else "白方获胜"
+            Stone.EMPTY -> "和棋"
+        }
+        else -> "对局结束"
+    }
+    val resultSubtitle = when {
+        result != null -> "黑 ${"%.2f".format(result.blackFinal)} 子 · 白 ${"%.2f".format(result.whiteFinal)} 子"
+        winner != null -> "对方认输"
+        else -> ""
+    }
+    val openOnline: (() -> Unit)? = if (GameCloud.enabled) ({ online = true }) else null
+
+    GameShell("围棋 · 9 路", onBack) {
+        BoardControlBar(
+            aiMode = aiMode,
+            online = false,
+            onSelectAi = { if (!aiMode) { aiMode = true; reset() } },
+            onSelectLocal = { if (aiMode) { aiMode = false; reset() } },
+            onSelectOnline = openOnline,
+            onRulesClick = { showRules = true },
+            difficultySlot = if (aiMode) {
+                {
+                    val levels = GoDifficulty.entries
+                    BoardDifficultyRow(
+                        labels = levels.map { it.label },
+                        selectedIndex = levels.indexOf(difficulty),
+                        onSelect = { index ->
+                            val level = levels[index]
                             if (difficulty != level) {
                                 difficultyName = level.name
                                 reset()
                             }
                         },
-                        label = { Text(level.label) },
                     )
                 }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatChip("轮到", if (phase == GoPhase.PLAYING) {
-                // 思考态只改下方状态行；这里文案不换行、不撑高，棋盘始终钉在原位。
-                if (aiMode) { if (turn == Stone.BLACK) "你·黑" else "小U" }
-                else "${sideName(turn)}棋"
-            } else "—", Modifier.weight(1f))
-            StatChip("阶段", when (phase) { GoPhase.PLAYING -> "对弈"; GoPhase.SCORING -> "数子"; GoPhase.FINISHED -> "终局" }, Modifier.weight(1f))
-            if (aiMode) StatChip("人机胜", "$wins", Modifier.weight(1f))
-        }
-        Text(
-            statusText,
-            fontWeight = FontWeight.Bold,
-            fontSize = 17.sp,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-            color = when {
+            } else null,
+        )
+        BoardStatusPanel(
+            players = listOf(
+                BoardPlayer(
+                    title = if (aiMode) "你" else "黑方",
+                    badge = "黑",
+                    badgeColor = Color(0xFF1F2329),
+                    active = phase == GoPhase.PLAYING && !thinking && turn == Stone.BLACK,
+                ),
+                BoardPlayer(
+                    title = if (aiMode) "小U" else "白方",
+                    badge = "白",
+                    badgeColor = Color.White,
+                    badgeTextColor = Color(0xFF1F2329),
+                    badgeBorder = Color(0xFFB8C6D9),
+                    active = phase == GoPhase.PLAYING && (thinking || turn == Stone.WHITE),
+                ),
+            ),
+            status = statusText,
+            stat = if (aiMode) "胜 $wins · $phaseLabel" else phaseLabel,
+            accent = BoardUiBlue,
+            statusColor = when {
                 rejection != null && phase == GoPhase.PLAYING -> Color(0xFFC73A32)
-                phase == GoPhase.FINISHED -> Color(0xFF2E9B6E)
-                else -> MaterialTheme.colorScheme.onSurface
+                phase == GoPhase.FINISHED -> BoardUiBlue
+                else -> null
             },
         )
-        Canvas(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFFD9B87C))
-                .pointerInput(phase, version, canTapBoard) {
-                    detectTapGestures { offset ->
-                        if (canTapBoard) {
-                            val cell = size.width / 9.6f
-                            val pad = cell * 0.8f
-                            val x = ((offset.x - pad) / cell).roundToInt()
-                            val y = ((offset.y - pad) / cell).roundToInt()
-                            if (x in 0..8 && y in 0..8) {
-                                val before = state.rejection
-                                state.tapIntersection(x, y)
-                                if (state.rejection != null && state.rejection != before) {
-                                    GameSound.play(Sfx.SAD_TROMBONE, 0.4f)
-                                    haptics.error()
-                                } else {
-                                    // 落子/提子声音由 GoGameState 统一播放，这里只处理数子阶段点死子与触感，避免落子响两声。
-                                    if (phase == GoPhase.SCORING) GameSound.play(Sfx.KNOCK, 0.5f)
-                                    haptics.tick()
+        BoardFrame {
+            Canvas(
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFFD9B87C))
+                    .pointerInput(phase, version, canTapBoard) {
+                        detectTapGestures { offset ->
+                            if (canTapBoard) {
+                                val cell = size.width / 9.6f
+                                val pad = cell * 0.8f
+                                val x = ((offset.x - pad) / cell).roundToInt()
+                                val y = ((offset.y - pad) / cell).roundToInt()
+                                if (x in 0..8 && y in 0..8) {
+                                    val before = state.rejection
+                                    state.tapIntersection(x, y)
+                                    if (state.rejection != null && state.rejection != before) {
+                                        GameSound.play(Sfx.SAD_TROMBONE, 0.4f)
+                                        haptics.error()
+                                    } else {
+                                        // 落子/提子声音由 GoGameState 统一播放，这里只处理数子阶段点死子与触感，避免落子响两声。
+                                        if (phase == GoPhase.SCORING) GameSound.play(Sfx.KNOCK, 0.5f)
+                                        haptics.tick()
+                                    }
+                                    version++
                                 }
-                                version++
                             }
                         }
+                    },
+            ) {
+                val t = state.version
+                val cell = size.width / 9.6f
+                val pad = cell * 0.8f
+                val lineColor = Color(0xFF5D4220)
+                val stroke = 1.1.dp.toPx()
+                for (i in 0..8) {
+                    val q = pad + i * cell
+                    drawLine(lineColor, Offset(pad, q), Offset(pad + 8 * cell, q), strokeWidth = stroke)
+                    drawLine(lineColor, Offset(q, pad), Offset(q, pad + 8 * cell), strokeWidth = stroke)
+                }
+                for ((sx, sy) in listOf(2 to 2, 2 to 6, 4 to 4, 6 to 2, 6 to 6)) {
+                    drawCircle(lineColor, radius = cell * 0.08f, center = Offset(pad + sx * cell, pad + sy * cell))
+                }
+                val last = state.board.lastMove
+                for (y in 0..8) for (x in 0..8) {
+                    val stone = state.board.stoneAt(x, y)
+                    if (stone == Stone.EMPTY) continue
+                    val center = Offset(pad + x * cell, pad + y * cell)
+                    val radius = cell * 0.44f
+                    val brush = if (stone == Stone.BLACK) {
+                        Brush.radialGradient(
+                            listOf(Color(0xFF5A5A5A), Color(0xFF0E0E0E)),
+                            center = center - Offset(radius * 0.3f, radius * 0.3f),
+                            radius = radius * 1.6f,
+                        )
+                    } else {
+                        Brush.radialGradient(
+                            listOf(Color.White, Color(0xFFCFCFCF)),
+                            center = center - Offset(radius * 0.3f, radius * 0.3f),
+                            radius = radius * 1.6f,
+                        )
                     }
-                },
-        ) {
-            val t = state.version
-            val cell = size.width / 9.6f
-            val pad = cell * 0.8f
-            val lineColor = Color(0xFF5D4220)
-            val stroke = 1.1.dp.toPx()
-            for (i in 0..8) {
-                val q = pad + i * cell
-                drawLine(lineColor, Offset(pad, q), Offset(pad + 8 * cell, q), strokeWidth = stroke)
-                drawLine(lineColor, Offset(q, pad), Offset(q, pad + 8 * cell), strokeWidth = stroke)
-            }
-            for ((sx, sy) in listOf(2 to 2, 2 to 6, 4 to 4, 6 to 2, 6 to 6)) {
-                drawCircle(lineColor, radius = cell * 0.08f, center = Offset(pad + sx * cell, pad + sy * cell))
-            }
-            val last = state.board.lastMove
-            for (y in 0..8) for (x in 0..8) {
-                val stone = state.board.stoneAt(x, y)
-                if (stone == Stone.EMPTY) continue
-                val center = Offset(pad + x * cell, pad + y * cell)
-                val radius = cell * 0.44f
-                val brush = if (stone == Stone.BLACK) {
-                    Brush.radialGradient(
-                        listOf(Color(0xFF5A5A5A), Color(0xFF0E0E0E)),
-                        center = center - Offset(radius * 0.3f, radius * 0.3f),
-                        radius = radius * 1.6f,
-                    )
-                } else {
-                    Brush.radialGradient(
-                        listOf(Color.White, Color(0xFFCFCFCF)),
-                        center = center - Offset(radius * 0.3f, radius * 0.3f),
-                        radius = radius * 1.6f,
-                    )
-                }
-                drawCircle(brush = brush, radius = radius, center = center)
-                if (last != null && last.x == x && last.y == y) {
-                    drawCircle(
-                        color = if (stone == Stone.BLACK) Color(0xFF6DAFFD) else Color(0xFFD64545),
-                        radius = cell * 0.09f,
-                        center = center,
-                    )
-                }
-                if (phase == GoPhase.SCORING && dead.contains(GoPoint(x, y))) {
-                    val r = radius * 0.62f
-                    drawLine(Color(0xFFD64545), Offset(center.x - r, center.y - r), Offset(center.x + r, center.y + r), strokeWidth = cell * 0.12f, cap = StrokeCap.Round)
-                    drawLine(Color(0xFFD64545), Offset(center.x - r, center.y + r), Offset(center.x + r, center.y - r), strokeWidth = cell * 0.12f, cap = StrokeCap.Round)
+                    drawCircle(brush = brush, radius = radius, center = center)
+                    if (last != null && last.x == x && last.y == y) {
+                        drawCircle(
+                            color = if (stone == Stone.BLACK) Color(0xFF6DAFFD) else Color(0xFFD64545),
+                            radius = cell * 0.09f,
+                            center = center,
+                        )
+                    }
+                    if (phase == GoPhase.SCORING && dead.contains(GoPoint(x, y))) {
+                        val r = radius * 0.62f
+                        drawLine(Color(0xFFD64545), Offset(center.x - r, center.y - r), Offset(center.x + r, center.y + r), strokeWidth = cell * 0.12f, cap = StrokeCap.Round)
+                        drawLine(Color(0xFFD64545), Offset(center.x - r, center.y + r), Offset(center.x + r, center.y - r), strokeWidth = cell * 0.12f, cap = StrokeCap.Round)
+                    }
                 }
             }
         }
         when (phase) {
-            GoPhase.PLAYING -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ state.pass(); version++; GameSound.play(Sfx.SWISH, 0.45f) }, enabled = canPlay) { Text("虚手") }
-                TextButton({
-                    val steps = if (!aiMode) 1 else if (turn == Stone.WHITE) 1 else 2
-                    repeat(steps) { state.undo() }
-                    version++
-                    GameSound.play(Sfx.SWISH, 0.4f)
-                    haptics.lowTick()
-                }, enabled = !thinking && state.canUndo()) { Text("悔棋") }
-                TextButton({
-                    state.resign(if (aiMode) Stone.BLACK else state.turn)
-                    version++
-                }, enabled = !thinking) { Text(if (aiMode) "认输" else "当前方认输") }
+            GoPhase.PLAYING -> BoardActionBar {
+                BoardActionButton(
+                    "虚手",
+                    {
+                        state.pass()
+                        version++
+                        GameSound.play(Sfx.SWISH, 0.45f)
+                    },
+                    Modifier.weight(1f),
+                    enabled = canPlay,
+                    primary = true,
+                )
+                BoardActionButton(
+                    "悔棋",
+                    {
+                        val steps = if (!aiMode) 1 else if (turn == Stone.WHITE) 1 else 2
+                        repeat(steps) { state.undo() }
+                        version++
+                        GameSound.play(Sfx.SWISH, 0.4f)
+                        haptics.lowTick()
+                    },
+                    Modifier.weight(1f),
+                    enabled = !thinking && state.canUndo(),
+                )
+                BoardActionButton(
+                    "认输",
+                    {
+                        state.resign(if (aiMode) Stone.BLACK else state.turn)
+                        version++
+                    },
+                    Modifier.weight(1f),
+                    enabled = !thinking,
+                    danger = true,
+                )
+                BoardActionButton("重开", { reset() }, Modifier.weight(1f))
             }
-            GoPhase.SCORING -> Button({ state.confirmScore(); version++ }, Modifier.fillMaxWidth()) { Text("确认数子") }
-            GoPhase.FINISHED -> Button({ reset() }, Modifier.fillMaxWidth()) { Text("再来一局") }
+            GoPhase.SCORING -> BoardActionBar {
+                BoardActionButton(
+                    "确认数子",
+                    { state.confirmScore(); version++ },
+                    Modifier.weight(2f),
+                    primary = true,
+                )
+                BoardActionButton("重开", { reset() }, Modifier.weight(1f))
+            }
+            GoPhase.FINISHED -> Unit
         }
-
+    }
+    if (showRules) {
+        BoardRulesDialog(
+            gameTitle = "围棋",
+            rules = listOf(
+                "9 路棋盘，黑先白后轮流落子。",
+                "气尽提子；不能下自杀手，也不能打劫（全局同形再现）。",
+                "双方连续虚手后进入数子阶段；点掉死子再点「确认数子」。",
+                "中国规则数子，黑贴 3.75 子，子数多者获胜。",
+                "人机对战你执黑先手，小U 执白；终局后可选「再来一盘」或「退出游戏」。",
+            ),
+            onDismiss = { showRules = false },
+        )
+    }
+    if (phase == GoPhase.FINISHED && !showRules) {
+        BoardResultDialog(
+            title = resultTitle,
+            subtitle = resultSubtitle,
+            onReplay = { reset() },
+            onExit = onBack,
+        )
     }
 }
