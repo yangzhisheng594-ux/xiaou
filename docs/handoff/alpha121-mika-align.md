@@ -54,4 +54,4 @@
 - [x] `app/build.gradle.kts` 158 / `0.1.0-alpha121`
 - [x] `README.md`、`CHANGELOG.md`、`update.json`（sha256 `b317b5f8…`，size 33585379）
 - [x] `docs/handoff/alpha121-mika-align.md`
-- [ ] git commit + push `origin/main` + tag/Release `v0.1.0-alpha121`
+- [x] git commit + push `origin/main` + tag/Release `v0.1.0-alpha121`（commit `a41a3f1a`；Release `https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha121`，资源 `xiaou-0.1.0-alpha121.apk` 33585379 bytes）
