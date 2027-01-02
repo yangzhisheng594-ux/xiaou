@@ -211,43 +211,16 @@ internal fun AssistantOverlay(
             val ballLeft = (range * s.x).roundToInt()
             val ballTop = DockMath.y(s.y, area, d)
             var ballDragging by remember { mutableStateOf(false) }
-            val ballScale by animateFloatAsState(
-                targetValue = if (ballDragging) 1.06f else 1f,
-                animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
-                label = "assistantBallScale",
-            )
-            // 悬浮球：新 Logo 完整构图直接做成圆形，不加白描边；拖动时轻微放大回弹，叠一层很淡的顶部镜面高光
+            var pokeTick by remember { mutableIntStateOf(0) }
+            // 小人偶：3D 小沙僧直接立在页面上（不再套蓝底圆球），拖动时轻微放大回弹，点击/长按手势沿用原悬浮球
             Box(
                 modifier = Modifier.offset { IntOffset(ballLeft, ballTop) }
                     .size(s.size.dp)
-                    .graphicsLayer {
-                        scaleX = ballScale
-                        scaleY = ballScale
-                    }
-                    .shadow(
-                        elevation = 8.dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.10f),
-                        spotColor = Color.Black.copy(alpha = 0.16f),
-                    )
-                    .clip(CircleShape)
-                    .background(XiaouBlue)
-                    .border(
-                        width = 1.5.dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.96f),
-                                Color.White.copy(alpha = 0.62f),
-                                Color(0xFFD9EAFF).copy(alpha = 0.78f),
-                            )
-                        ),
-                        shape = CircleShape,
-                    )
                     .combinedClickable(onClickLabel = "问小U", onLongClickLabel = "说话",
                         onLongClick = { if (!s.busy) speak() },
                         onClick = {
-                            // 先挑一句回复：点悬浮球不只是冷冰冰地打开输入框，而是像岱宗盒子那样先跟我搭一句话。
+                            // 先挑一句回复：点小人偶不只是冷冰冰地打开输入框，而是像岱宗盒子那样先跟我搭一句话。
+                            pokeTick++
                             pokedHint = proactive.poke()?.text
                             focusChat = true
                             s.ask()
@@ -264,26 +237,12 @@ internal fun AssistantOverlay(
                             s.y = DockMath.fraction(DockMath.fitY(next, area, d), area, d)
                         }
                     },
-                contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    painter = painterResource(R.drawable.xiaou_brand),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .drawBehind {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
-                                    center = Offset(size.width * 0.26f, size.height * 0.16f),
-                                    radius = size.width * 0.62f,
-                                )
-                            )
-                        }
+                AssistantDoll(
+                    s = s,
+                    dragging = ballDragging,
+                    pokeTick = pokeTick,
+                    modifier = Modifier.matchParentSize(),
                 )
             }
             ProactiveBubbleOverlay(

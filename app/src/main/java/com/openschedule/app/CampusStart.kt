@@ -82,10 +82,10 @@ private fun comparePluginVersions(a: String, b: String): Int {
 @Composable
 internal fun WelcomeSteps(onFinish: (String?) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
-    val title = listOf("欢迎来到小U", "试试悬浮球", "按需开启无障碍")[step]
+    val title = listOf("欢迎来到小U", "认识小人偶", "按需开启无障碍")[step]
     val detail = listOf(
         "不登录也能用：手动添加课程、看校历和公告。想自动导入课表，再去「我的 → 设置 → 导入课表」，账号只保存在本机。",
-        "拖到顺手的位置，点一下打字，长按说话。在「我的」配置模型。发送前请确认内容可交给所选服务商。",
+        "拖到顺手的位置，点一下展开对话，长按说话，合上后它就在页面上待命。在「我的」配置模型。发送前请确认内容可交给所选服务商。",
         "普通问答无需授权。使用读屏功能时再开启权限。请勿将验证码、密码或支付信息交给助手。",
     )[step]
     AlertDialog(
