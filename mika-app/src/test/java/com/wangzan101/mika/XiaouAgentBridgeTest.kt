@@ -2,7 +2,6 @@ package com.wangzan101.mika
 
 import com.wangzan101.mika.settings.ProviderConfig
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class XiaouAgentBridgeTest {
@@ -34,20 +33,5 @@ class XiaouAgentBridgeTest {
             ProviderConfig.Kind.OpenAiCompat,
             XiaouAgentBridge.providerKind("", "https://api.deepseek.com/v1"),
         )
-    }
-
-    @Test fun promptRulesSurviveMissingOrFailingProvider() {
-        try {
-            XiaouAgentBridge.installPromptRules(null)
-            assertNull(XiaouAgentBridge.promptRules())
-            XiaouAgentBridge.installPromptRules { "  " }
-            assertNull(XiaouAgentBridge.promptRules())
-            XiaouAgentBridge.installPromptRules { error("boom") }
-            assertNull(XiaouAgentBridge.promptRules())
-            XiaouAgentBridge.installPromptRules { "校园规则" }
-            assertEquals("校园规则", XiaouAgentBridge.promptRules())
-        } finally {
-            XiaouAgentBridge.installPromptRules(null)
-        }
     }
 }

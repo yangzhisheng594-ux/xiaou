@@ -40,21 +40,10 @@ object XiaouAgentBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lives = ConcurrentHashMap<String, LiveTurn>()
 
-    @Volatile private var rulesProvider: (() -> String?)? = null
-
     /** 小U 安装自己的 App 内部信息读取器（每轮前台调用模型前实时取一次）。 */
     fun installAppContext(provider: (suspend (String) -> String?)?) {
         XiaouAppContextFeed.provider = provider
     }
-
-    /** 小U 安装校园助手的固定系统规则（身份、来源与日期要求）。 */
-    fun installPromptRules(provider: (() -> String?)?) {
-        rulesProvider = provider
-    }
-
-    /** 给小U 前台用的人格层追加的宿主规则；没装或读取失败时为 null。 */
-    internal fun promptRules(): String? =
-        runCatching { rulesProvider?.invoke() }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /** 小U 面板固定用这一条对话，重启后接着用。 */
     fun conversation(context: Context): String? {

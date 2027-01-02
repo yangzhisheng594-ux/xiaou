@@ -26,7 +26,6 @@ internal object XiaouAppContext {
         AgentHost.of(app).assistant.installAppContext { question ->
             runCatching { build(app, graph, question) }.getOrDefault("")
         }
-        AgentHost.of(app).assistant.installPromptRules { xiaouAssistantRules() }
     }
 
     suspend fun build(context: Context, graph: AppGraph, question: String): String = withContext(Dispatchers.IO) {
@@ -37,13 +36,15 @@ internal object XiaouAppContext {
         sb.append("今天：").append(today).append(" ").append(weekdayCn(today)).append("\n")
         XiaouPageTracker.page.takeIf { it.isNotBlank() }?.let { sb.append("当前页面：").append(it).append("\n") }
 
-        appendTimetable(sb, graph)
-        appendAnnouncements(sb, graph)
-        val materials = runCatching { MaterialCatalog(context).load() }.getOrDefault(emptyList())
-        appendMaterials(sb, materials)
+        if (needsTimetableContext(q)) appendTimetable(sb, graph)
+        if (needsAnnouncementContext(q)) appendAnnouncements(sb, graph)
+        if (needsMaterialsContext(q)) {
+            val materials = runCatching { MaterialCatalog(context).load() }.getOrDefault(emptyList())
+            appendMaterials(sb, materials, q)
+        }
         val saved = runCatching { CoursewareMaterials.list(context) }.getOrDefault(emptyList())
         val open = YktOpenPresentationState.current
-        appendCoursewareList(sb, saved, open)
+        if (needsCoursewareContext(q)) appendCoursewareList(sb, saved, open)
         appendMatchedCoursewareText(sb, context, q, saved, open)
         appendPreferences(sb, context, graph)
         sb.toString()
@@ -99,17 +100,33 @@ internal object XiaouAppContext {
         }
     }
 
-    private fun appendMaterials(sb: StringBuilder, materials: List<MaterialLink>) {
-        sb.append("\n【资料库目录】（共 ").append(materials.size).append(" 条，含科目/名称/网盘链接/提取码）\n")
+    private fun appendMaterials(sb: StringBuilder, materials: List<MaterialLink>, question: String) {
+        sb.append("\n【资料库目录】（共 ").append(materials.size).append(" 条）\n")
         if (materials.isEmpty()) {
             sb.append("· 资料库为空。\n")
             return
         }
+        val counts = LinkedHashMap<String, Int>()
         materials.forEach { m ->
+            val subject = m.subject.trim().ifBlank { "未分类" }
+            counts[subject] = (counts[subject] ?: 0) + 1
+        }
+        sb.append("· 科目：").append(counts.entries.joinToString("、") { "${it.key}（${it.value} 条）" }).append("\n")
+
+        val keys = materialKeys(question)
+        if (keys.isEmpty()) return
+        val matched = materials.filter { m -> keys.any { key -> m.subject.looseContains(key) || m.name.looseContains(key) } }
+        if (matched.isEmpty()) {
+            sb.append("· 没有匹配「").append(keys.take(3).joinToString("、")).append("」的条目。\n")
+            return
+        }
+        sb.append("· 匹配到的资料（").append(matched.size).append(" 条）：\n")
+        matched.take(12).forEach { m ->
             sb.append("· ").append(m.subject).append("｜").append(m.name).append("｜").append(m.url)
             if (m.code.isNotBlank()) sb.append("｜提取码 ").append(m.code)
             sb.append("\n")
         }
+        if (matched.size > 12) sb.append("· 还有 ").append(matched.size - 12).append(" 条同类资料未列出。\n")
     }
 
     private fun appendCoursewareList(sb: StringBuilder, saved: List<LocalMaterial>, open: YktOpenPresentation?) {
@@ -214,9 +231,60 @@ internal object XiaouAppContext {
             if (days < 0) null else (days / 7 + 1).toInt().takeIf { it <= totalWeeks.coerceAtLeast(1) }
         }.getOrNull()
     }
-
-    private fun String.containsAny(vararg words: String): Boolean = words.any { contains(it, ignoreCase = true) }
 }
+
+/** 按问题决定带哪类本机信息，避免每轮把整份课表/资料库都塞给模型，把闲聊也带成汇报体。 */
+internal fun needsTimetableContext(q: String): Boolean =
+    q.containsAny(
+        "课表", "课程", "有课", "没课", "上课", "下课", "教室", "老师", "教师", "考试", "期末",
+        "周几", "星期", "第几周", "早八", "大节", "小节", "课间", "调课", "停课", "排课", "空课",
+        "日程", "安排", "下一节", "今天上", "明天上",
+    ) || Regex("(今天|明天|后天|大后天|周[一二三四五六日天]).{0,8}(课|考试|安排|日程)").containsMatchIn(q)
+
+internal fun needsAnnouncementContext(q: String): Boolean =
+    q.containsAny("通知", "公告", "报名", "活动", "讲座", "比赛", "竞赛", "选课", "教务", "校历", "放假", "调休", "新闻", "公示", "名单")
+
+internal fun needsMaterialsContext(q: String): Boolean =
+    q.containsAny("资料库", "资料", "网盘", "提取码", "真题", "答案", "笔记", "教材", "电子版", "pdf", "文档", "资源", "题库", "试卷", "复习材料")
+
+internal fun needsCoursewareContext(q: String): Boolean =
+    q.containsAny("课件", "雨课堂", "ppt", "幻灯片", "讲义", "这一页", "这页", "本页", "当前页", "当前打开", "正在看") ||
+        Regex("第\\s*\\d+\\s*页").containsMatchIn(q)
+
+private val MATERIAL_STOP = listOf(
+    "资料库", "资料", "网盘", "提取码", "链接", "有没有", "有哪些", "有什么", "哪些", "什么", "帮我", "一下",
+    "找一下", "找", "查一下", "查", "下载", "打开", "发我", "给我", "吗", "呢", "的", "了", "是", "我", "你",
+    "小u", "ai", "请问", "里面", "里", "全部", "所有", "目录", "电子版", "pdf", "文档", "资源", "学习", "复习",
+)
+
+/** 抽出资料检索词；「高数」这类简称再用按字顺序匹配，能对上「高等数学」。 */
+private fun materialKeys(q: String): List<String> {
+    var s = q.lowercase()
+    MATERIAL_STOP.sortedByDescending { it.length }.forEach { s = s.replace(it, " ") }
+    return s.split(Regex("[\\s，。？！、,.?!:：；;\"'“”‘’（）()【】\\[\\]《》<>·—\\-_/]+"))
+        .filter { it.length >= 2 }
+        .flatMap { chunk -> if (chunk.length <= 2) listOf(chunk) else (0..chunk.length - 2).map { chunk.substring(it, it + 2) } }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .take(12)
+}
+
+private fun String.looseContains(key: String): Boolean {
+    if (key.isBlank()) return false
+    val text = lowercase()
+    val k = key.lowercase()
+    if (text.contains(k)) return true
+    if (k.length < 2) return false
+    var from = 0
+    for (ch in k) {
+        val at = text.indexOf(ch, from)
+        if (at < 0) return false
+        from = at + 1
+    }
+    return true
+}
+
+private fun String.containsAny(vararg words: String): Boolean = words.any { contains(it, ignoreCase = true) }
 
 /** 偏好清单拼成模型可读的一段；空清单返回空串。 */
 internal fun preferenceBlock(contents: List<String>): String {

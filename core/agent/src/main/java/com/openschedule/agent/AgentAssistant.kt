@@ -25,7 +25,4 @@ interface AgentAssistant {
 
     /** 安装宿主 App 的实时内部信息读取器（每次前台问模型前按用户原话取一次）。 */
     fun installAppContext(provider: (suspend (String) -> String?)?) = Unit
-
-    /** 安装宿主 App 的固定系统规则（校园助手身份、来源与日期要求等），文本与语音前台每轮生效。 */
-    fun installPromptRules(provider: (() -> String?)?) = Unit
 }

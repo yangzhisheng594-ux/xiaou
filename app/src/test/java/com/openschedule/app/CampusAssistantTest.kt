@@ -84,9 +84,23 @@ class CampusAssistantTest {
         val rules = xiaouAssistantRules(java.time.LocalDate.of(2027, 1, 2))
         assertTrue(rules.contains("华中农业大学"))
         assertTrue(rules.contains("2027-01-02"))
-        assertTrue(rules.contains("来源"))
-        assertTrue(rules.contains("待核实"))
-        assertTrue(rules.contains("不能捏造"))
+        assertTrue(rules.contains("熟悉的朋友"))
+        assertTrue(rules.contains("依据"))
+        assertTrue(rules.contains("拿不准"))
+        assertTrue(rules.contains("不编造"))
+    }
+
+    @Test fun appContextOnlyLoadsSectionsQuestionNeeds() {
+        assertFalse(needsTimetableContext("你知道我是谁吗"))
+        assertFalse(needsAnnouncementContext("你知道我是谁吗"))
+        assertFalse(needsMaterialsContext("你知道我是谁吗"))
+        assertFalse(needsCoursewareContext("你知道我是谁吗"))
+        assertFalse(needsAnnouncementContext("你现在能回复我消息吗"))
+
+        assertTrue(needsTimetableContext("明天有课吗"))
+        assertTrue(needsAnnouncementContext("最近有什么通知"))
+        assertTrue(needsMaterialsContext("资料库里有高数真题吗"))
+        assertTrue(needsCoursewareContext("帮我总结这份雨课堂课件"))
     }
 
     @Test fun preferenceBlockKeepsLatestTenAndSkipsEmptyNotes() {

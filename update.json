@@ -1,14 +1,14 @@
 {
-  "version": "0.1.0-alpha120",
-  "title": "小U 0.1.0-alpha120 · 校园助手体检调优",
-  "notes": "小U 0.1.0-alpha120 · 校园助手体检调优\n1）回复风格统一到 Mika 人格库，文本聊天、语音与图片问答都能生效；升级自动迁移旧人设。\n2）文本/语音前台补回华农小U身份、日期、来源与日期标注等固定规则，与图片问答一致。\n3）「向当前模型发送最近 10 条偏好」对文本与语音生效，不再只在图片问答里生效。\n4）Claude / Gemini 自定义中转地址不再按域名猜协议，文本与图片链路一致。\n5）清空对话与更换模型配置会真正重置并删除 Mika 旧对话，不再带入已清空上下文。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha120",
-  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha120/xiaou-0.1.0-alpha120.apk",
-  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha120/xiaou-0.1.0-alpha120.apk",
+  "version": "0.1.0-alpha121",
+  "title": "小U 0.1.0-alpha121 · 助手回归 Mika 口吻 + Markdown 渲染",
+  "notes": "小U 0.1.0-alpha121 · 助手回归 Mika 口吻 + Markdown 渲染\n1）文本/语音前台不再叠加小U宿主规则，直接走 Mika 原生前台提示词，回到短、自然、像熟人的回话风格。\n2）本机信息按问题按需提供：闲聊不再附带整份课表、通知、78 条资料库与课件列表；资料库先给科目摘要，命中关键词再列链接与提取码。\n3）助手回复气泡接入 Mika 同款 Markdown 渲染：**粗体** 变粗加深，标题、列表、代码块、引用、表格正常排版；用户消息保持纯文本。\n4）图片问答提示词同步改短句口语，不再强制每条带来源与日期。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha121",
+  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha121/xiaou-0.1.0-alpha121.apk",
+  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha121/xiaou-0.1.0-alpha121.apk",
   "mirrors": [
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha120/xiaou-0.1.0-alpha120.apk"
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha121/xiaou-0.1.0-alpha121.apk"
   ],
-  "sha256": "972dbcd5d898e9e1b66e8aa1b38f5527014bdfaa4515cf88c9692257ad8dc846",
-  "sizeBytes": 33581283,
+  "sha256": "b317b5f80c4cd23d2d09835d9cdf730afd924eefaa3fcc72dd7dcccf1a4a14ef",
+  "sizeBytes": 33585379,
   "forced": false
 }

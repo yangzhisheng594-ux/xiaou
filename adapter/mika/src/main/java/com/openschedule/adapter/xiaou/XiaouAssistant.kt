@@ -53,7 +53,4 @@ class XiaouAssistant : AgentAssistant {
 
     override fun installAppContext(provider: (suspend (String) -> String?)?) =
         XiaouAgentBridge.installAppContext(provider)
-
-    override fun installPromptRules(provider: (() -> String?)?) =
-        XiaouAgentBridge.installPromptRules(provider)
 }

@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.Manifest
@@ -96,6 +97,7 @@ import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
 import com.openschedule.BuildConfig
 import com.openschedule.R
+import com.openschedule.adapter.xiaou.XiaouMarkdownText
 import com.openschedule.core.ui.LocalIsDarkTheme
 import com.openschedule.core.ui.XiaouBlue
 import com.openschedule.core.ui.luminousGlassHalo
@@ -124,6 +126,25 @@ private val AgentLineLight = Color(0xFFE8EAEE)
 @Composable private fun agentField(): Color = if (LocalIsDarkTheme.current) Color(0xFF20242C) else Color(0xFFF5F6F8)
 @Composable private fun agentChip(): Color = if (LocalIsDarkTheme.current) Color(0xFF1E3250) else Color(0xFFEAF3FF)
 @Composable private fun agentUserBubble(): Color = if (LocalIsDarkTheme.current) Color(0xFF3A475C) else AgentInkLight
+
+/** 助手回复按 Mika 同款 Markdown 渲染：粗体加粗变深、标题略大、列表和代码块正常排版；用户消息保持纯文本。 */
+@Composable private fun AgentMessageBody(text: String, mine: Boolean, fontSize: TextUnit, lineHeight: TextUnit, horizontal: Int, vertical: Int) {
+    val padding = Modifier.padding(horizontal = horizontal.dp, vertical = vertical.dp)
+    if (mine) {
+        Text(text, padding, fontSize = fontSize, color = Color.White, lineHeight = lineHeight)
+    } else {
+        XiaouMarkdownText(
+            text = text,
+            style = TextStyle(fontSize = fontSize, lineHeight = lineHeight, color = agentInk()),
+            modifier = padding,
+            dark = LocalIsDarkTheme.current,
+            strongColor = if (LocalIsDarkTheme.current) Color.White else Color.Black,
+            markerColor = agentMuted(),
+            codeFill = agentField(),
+            quoteFill = agentField(),
+        )
+    }
+}
 
 /**
  * 把输入法唤出来。ColorOS 上只调一次 SoftwareKeyboardController.show() 经常被吞（需要再点一下），
@@ -732,8 +753,7 @@ private fun Chat(
                             shadowElevation = if (mine) 0.dp else 1.dp,
                         ) {
                             SelectionContainer {
-                                Text(line.text, Modifier.padding(horizontal = 15.dp, vertical = 11.dp), fontSize = 15.sp,
-                                    color = if (mine) Color.White else agentInk(), lineHeight = 22.sp)
+                                AgentMessageBody(line.text, mine, 15.sp, 22.sp, 15, 11)
                             }
                         }
                     }
@@ -1173,13 +1193,7 @@ internal fun PocketChatCard(
                                 shadowElevation = if (mine) 0.dp else 1.dp,
                             ) {
                                 SelectionContainer {
-                                    Text(
-                                        line.text,
-                                        Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                                        fontSize = 14.sp,
-                                        color = if (mine) Color.White else agentInk(),
-                                        lineHeight = 21.sp,
-                                    )
+                                    AgentMessageBody(line.text, mine, 14.sp, 21.sp, 13, 9)
                                 }
                             }
                         }
