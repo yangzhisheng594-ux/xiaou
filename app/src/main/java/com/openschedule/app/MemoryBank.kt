@@ -103,6 +103,28 @@ internal object MemoryBankStore {
         )
     }
 
+    fun fromPasted(existing: List<MemoryBankPack>, name: String?, frontText: String, backText: String): MemoryBankPack {
+        val fronts = frontText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val backs = backText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (fronts.isEmpty() && backs.isEmpty()) throw IllegalArgumentException("请粘贴正面和背面两列内容")
+        if (fronts.size != backs.size) {
+            throw IllegalArgumentException("正面 ${fronts.size} 行，背面 ${backs.size} 行，行数需要一一对应")
+        }
+        if (fronts.size < MIN_PAIRS) throw IllegalArgumentException("至少需要 $MIN_PAIRS 组配对（当前 ${fronts.size} 组）")
+        if (fronts.size > MAX_PAIRS) throw IllegalArgumentException("题目太多（最多 $MAX_PAIRS 组）")
+        val pairs = ArrayList<Pair<String, String>>(fronts.size)
+        for (i in fronts.indices) addPair(pairs, fronts[i], backs[i], i + 1)
+        val packName = name?.trim()?.ifBlank { null } ?: "我的题库"
+        return MemoryBankPack(
+            id = "mem_local_${UUID.randomUUID().toString().take(8)}",
+            name = packName.take(24),
+            pairs = pairs,
+            accentArgb = nextAccent(existing),
+            sourceUrl = null,
+            updatedAt = System.currentTimeMillis(),
+        )
+    }
+
     fun fromOnline(existing: List<MemoryBankPack>, url: String, raw: String): MemoryBankPack {
         val cleanUrl = url.trim()
         val parsed = parse(raw)
@@ -174,12 +196,36 @@ internal object MemoryBankStore {
             val name = obj.optString("name").trim().ifBlank { null }
             val accent = parseAccent(obj.optString("accent"))
             val arr = obj.optJSONArray("pairs") ?: obj.optJSONArray("cards")
-                ?: throw IllegalArgumentException("JSON 缺少 pairs 数组")
-            Parsed(name, accent, readJsonPairs(arr))
+            if (arr != null) {
+                Parsed(name, accent, readJsonPairs(arr))
+            } else {
+                val fronts = firstArray(obj, "front", "fronts", "left", "terms", "a")
+                val backs = firstArray(obj, "back", "backs", "right", "names", "b")
+                if (fronts != null && backs != null) {
+                    if (fronts.length() != backs.length()) {
+                        throw IllegalArgumentException("正面 ${fronts.length()} 项，背面 ${backs.length()} 项，数量需要一一对应")
+                    }
+                    val pairs = ArrayList<Pair<String, String>>(fronts.length())
+                    for (i in 0 until fronts.length()) {
+                        addPair(pairs, fronts.optString(i), backs.optString(i), i + 1)
+                    }
+                    Parsed(name, accent, pairs)
+                } else {
+                    throw IllegalArgumentException("JSON 需要 pairs 数组，或 front 与 back 两个数组")
+                }
+            }
         } else {
             val arr = try { JSONArray(text) } catch (_: Exception) { throw IllegalArgumentException("JSON 格式错误") }
             Parsed(null, null, readJsonPairs(arr))
         }
+    }
+
+    private fun firstArray(obj: JSONObject, vararg keys: String): JSONArray? {
+        for (k in keys) {
+            val arr = obj.optJSONArray(k)
+            if (arr != null) return arr
+        }
+        return null
     }
 
     private fun readJsonPairs(arr: JSONArray): List<Pair<String, String>> {

@@ -213,8 +213,8 @@ private fun GamesHub(onBack: () -> Unit, open: (String) -> Unit, scroll: ScrollS
             prefs.getInt("best_minesweeper", 0).takeIf { it > 0 }?.let { "最快 $it 秒" } ?: "还没玩过",
         ),
         GameItem(
-            "memory", "记忆翻牌", "大学学科 + 自定义题库 · 8 对一局", GameArt.MEMORY, Color(0xFF2F6FD6),
-            prefs.getInt("best_memory_organic", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过",
+            "memory", "记忆翻牌", "大学学科 + 自定义题库 · 三档难度", GameArt.MEMORY, Color(0xFF2F6FD6),
+            prefs.getInt("best_memory_organic_normal", 0).takeIf { it > 0 }?.let { "最少 $it 步" } ?: "还没玩过",
         ),
         GameItem(
             "reaction", "反应挑战", "看准变绿立刻点", GameArt.REACTION, Color(0xFF16A34A),
@@ -1057,6 +1057,10 @@ private val MEM_THEMES = listOf(
             memExprPair("RMgX", "格氏试剂"),
             memExprPair("Wittig 反应", "醛酮 → 烯烃"),
             memDescPair("Markovnikov 规则", "亲电加成区域选择性"),
+            memExprPair("E1", "单分子消除"),
+            memExprPair("Hofmann 消除", "季铵碱热解 → 少取代烯烃"),
+            memExprPair("Cannizzaro 反应", "无α-H醛歧化"),
+            memExprPair("Baeyer–Villiger", "酮氧化为酯"),
         ),
     ),
     MemTheme(
@@ -1072,6 +1076,10 @@ private val MEM_THEMES = listOf(
             memExprPair("Nernst 方程", "电极电势与浓度关系"),
             memDescPair("镧系收缩", "镧系原子半径递减"),
             memDescPair("惰性电子对效应", "6s² 电子难参加成键"),
+            memDescPair("[FeF6]3−", "外轨型高自旋配合物"),
+            memDescPair("[Ni(CN)4]2−", "平面正方形 dsp2 配合物"),
+            memDescPair("Born–Haber 循环", "晶格能计算"),
+            memDescPair("Fajans 规则", "离子极化影响因素"),
         ),
     ),
     MemTheme(
@@ -1087,6 +1095,10 @@ private val MEM_THEMES = listOf(
             memDescPair("mRNA 剪接", "剪接体催化"),
             memDescPair("PCR 变性", "94–95℃ 解链"),
             memDescPair("ATP 合酶", "氧化磷酸化偶联位点"),
+            memDescPair("线粒体内膜", "氧化磷酸化场所"),
+            memDescPair("微管", "α/β 微管蛋白二聚体"),
+            memDescPair("限制性内切酶", "识别回文序列"),
+            memDescPair("CRISPR-Cas9", "RNA 引导定向切割"),
         ),
     ),
     MemTheme(
@@ -1102,6 +1114,10 @@ private val MEM_THEMES = listOf(
             memExprPair("ΔxΔp ≥ ħ/2", "海森堡不确定性原理"),
             memExprPair("γ = 1/√(1−v²/c²)", "洛伦兹因子"),
             memExprPair("iħ ∂ψ/∂t = Ĥψ", "薛定谔方程"),
+            memExprPair("ΔS孤立 ≥ 0", "熵增原理"),
+            memExprPair("f' = f(v±vo)/(v∓vs)", "多普勒效应"),
+            memDescPair("霍尔效应", "载流子受洛伦兹力偏转"),
+            memDescPair("康普顿散射", "X 射线波长变长"),
         ),
     ),
     MemTheme(
@@ -1117,6 +1133,10 @@ private val MEM_THEMES = listOf(
             memExprPair("∫₀^∞ e^(−x²) dx = √π/2", "高斯积分"),
             memExprPair("Av = λv", "特征值与特征向量"),
             memExprPair("P(A∩B) = P(A)P(B)", "事件独立"),
+            memExprPair("|⟨u,v⟩| ≤ ‖u‖‖v‖", "Cauchy–Schwarz 不等式"),
+            memDescPair("Lagrange 乘数法", "∇f = λ∇g"),
+            memExprPair("∮F·dr = ∬(∇×F)·dS", "Stokes 公式"),
+            memDescPair("中心极限定理", "独立同分布和趋近正态"),
         ),
     ),
     MemTheme(
@@ -1132,26 +1152,46 @@ private val MEM_THEMES = listOf(
             memDescPair("缓存局部性", "时间局部性与空间局部性"),
             memDescPair("死锁四条件", "互斥/占有等待/不可剥夺/循环等待"),
             memDescPair("NP 完全问题", "多项式时间可验证且可归约"),
+            memDescPair("哈希表", "平均 O(1) 查找"),
+            memDescPair("BFS", "队列逐层遍历"),
+            memDescPair("CAP 定理", "一致性/可用性/分区容错"),
+            memDescPair("LRU 缓存", "最近最少使用淘汰"),
         ),
     ),
 )
 
-private fun memoryBestKey(themeId: String): String =
-    if (themeId == "campus") "best_memory" else "best_memory_$themeId"
+private enum class MemDifficulty(val id: String, val label: String, val pairs: Int) {
+    EASY("easy", "低难度", 8),
+    NORMAL("normal", "中等难度", 8),
+    HARD("hard", "高难度", 12),
+}
+
+private fun memoryBestKey(themeId: String, difficultyId: String): String =
+    "best_memory_${themeId}_$difficultyId"
 
 private data class MemoryRound(val deck: List<MemCard>, val pairs: List<MemPair>)
 
-private fun buildMemoryRound(theme: MemTheme): MemoryRound {
-    val deck = ArrayList<MemCard>(16)
-    theme.emojis?.forEachIndexed { i, emoji ->
-        val face = MemFace(emoji, MemRole.EMOJI)
-        deck += MemCard(i, face)
-        deck += MemCard(i, face)
+private fun buildMemoryRound(theme: MemTheme, difficulty: MemDifficulty): MemoryRound {
+    val deck = ArrayList<MemCard>(24)
+    val emojis = theme.emojis
+    if (emojis != null) {
+        emojis.forEachIndexed { i, emoji ->
+            val face = MemFace(emoji, MemRole.EMOJI)
+            deck += MemCard(i, face)
+            deck += MemCard(i, face)
+        }
+        return MemoryRound(deck.shuffled(), emptyList())
     }
-    val chosen = if (theme.emojis != null) emptyList() else theme.pairs.shuffled().take(8)
+    val chosen = theme.pairs.shuffled().take(difficulty.pairs)
     chosen.forEachIndexed { i, p ->
-        deck += MemCard(i, p.a)
-        deck += MemCard(i, p.b)
+        if (difficulty == MemDifficulty.EASY) {
+            // 低难度：只认同一面，例如 CH4 ↔ CH4
+            deck += MemCard(i, p.a)
+            deck += MemCard(i, p.a)
+        } else {
+            deck += MemCard(i, p.a)
+            deck += MemCard(i, p.b)
+        }
     }
     return MemoryRound(deck.shuffled(), chosen)
 }
@@ -1186,7 +1226,9 @@ private fun MemoryGame(onBack: () -> Unit) {
     val allThemes = remember(packs) { MEM_THEMES + packs.map { it.toMemTheme() } }
     var themeId by rememberSaveable { mutableStateOf(MEM_THEMES.first().id) }
     val theme = allThemes.firstOrNull { it.id == themeId } ?: MEM_THEMES.first()
-    var roundData by remember { mutableStateOf(buildMemoryRound(theme)) }
+    var difficultyId by rememberSaveable { mutableStateOf(MemDifficulty.NORMAL.id) }
+    val difficulty = MemDifficulty.entries.firstOrNull { it.id == difficultyId } ?: MemDifficulty.NORMAL
+    var roundData by remember { mutableStateOf(buildMemoryRound(theme, difficulty)) }
     val deck = roundData.deck
     var open by remember { mutableStateOf<List<Int>>(emptyList()) }
     var round by remember { mutableIntStateOf(0) }
@@ -1194,20 +1236,27 @@ private fun MemoryGame(onBack: () -> Unit) {
     var seconds by remember { mutableIntStateOf(0) }
     var started by remember { mutableStateOf(false) }
     var lastMatched by remember { mutableStateOf<String?>(null) }
-    var best by remember { mutableIntStateOf(prefs.getInt(memoryBestKey(theme.id), 0)) }
+    var best by remember { mutableIntStateOf(prefs.getInt(memoryBestKey(theme.id, difficulty.id), 0)) }
     var showBankSheet by remember { mutableStateOf(false) }
     var bankBusy by remember { mutableStateOf(false) }
     var bankMessage by remember { mutableStateOf<String?>(null) }
     val won = deck.isNotEmpty() && deck.all { it.matched }
     val earnedStars = if (won) memoryStars(moves, deck.size / 2) else 0
     val restart: () -> Unit = {
-        roundData = buildMemoryRound(theme); open = emptyList(); moves = 0; seconds = 0; started = false; lastMatched = null; round++
+        roundData = buildMemoryRound(theme, difficulty); open = emptyList(); moves = 0; seconds = 0; started = false; lastMatched = null; round++
     }
     val switchTheme: (MemTheme) -> Unit = { next ->
         themeId = next.id
-        roundData = buildMemoryRound(next)
+        roundData = buildMemoryRound(next, difficulty)
         open = emptyList(); moves = 0; seconds = 0; started = false; lastMatched = null
-        best = prefs.getInt(memoryBestKey(next.id), 0)
+        best = prefs.getInt(memoryBestKey(next.id, difficulty.id), 0)
+        round++
+    }
+    val switchDifficulty: (MemDifficulty) -> Unit = { next ->
+        difficultyId = next.id
+        roundData = buildMemoryRound(theme, next)
+        open = emptyList(); moves = 0; seconds = 0; started = false; lastMatched = null
+        best = prefs.getInt(memoryBestKey(theme.id, next.id), 0)
         round++
     }
     val applyUpdated: (List<MemoryBankPack>, MemoryBankPack) -> Unit = { next, pack ->
@@ -1271,6 +1320,24 @@ private fun MemoryGame(onBack: () -> Unit) {
         packs = next
         if (themeId == pack.id) switchTheme(MEM_THEMES.first())
     }
+    val savePasted: (String, String, String) -> Unit = { name, frontText, backText ->
+        val existing = packs
+        scope.launch {
+            bankBusy = true
+            bankMessage = null
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val pack = MemoryBankStore.fromPasted(existing, name, frontText, backText)
+                    val next = MemoryBankStore.merge(existing, pack)
+                    MemoryBankStore.save(context, next)
+                    next to pack
+                }
+            }
+            bankBusy = false
+            result.onSuccess { (next, pack) -> applyUpdated(next, pack) }
+                .onFailure { bankMessage = it.message ?: "保存失败，请检查两列内容" }
+        }
+    }
     LaunchedEffect(started, won) {
         while (started && !won) { delay(1000); seconds++ }
     }
@@ -1284,23 +1351,27 @@ private fun MemoryGame(onBack: () -> Unit) {
             if (match) {
                 GameSound.play(Sfx.COIN, 0.55f)
                 haptics.tick()
-                lastMatched = memoryPairSummary(roundData, pairId)
+                lastMatched = if (difficulty == MemDifficulty.EASY) {
+                    roundData.pairs.getOrNull(pairId)?.a?.text
+                } else {
+                    memoryPairSummary(roundData, pairId)
+                }
             } else {
                 GameSound.play(Sfx.TICK, 0.25f, 0.8f)
             }
-            deck = deck.mapIndexed { i, c ->
+            roundData = roundData.copy(deck = roundData.deck.mapIndexed { i, c ->
                 when {
                     i == a || i == b -> c.copy(matched = match, flipped = match)
                     else -> c
                 }
-            }
+            })
             open = emptyList()
         }
     }
     LaunchedEffect(won) {
         if (won && moves > 0 && (best == 0 || moves < best)) {
             best = moves
-            prefs.edit().putInt(memoryBestKey(theme.id), best).apply()
+            prefs.edit().putInt(memoryBestKey(theme.id, difficulty.id), best).apply()
         }
         if (won) {
             GameSound.play(Sfx.TADA, 0.8f)
@@ -1353,6 +1424,39 @@ private fun MemoryGame(onBack: () -> Unit) {
                 }
             }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MemDifficulty.entries.forEach { item ->
+                val selected = item.id == difficulty.id
+                Surface(
+                    onClick = { if (!selected) switchDifficulty(item) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MemBlue else if (dark) Color(0xFF1B2638) else Color.White,
+                    border = BorderStroke(1.dp, if (selected) MemBlue else if (dark) Color(0xFF2C3E5A) else Color(0xFFDCE6F5)),
+                    shadowElevation = if (selected) 0.dp else 1.dp,
+                ) {
+                    Text(
+                        item.label,
+                        Modifier.padding(vertical = 8.dp),
+                        color = if (selected) Color.White else if (dark) Color(0xFFBBD8FF) else Color(0xFF42566F),
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Text(
+            when (difficulty) {
+                MemDifficulty.EASY -> "低难度：同一张牌两张配对"
+                MemDifficulty.NORMAL -> "中等难度：正面 ↔ 背面对照"
+                MemDifficulty.HARD -> "高难度：12 对，24 张牌"
+            },
+            fontSize = 11.sp,
+            color = if (dark) Color(0xFF9DB7DA) else Color(0xFF74839B),
+            modifier = Modifier.padding(start = 4.dp),
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatChip("步数", moves.toString(), Modifier.weight(1f))
             StatChip("用时", "${seconds}s", Modifier.weight(1f))
@@ -1460,6 +1564,7 @@ private fun MemoryGame(onBack: () -> Unit) {
             busy = bankBusy,
             message = bankMessage,
             onDismiss = { showBankSheet = false },
+            onSavePasted = savePasted,
             onImportLocal = { localPicker.launch(arrayOf("*/*")) },
             onSubscribe = subscribe,
             onRefresh = { pack -> pack.sourceUrl?.let(subscribe) },
@@ -1476,6 +1581,7 @@ private fun MemoryBankSheet(
     busy: Boolean,
     message: String?,
     onDismiss: () -> Unit,
+    onSavePasted: (String, String, String) -> Unit,
     onImportLocal: () -> Unit,
     onSubscribe: (String) -> Unit,
     onRefresh: (MemoryBankPack) -> Unit,
@@ -1483,8 +1589,14 @@ private fun MemoryBankSheet(
     onDelete: (MemoryBankPack) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var bankName by remember { mutableStateOf("") }
+    var frontText by remember { mutableStateOf("") }
+    var backText by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<MemoryBankPack?>(null) }
+    val frontCount = frontText.lines().count { it.isNotBlank() }
+    val backCount = backText.lines().count { it.isNotBlank() }
+    val canSavePasted = !busy && frontCount >= 4 && frontCount == backCount
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -1503,31 +1615,57 @@ private fun MemoryBankSheet(
         ) {
             Text("记忆题库", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
             Text(
-                "本地文件导入后离线可玩；在线链接可随时更新。每局随机抽 8 对。",
+                "把两列内容粘进来，行号一一对应，比如左边 100 个化学式、右边 100 个中文名。",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             message?.let {
                 Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
             }
-            OutlinedButton(
-                onClick = onImportLocal,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("导入本地题库（txt / csv / json）") }
             OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
+                value = bankName,
+                onValueChange = { bankName = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("在线题库 JSON 链接") },
-                placeholder = { Text("https://example.com/bank.json") },
+                label = { Text("题库名称（可选）") },
+                placeholder = { Text("如 生物化学 100 题") },
                 shape = RoundedCornerShape(14.dp),
             )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = frontText,
+                    onValueChange = { frontText = it },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("正面（每行一个）") },
+                    placeholder = { Text("CH4\nC2H4\n...") },
+                    minLines = 4,
+                    maxLines = 6,
+                    shape = RoundedCornerShape(14.dp),
+                )
+                OutlinedTextField(
+                    value = backText,
+                    onValueChange = { backText = it },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("背面（每行一个）") },
+                    placeholder = { Text("甲烷\n乙烯\n...") },
+                    minLines = 4,
+                    maxLines = 6,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+            Text(
+                when {
+                    frontCount == 0 && backCount == 0 -> "每行一组，至少 4 组；导入后每局随机抽题"
+                    frontCount != backCount -> "正面 $frontCount 行，背面 $backCount 行，行数需要一致"
+                    else -> "正面 $frontCount 行 · 背面 $backCount 行，一一对应"
+                },
+                fontSize = 11.sp,
+                color = if (frontCount > 0 && frontCount != backCount) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Button(
-                onClick = { onSubscribe(url) },
-                enabled = !busy && url.isNotBlank(),
+                onClick = { onSavePasted(bankName, frontText, backText) },
+                enabled = canSavePasted,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
             ) {
@@ -1539,10 +1677,34 @@ private fun MemoryBankSheet(
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(if (busy) "拉取中…" else "订阅 / 更新")
+                Text(if (busy) "保存中…" else "保存并开始（$frontCount 对）")
+            }
+            OutlinedButton(
+                onClick = onImportLocal,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("或从文件导入（txt / csv / json）") }
+            Text("在线订阅（可选）", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("题库 JSON 链接") },
+                placeholder = { Text("https://example.com/bank.json") },
+                shape = RoundedCornerShape(14.dp),
+            )
+            Button(
+                onClick = { onSubscribe(url) },
+                enabled = !busy && url.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("订阅 / 更新")
             }
             Text(
-                "格式：每行「正面|背面」或「正面,背面」，至少 4 组；JSON 用 {\"name\":\"名称\",\"pairs\":[[\"正面\",\"背面\"]]}",
+                "文件格式：每行「正面|背面」或「正面,背面」；JSON：{\"name\":\"名称\",\"pairs\":[[\"正面\",\"背面\"]]} 或 {\"front\":[...],\"back\":[...]}",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1806,23 +1968,26 @@ private fun RowScope.MemoryCardFace(
                                     face.text.length <= 6 -> 18.sp
                                     face.text.length <= 9 -> 15.sp
                                     face.text.length <= 14 -> 13.sp
-                                    else -> 12.sp
+                                    face.text.length <= 24 -> 11.sp
+                                    else -> 10.sp
                                 }
                                 MemRole.TERM -> when {
                                     face.text.length <= 3 -> 21.sp
                                     face.text.length <= 5 -> 17.sp
-                                    else -> 14.sp
+                                    face.text.length <= 8 -> 14.sp
+                                    else -> 12.sp
                                 }
                                 MemRole.DESC -> when {
                                     face.text.length <= 5 -> 15.sp
                                     face.text.length <= 7 -> 13.sp
-                                    else -> 12.sp
+                                    face.text.length <= 12 -> 11.sp
+                                    else -> 10.sp
                                 }
                                 MemRole.EMOJI -> 32.sp
                             },
                             fontWeight = if (face.role == MemRole.DESC) FontWeight.Medium else FontWeight.ExtraBold,
                             textAlign = TextAlign.Center,
-                            maxLines = 3,
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
