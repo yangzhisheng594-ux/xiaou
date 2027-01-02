@@ -185,7 +185,7 @@ object XiaouAgentBridge {
             !said.isNullOrBlank() -> "正在回复：$said"
             else -> "正在思考…"
         }
-        return XiaouProgress(running = true, text = text)
+        return XiaouProgress(running = true, text = text, streaming = live.streaming.trim())
     }
 
     private fun progressOf(a: MikaApp, run: TaskRun): XiaouProgress {
@@ -308,5 +308,6 @@ object XiaouAgentBridge {
         val options: List<String> = emptyList(),
         val taskWide: Boolean = false,
         val steps: List<String> = emptyList(),
+        val streaming: String = "",
     )
 }

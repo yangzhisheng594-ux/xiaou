@@ -1,14 +1,14 @@
 {
-  "version": "0.1.0-alpha122",
-  "title": "小U 0.1.0-alpha122 · 语音入口对齐 Mika 口语前台",
-  "notes": "小U 0.1.0-alpha122 · 语音入口对齐 Mika 口语前台\n1）语音通话入口改走 Mika 口语前台（DeskPrompt.user(spoken = true)）：回复带 SPOKEN_STYLE 约束，按朗读口吻说短句，不输出 Markdown 符号，与 Mika 语音通话同一条提示词链路。\n2）文本聊天仍走 Mika 文本前台；图片问答仍走 XiaouAgentRules + XiaouAppContext 直连模型支路，五层架构分工不变。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha122",
-  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha122/xiaou-0.1.0-alpha122.apk",
-  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha122/xiaou-0.1.0-alpha122.apk",
+  "version": "0.1.0-alpha123",
+  "title": "小U 0.1.0-alpha123 · 对话流式输出 + 悬浮窗同步起键盘",
+  "notes": "小U 0.1.0-alpha123 · 对话流式输出 + 悬浮窗同步起键盘\n1）聊天去掉独立的「小U 正在处理」状态卡片：用户消息发出即上屏，助手回复直接在对话流气泡里流式蹦字，输入框和输入法保持常显不被压下去。\n2）点悬浮小人偶展开对话时不再等弹簧动画落地才聚焦，弹层直接按展开态排版，只让外框从底栏弹性长出来，输入框和键盘随面板一起弹出；小窗形态同步去掉固定延迟。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha123",
+  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha123/xiaou-0.1.0-alpha123.apk",
+  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha123/xiaou-0.1.0-alpha123.apk",
   "mirrors": [
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha122/xiaou-0.1.0-alpha122.apk"
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha123/xiaou-0.1.0-alpha123.apk"
   ],
-  "sha256": "682a5597f583b8718e30f0f9929225394b7331c503bfe99047de93639bca787c",
+  "sha256": "0a56e2d6041d5b60c700b85e2128387db8ca99a3cabe8a30eb7ecfc5189bf9e9",
   "sizeBytes": 33585379,
   "forced": false
 }

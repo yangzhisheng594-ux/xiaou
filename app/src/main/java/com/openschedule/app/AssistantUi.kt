@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -128,7 +129,7 @@ private val AgentLineLight = Color(0xFFE8EAEE)
 @Composable private fun agentUserBubble(): Color = if (LocalIsDarkTheme.current) Color(0xFF3A475C) else AgentInkLight
 
 /** 助手回复按 Mika 同款 Markdown 渲染：粗体加粗变深、标题略大、列表和代码块正常排版；用户消息保持纯文本。 */
-@Composable private fun AgentMessageBody(text: String, mine: Boolean, fontSize: TextUnit, lineHeight: TextUnit, horizontal: Int, vertical: Int) {
+@Composable private fun AgentMessageBody(text: String, mine: Boolean, fontSize: TextUnit, lineHeight: TextUnit, horizontal: Int, vertical: Int, streaming: Boolean = false) {
     val padding = Modifier.padding(horizontal = horizontal.dp, vertical = vertical.dp)
     if (mine) {
         Text(text, padding, fontSize = fontSize, color = Color.White, lineHeight = lineHeight)
@@ -142,6 +143,7 @@ private val AgentLineLight = Color(0xFFE8EAEE)
             markerColor = agentMuted(),
             codeFill = agentField(),
             quoteFill = agentField(),
+            streaming = streaming,
         )
     }
 }
@@ -413,7 +415,7 @@ private fun AgentComposer(
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.type == PointerEventType.Press && !s.busy) onRequestKeyboard()
+                                if (event.type == PointerEventType.Press) onRequestKeyboard()
                             }
                         }
                     },
@@ -424,7 +426,6 @@ private fun AgentComposer(
                     value = s.draft,
                     onValueChange = { s.draft = it.take(6000); s.failure = "" },
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                    enabled = !s.busy,
                     maxLines = 4,
                     textStyle = TextStyle(fontSize = 15.sp, color = agentInk()),
                     cursorBrush = SolidColor(agentAccent()),
@@ -490,6 +491,7 @@ private fun Chat(
         scope.launch {
             runCatching { focusRequester.requestFocus() }
             withFrameNanos { }
+            runCatching { focusRequester.requestFocus() }
             showKeyboardReliably(view) { keyboard?.show() }
         }
     }
@@ -497,6 +499,7 @@ private fun Chat(
         if (!autoFocus) return@LaunchedEffect
         runCatching { focusRequester.requestFocus() }
         withFrameNanos { }
+        runCatching { focusRequester.requestFocus() }
         showKeyboardReliably(view) { keyboard?.show() }
         onAutoFocusConsumed()
     }
@@ -562,7 +565,12 @@ private fun Chat(
                 Toast.makeText(context, "请检查系统中文朗读服务", Toast.LENGTH_SHORT).show()
         }
     }
-    LaunchedEffect(s.lines.size, s.busy) { if (s.lines.isNotEmpty()) list.scrollToItem(s.lines.lastIndex) }
+    val liveShown = s.busy && s.prompt == null
+    val showChat = s.lines.isNotEmpty() || s.busy || s.pendingUser.isNotBlank()
+    val rowCount = s.lines.size + (if (s.pendingUser.isNotBlank()) 1 else 0) + (if (liveShown) 1 else 0)
+    LaunchedEffect(rowCount, s.liveReply.length, s.pendingUser) {
+        if (rowCount > 0) runCatching { list.scrollToItem(rowCount - 1) }
+    }
     val hour by produceState(initialValue = java.time.LocalTime.now().hour) {
         while (true) {
             kotlinx.coroutines.delay(60_000)
@@ -632,7 +640,7 @@ private fun Chat(
             }
         }
 
-        if (s.lines.isEmpty()) {
+        if (!showChat) {
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp).padding(top = 18.dp)) {
                 Text(greeting, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = agentInk())
                 Spacer(Modifier.height(5.dp))
@@ -758,13 +766,27 @@ private fun Chat(
                         }
                     }
                 }
+                if (s.pendingUser.isNotBlank()) {
+                    item(key = "pending-user") {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp),
+                                color = agentUserBubble(),
+                            ) {
+                                SelectionContainer {
+                                    AgentMessageBody(s.pendingUser, mine = true, fontSize = 15.sp, lineHeight = 22.sp, horizontal = 15, vertical = 11)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (liveShown) {
+                    item(key = "live-assistant") { AgentLiveBubble(s) }
+                }
             }
         }
 
-        if (s.busy && s.prompt == null) {
-            Spacer(Modifier.height(8.dp))
-            AgentRunCard(s)
-        } else if (!s.busy && s.lastSummary.isNotBlank()) {
+        if (!s.busy && s.lastSummary.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             AgentDoneRow(s.lastSummary)
         }
@@ -986,6 +1008,106 @@ private fun AgentDoneRow(summary: String) {
     }
 }
 
+/**
+ * 像 Mika / 豆包一样把「正在想」和流式回答直接画在对话流里的助手气泡中：
+ * 还没开口时三个起伏小点；一开口就按累计原文流式渲染 Markdown，不再另起一张状态卡。
+ */
+@Composable
+private fun AgentLiveBubble(s: AssistantState, compact: Boolean = false) {
+    val text = s.liveReply.trim()
+    val steps = s.liveSteps.takeLast(1)
+    val avatar = if (compact) 20.dp else 22.dp
+    val fontSize = if (compact) 14.sp else 15.sp
+    val lineHeight = if (compact) 21.sp else 22.sp
+    val hpad = if (compact) 13 else 15
+    val vpad = if (compact) 9 else 11
+    val hint = s.liveText.trim()
+    val label = when {
+        s.stopping -> "正在停止…"
+        s.liveSteps.isNotEmpty() -> hint.ifBlank { "正在处理…" }
+        hint.isNotBlank() && hint != "正在思考…" && !hint.startsWith("正在回复：") -> hint
+        else -> "在想"
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(R.drawable.xiaou_brand),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(avatar).clip(CircleShape).border(1.dp, XiaouBlue.copy(alpha = 0.45f), CircleShape),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("小U", style = MaterialTheme.typography.labelMedium, color = agentMuted())
+            Spacer(Modifier.weight(1f))
+            if (s.canStop || s.stopping) {
+                TextButton(
+                    onClick = { s.cancel() },
+                    enabled = s.canStop,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(28.dp),
+                ) {
+                    Text(if (s.stopping) "正在停止…" else "停止", fontSize = 12.sp, color = agentMuted(), fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        Surface(
+            shape = if (compact) RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp) else RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp),
+            color = agentCard(),
+            border = BorderStroke(1.dp, agentLine()),
+            shadowElevation = 1.dp,
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                if (text.isNotBlank()) {
+                    SelectionContainer {
+                        AgentMessageBody(text, mine = false, fontSize = fontSize, lineHeight = lineHeight, horizontal = hpad, vertical = vpad, streaming = true)
+                    }
+                } else {
+                    Row(
+                        Modifier.padding(horizontal = hpad.dp, vertical = if (compact) 11.dp else 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AgentThinkingDots()
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, fontSize = if (compact) 13.sp else 13.5.sp, color = agentMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (steps.isNotEmpty()) {
+                    Text(
+                        steps.last(),
+                        Modifier.padding(horizontal = hpad.dp).padding(bottom = if (compact) 9.dp else 10.dp),
+                        fontSize = 11.5.sp, lineHeight = 16.sp, color = agentMuted(),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 还没开口时三个依次起伏的小点（对齐 Mika DeskReply 的 ThinkingDots）。 */
+@Composable
+private fun AgentThinkingDots() {
+    Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(3) { i ->
+            val phase by rememberInfiniteTransition(label = "agentThink$i").animateFloat(
+                0f, 1f,
+                infiniteRepeatable(
+                    tween(600, easing = FastOutSlowInEasing),
+                    RepeatMode.Reverse,
+                    initialStartOffset = StartOffset(i * 150),
+                ),
+                label = "agentThinkP$i",
+            )
+            Box(
+                Modifier.size(6.dp).graphicsLayer {
+                    alpha = 0.25f + 0.75f * phase
+                    translationY = -3.dp.toPx() * phase
+                }.background(agentMuted(), CircleShape),
+            )
+        }
+    }
+}
+
 /** 小U 执行中被 Mika 工具链拦住时的应用内交互卡：确认花钱/删除、回答问题、接手处理。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1081,12 +1203,17 @@ internal fun PocketChatCard(
             }
         }
     }
-    LaunchedEffect(s.lines.size, s.busy) { if (s.lines.isNotEmpty()) list.scrollToItem(s.lines.lastIndex) }
+    val liveShown = s.busy && s.prompt == null
+    val showChat = s.lines.isNotEmpty() || s.busy || s.pendingUser.isNotBlank()
+    val rowCount = s.lines.size + (if (s.pendingUser.isNotBlank()) 1 else 0) + (if (liveShown) 1 else 0)
+    LaunchedEffect(rowCount, s.liveReply.length, s.pendingUser) {
+        if (rowCount > 0) runCatching { list.scrollToItem(rowCount - 1) }
+    }
     LaunchedEffect(autoFocus) {
         if (!autoFocus) return@LaunchedEffect
-        delay(180)
         runCatching { focusRequester.requestFocus() }
         withFrameNanos { }
+        runCatching { focusRequester.requestFocus() }
         showKeyboardReliably(view) { keyboard?.show() }
     }
     Surface(
@@ -1127,7 +1254,7 @@ internal fun PocketChatCard(
                     Icon(Icons.Rounded.Remove, "收回悬浮球", Modifier.size(20.dp), tint = agentMuted())
                 }
             }
-            if (s.lines.isEmpty()) {
+            if (!showChat) {
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
                     Text("今天想让我帮你做点什么？", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = agentInk())
                     Spacer(Modifier.height(4.dp))
@@ -1198,12 +1325,23 @@ internal fun PocketChatCard(
                             }
                         }
                     }
+                    if (s.pendingUser.isNotBlank()) {
+                        item(key = "pocket-pending-user") {
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                                Surface(shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp), color = agentUserBubble()) {
+                                    SelectionContainer {
+                                        AgentMessageBody(s.pendingUser, mine = true, fontSize = 14.sp, lineHeight = 21.sp, horizontal = 13, vertical = 9)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (liveShown) {
+                        item(key = "pocket-live-assistant") { AgentLiveBubble(s, compact = true) }
+                    }
                 }
             }
-            if (s.busy && s.prompt == null) {
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.padding(horizontal = 12.dp)) { AgentRunCard(s) }
-            } else if (!s.busy && s.lastSummary.isNotBlank()) {
+            if (!s.busy && s.lastSummary.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Box(Modifier.padding(horizontal = 14.dp)) { AgentDoneRow(s.lastSummary) }
             }
@@ -1230,7 +1368,7 @@ internal fun PocketChatCard(
                         cursorBrush = SolidColor(agentAccent()),
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submit(); keyboard?.hide() }),
+                        keyboardActions = KeyboardActions(onSend = { submit() }),
                         decorationBox = { inner ->
                             if (s.draft.isEmpty()) Text("继续问小U…", color = agentMuted(), fontSize = 14.sp)
                             inner()
@@ -1238,7 +1376,7 @@ internal fun PocketChatCard(
                     )
                     val canSend = s.draft.isNotBlank() || s.photo != null
                     IconButton(
-                        onClick = { if (s.busy) s.cancel() else { submit(); keyboard?.hide() } },
+                        onClick = { if (s.busy) s.cancel() else submit() },
                         enabled = s.busy || canSend,
                         modifier = Modifier.size(42.dp),
                     ) {
@@ -1339,7 +1477,7 @@ internal fun PocketInAppChatHost(s: AssistantState, graph: AppGraph, onDismiss: 
                     onMinimize = close,
                     onSettings = onSettings,
                     modifier = Modifier.fillMaxSize(),
-                    autoFocus = false,
+                    autoFocus = true,
                 )
             }
         }

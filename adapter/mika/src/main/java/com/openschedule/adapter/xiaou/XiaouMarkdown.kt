@@ -27,6 +27,7 @@ fun XiaouMarkdownText(
     markerColor: Color = style.color.copy(alpha = 0.55f),
     codeFill: Color = style.color.copy(alpha = 0.08f),
     quoteFill: Color = style.color.copy(alpha = 0.05f),
+    streaming: Boolean = false,
 ) {
     val colors = remember(dark) { palette(dark, ThemeAccent.Blue) }
     CompositionLocalProvider(
@@ -40,6 +41,6 @@ fun XiaouMarkdownText(
             codeFill = codeFill,
         )
     ) {
-        MarkdownText(markdown = text, style = style, modifier = modifier)
+        MarkdownText(markdown = text, style = style, modifier = modifier, streaming = streaming)
     }
 }

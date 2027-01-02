@@ -51,6 +51,12 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     var failure by mutableStateOf("")
     var liveText by mutableStateOf("")
         private set
+    /** 刚发出、还没落进历史记录的用户消息，先显示在对话流里。 */
+    var pendingUser by mutableStateOf("")
+        private set
+    /** 前台正在流式说出的回答原文，直接画在当前助手气泡里。 */
+    var liveReply by mutableStateOf("")
+        private set
     var liveSteps by mutableStateOf<List<String>>(emptyList())
         private set
     var turnStartedAt by mutableLongStateOf(0L)
@@ -116,6 +122,8 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         busy = true
         turnStartedAt = System.currentTimeMillis()
         liveText = "正在读取当前屏幕…"
+        pendingUser = ""
+        liveReply = ""
         liveSteps = emptyList()
         prompt = null
         canStop = false
@@ -209,6 +217,8 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     }
     private fun save(next: List<ChatLine>) {
         encrypted.edit().putString("history", Json.encodeToString(next)).apply()
+        pendingUser = ""
+        liveReply = ""
         lines = next
     }
     fun clear() { if (!busy) { save(emptyList()); newContext(); clearPhoto(); failure = ""; lastSummary = "" } }
@@ -252,6 +262,8 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         failure = ""
         busy = true
         liveText = ""
+        pendingUser = ""
+        liveReply = ""
         liveSteps = emptyList()
         prompt = null
         canStop = false
@@ -264,6 +276,8 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
     private fun finishRun() {
         busy = false
         liveText = ""
+        pendingUser = ""
+        liveReply = ""
         liveSteps = emptyList()
         prompt = null
         canStop = false
@@ -298,6 +312,9 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
         }
         val user = ChatLine("user", q)
         beginRun()
+        pendingUser = q
+        draft = ""
+        if (attachment != null) photo = null
         viewModelScope.launch {
             var sent = false
             try {
@@ -328,7 +345,12 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                             while (System.currentTimeMillis() < deadline) {
                                 val live = engine.progress(app, conv)
                                 withContext(Dispatchers.Main.immediate) {
-                                    if (busy) { liveText = live.text; prompt = live.prompt; liveSteps = live.steps }
+                                    if (busy) {
+                                        liveText = live.text
+                                        liveReply = live.streaming
+                                        prompt = live.prompt
+                                        liveSteps = live.steps
+                                    }
                                 }
                                 val turns = engine.replies(app, conv)
                                 if (turns.size > before) return@withContext turns.last()
@@ -336,8 +358,9 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                                     return@withContext com.openschedule.agent.AgentReply("cancelled", "已停止。")
                                 }
                                 if (engine.running(app, conv)) idle = 0 else idle++
-                                if (idle >= 24) throw ChatProblem("小U 任务服务没有响应，请稍后重试。")
-                                delay(500)
+                                // 80ms 轮询让流式回答逐字蹦；连续 12 秒没有响应才判超时。
+                                if (idle >= 150) throw ChatProblem("小U 任务服务没有响应，请稍后重试。")
+                                delay(80)
                             }
                             throw ChatProblem("这一轮处理超过 15 分钟，请稍后重试。")
                         }
@@ -371,11 +394,16 @@ internal class AssistantState(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 sent = true
-                draft = ""; photo = null
             } catch (e: CancellationException) { throw e }
-            catch (e: ChatProblem) { failure = e.reason }
-            catch (_: Exception) { failure = "无法处理本次请求，请检查图片和本机存储后重试。" }
-            finally {
+            catch (e: ChatProblem) {
+                failure = e.reason
+                if (!sent && draft.isBlank()) draft = q
+                if (!sent && attachment != null && photo == null) photo = attachment
+            } catch (_: Exception) {
+                failure = "无法处理本次请求，请检查图片和本机存储后重试。"
+                if (!sent && draft.isBlank()) draft = q
+                if (!sent && attachment != null && photo == null) photo = attachment
+            } finally {
                 // 已发出（无论成功或本地回答）后临时截图不再需要；失败时保留，方便用户直接重试。
                 if (sent) discardPhoto(attachment)
                 finishRun()

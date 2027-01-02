@@ -84,7 +84,6 @@ import com.openschedule.core.ui.XiaouBlue
 import com.openschedule.core.ui.luminousGlassHalo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -186,7 +185,6 @@ internal fun AssistantPanelHost(
     val state = remember { AssistantPanelState() }
     var visible by remember { mutableStateOf(false) }
     var shownPanel by remember { mutableStateOf("") }
-    var landed by remember { mutableStateOf(false) }
     var collapsed by remember { mutableStateOf(false) }
     var hintShown by remember { mutableStateOf(false) }
     // 胶囊态气泡每次出现都从底边弹上来，对应岱宗 PokeWhisper 的冒出感。
@@ -207,12 +205,13 @@ internal fun AssistantPanelHost(
             shownPanel = panel
             if (!visible) {
                 state.reset()
-                landed = false
                 // 岱宗盒子式底弹版：点悬浮球直接把 80% 对话弹层从底部弹出来，接着看上一条继续聊，不再先缩成单条输入胶囊。
                 val barOpen = false
                 collapsed = barOpen
                 hintShown = barOpen && collapsedHint.isNotEmpty()
                 if (barOpen) state.target = AssistantDetent.BAR
+                // 弹层直接按展开态排版，只让外框从底栏弹性长出来：内容不逐帧重排，输入框和键盘也能跟手一起出现。
+                if (!barOpen) state.level.snapTo(1f)
                 visible = true
                 visibility(true)
                 if (barOpen) {
@@ -220,22 +219,14 @@ internal fun AssistantPanelHost(
                     // 键盘不会抢在底栏变形前面把面板顶乱。
                     launch { state.open.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 440f)) }
                     delay(170)
-                    landed = true
                 } else {
-                    coroutineScope {
-                        launch { state.open.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 460f)) }
-                        launch { state.level.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 380f)) }
-                    }
-                    landed = true
+                    launch { state.open.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 420f)) }
                 }
             } else if (state.open.value < 1f) {
                 // 收到一半又点开：接着长回去，不重新弹一次。
-                landed = false
-                state.open.animateTo(1f, spring(dampingRatio = 0.84f, stiffness = 420f))
-                landed = true
+                state.open.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 420f))
             }
         } else if (visible) {
-            landed = false
             hintShown = false
             keyboard?.hide()
             state.open.animateTo(0f, spring(dampingRatio = 1f, stiffness = 520f))
@@ -412,7 +403,7 @@ internal fun AssistantPanelHost(
                             )
                         }
                     }
-                    .graphicsLayer { alpha = ((state.open.value - 0.28f) / 0.62f).coerceIn(0f, 1f) }
+                    .graphicsLayer { alpha = ((state.open.value - 0.10f) / 0.72f).coerceIn(0f, 1f) }
                     .consumeWindowInsets(WindowInsets.systemBars.union(WindowInsets.ime).union(WindowInsets.displayCutout)),
             ) {
                 Box(Modifier.fillMaxSize().padding(top = if (collapsed) 0.dp else 18.dp)) {
@@ -424,7 +415,7 @@ internal fun AssistantPanelHost(
                     ) { (current, isCollapsed) ->
                         content(
                             current,
-                            focusOnOpen && current == "chat" && landed,
+                            focusOnOpen && current == "chat",
                             onFocusConsumed,
                             isCollapsed,
                             expand,

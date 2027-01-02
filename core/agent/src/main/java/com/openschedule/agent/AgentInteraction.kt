@@ -9,6 +9,8 @@ data class AgentProgress(
     val text: String = "",
     val prompt: AgentPrompt? = null,
     val steps: List<String> = emptyList(),
+    /** 前台正在说出的回答原文（累计），界面按流式气泡逐字展示。 */
+    val streaming: String = "",
 )
 
 sealed interface AgentPrompt {

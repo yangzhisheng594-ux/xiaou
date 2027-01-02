@@ -36,7 +36,7 @@ class XiaouAssistant : AgentAssistant {
             "takeover" -> AgentPrompt.Takeover(p.detail)
             else -> null
         }
-        return AgentProgress(p.running, p.text, prompt, p.steps)
+        return AgentProgress(p.running, p.text, prompt, p.steps, p.streaming)
     }
 
     override fun confirm(context: Context, conversationId: String, choice: AgentConfirmChoice) =
