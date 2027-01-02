@@ -94,13 +94,27 @@ class AiCredentialStore(context: Context) {
 
     fun clear() = prefs.edit().remove(KEY_CONFIG).apply()
 
+    /** 能力开关：默认全开，存于同一加密偏好；在 Gateway 执行前拦截被关闭的能力。 */
+    fun disabledCapabilities(): Set<AiCapability> =
+        parseDisabledCapabilities(prefs.getStringSet(KEY_DISABLED_CAPABILITIES, emptySet()).orEmpty())
+
+    fun setCapabilityEnabled(capability: AiCapability, enabled: Boolean) {
+        val next = disabledCapabilities().toMutableSet()
+        if (enabled) next.remove(capability) else next.add(capability)
+        prefs.edit().putStringSet(KEY_DISABLED_CAPABILITIES, next.map { it.name }.toSet()).apply()
+    }
+
     private fun AiGatewayConfig.trimmed() = copy(baseUrl = baseUrl.trim().trimEnd('/'), apiKey = apiKey.trim(), model = model.trim())
 
     private companion object {
         const val PREFS_NAME = "xiaou_ai_gateway_secure"
         const val KEY_CONFIG = "config_v1"
+        const val KEY_DISABLED_CAPABILITIES = "disabled_capabilities_v1"
     }
 }
+
+internal fun parseDisabledCapabilities(raw: Set<String>): Set<AiCapability> =
+    raw.mapNotNull { name -> AiCapability.entries.firstOrNull { it.name == name } }.toSet()
 
 /** 重试策略：只对超时 / 网络错误 / 429 / 5xx 重试，指数退避封顶。 */
 object AiRetryPolicy {
@@ -273,6 +287,9 @@ class AiGateway(
     suspend fun execute(request: AiTaskRequest): AiResult {
         val taskId = request.idempotencyKey.ifBlank { "${request.capability.name}-${System.nanoTime()}" }
         val started = System.currentTimeMillis()
+        if (request.capability in store.disabledCapabilities()) {
+            return AiResult.Failure(taskId, request.capability, "CAPABILITY_DISABLED", "${request.capability.label}已在设置中关闭", retryable = false)
+        }
         val config = store.load()
         val configError = validateAiGatewayConfig(config)
         if (configError != null) return AiResult.Failure(taskId, request.capability, "NOT_CONFIGURED", configError)

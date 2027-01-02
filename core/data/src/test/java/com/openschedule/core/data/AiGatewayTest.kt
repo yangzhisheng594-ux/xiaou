@@ -95,4 +95,12 @@ class AiGatewayTest {
         assertEquals(NoticeCategory.ACADEMIC, classifyNotice("关于调整本科课程教学安排的通知"))
         assertEquals(NoticeCategory.GENERAL, classifyNotice("关于寒假放假安排的通知"))
     }
+
+    @Test fun capabilitySwitchParsesKnownNamesOnly() {
+        assertEquals(emptySet<AiCapability>(), parseDisabledCapabilities(emptySet()))
+        assertEquals(
+            setOf(AiCapability.OCR, AiCapability.ASR),
+            parseDisabledCapabilities(setOf("OCR", "ASR", "BOGUS", "ocr")),
+        )
+    }
 }

@@ -335,6 +335,8 @@ fun SettingsScreen(
                             }
                         }
 
+                        SettingsPage.AI_MODEL -> AiGatewaySettingsContent()
+
                         SettingsPage.NOTICE -> NoticeSettingsContent(
                             announcementUnread = announcementUnread,
                             announcementCount = announcements.size,

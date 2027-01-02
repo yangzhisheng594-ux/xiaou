@@ -76,6 +76,7 @@ internal enum class SettingsPage(val title: String) {
     HOME("设置"),
     APPEARANCE("外观"),
     GENERAL("通用设置"),
+    AI_MODEL("AI 模型服务"),
     NOTICE("公告与引导"),
     FEEDBACK("反馈与日志"),
     PRIVACY("隐私与合规"),
@@ -105,6 +106,14 @@ internal fun SettingsHomeContent(onOpen: (SettingsPage) -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     SettingsCard {
+        SettingsGroupRow(
+            icon = Icons.Rounded.AutoAwesome,
+            tint = SettingsColors.Purple,
+            title = "AI 模型服务",
+            subtitle = "自配 HTTPS 模型服务、API Key 与能力开关",
+            onClick = { onOpen(SettingsPage.AI_MODEL) },
+        )
+        SettingsDivider()
         SettingsGroupRow(
             icon = Icons.Rounded.Campaign,
             tint = SettingsColors.Orange,
