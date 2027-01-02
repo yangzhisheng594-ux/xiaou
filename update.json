@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha107",
-  "title": "小U 0.1.0-alpha107 · 多源公告接入通知中心",
-  "notes": "小U 0.1.0-alpha107 · 多源公告接入通知中心\n1）多源公告同步正式接入通知中心/首页/设置页：学校官网、本科生院、小U云端三源采集，去重后落本地 SQLite 缓存，通知中心、公告历史、助手问答、工作台读取同一份公告数据。\n2）公告按标题自动归类（选课教务/考试/奖助评优/活动竞赛/教学通知/综合），断网时保留本地历史可回看。\n3）公告接入前经编译与双 flavor 单测回归。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha107",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha107/xiaou-0.1.0-alpha107.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha107/xiaou-0.1.0-alpha107.apk",
+  "version": "0.1.0-alpha108",
+  "title": "小U 0.1.0-alpha108 · AI 模型服务设置页 + 小游戏打磨",
+  "notes": "小U 0.1.0-alpha108 · AI 模型服务设置页 + 小游戏打磨\n1）设置首页新增「AI 模型服务」：自配 HTTPS 模型服务地址 / API Key（本机加密存储，界面只显示掩码）/ 模型名 / 超时·重试·每分钟请求上限，支持一键清除配置。\n2）7 类 AI 能力开关（图片文字识别 / 语音转写 / 摘要 / 检索 / 课件问答 / 笔记整理 / 作业题面解析），关闭的能力 AI Gateway 直接拒绝调用。\n3）棋类小游戏：统一布局、规则弹窗与终局双按钮；推箱子改淡蓝卡片地板；记忆翻牌改短名配对并重做有机题库。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha108",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha108/xiaou-0.1.0-alpha108.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha108/xiaou-0.1.0-alpha108.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha107/xiaou-0.1.0-alpha107.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha107/xiaou-0.1.0-alpha107.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha108/xiaou-0.1.0-alpha108.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha108/xiaou-0.1.0-alpha108.apk"
   ],
-  "sha256": "714df77e0c7e86daf9ef140d3edb6036c68c7e5cfd7dde9f19e84fd140348968",
-  "sizeBytes": 32942083,
+  "sha256": "89ebaf8e2947fd9d74d4c97d8f981b1c816692f20baa17a45b510e8b4991f748",
+  "sizeBytes": 32958467,
   "forced": false
 }
