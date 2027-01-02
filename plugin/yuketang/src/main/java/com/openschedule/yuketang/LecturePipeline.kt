@@ -1,6 +1,11 @@
 package com.openschedule.yuketang
 
 import android.content.Context
+import com.openschedule.core.data.AiCapability
+import com.openschedule.core.data.AiCredentialStore
+import com.openschedule.core.data.AiGateway
+import com.openschedule.core.data.AiResult
+import com.openschedule.core.data.AiTaskRequest
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,7 +24,7 @@ import kotlinx.coroutines.withContext
 data class LectureCourse(val id: String, val classroomId: String, val name: String, val teacher: String, val term: Int)
 data class LectureLesson(val id: String, val courseId: String, val classroomId: String, val title: String, val startedAtMs: Long? = null)
 
-enum class SlideTextSource { OFFICIAL_TEXT, PDF_TEXT_LAYER, OCR, NONE }
+enum class SlideTextSource { OFFICIAL_TEXT, PDF_TEXT_LAYER, OCR, MANUAL, NONE }
 
 data class DocumentPage(
     val pageIndex: Int,
@@ -194,6 +199,12 @@ class LectureContentStore(context: Context) {
     @Synchronized
     fun saveDocument(doc: LectureDocument): LectureDocument {
         val all = documents().toMutableList()
+        val existingIdx = all.indexOfFirst { it.id == doc.id }
+        if (existingIdx >= 0) {
+            all[existingIdx] = doc
+            persistDocuments(all)
+            return doc
+        }
         val existing = all.firstOrNull { it.sha256 == doc.sha256 }
         if (existing != null) return existing
         all += doc
@@ -384,6 +395,24 @@ object LecturePipeline {
         )
     }
 
+    /** 雨课堂课件在文本库里的文档 id（同一份课件多页共用一篇文档）。 */
+    internal fun slideDocId(presentationId: String): String = "slides:$presentationId"
+
+    /** 人工补充/修改某页文字并写入课件文本库（同一份课件按页合并覆盖）。 */
+    fun saveSlidePageText(
+        store: LectureContentStore,
+        courseId: String,
+        lessonId: String,
+        presentationId: String,
+        title: String,
+        pageIndex: Int,
+        text: String,
+    ): LectureDocument {
+        val docId = slideDocId(presentationId)
+        val existing = store.documents().firstOrNull { it.id == docId }
+        return store.saveDocument(mergeManualPageText(existing, docId, courseId, lessonId, title, pageIndex, text))
+    }
+
     private fun fetchSlideBytes(client: YktClient, cover: String): ByteArray? {
         val url = when {
             cover.startsWith("http://") || cover.startsWith("https://") -> cover
@@ -406,6 +435,40 @@ object LecturePipeline {
     }
 }
 
+/** 人工补充单页文字后的课件文档（纯函数）：同课件按页合并，其余页原样保留；清空文字则回退为 NONE。 */
+internal fun mergeManualPageText(
+    existing: LectureDocument?,
+    docId: String,
+    courseId: String,
+    lessonId: String,
+    title: String,
+    pageIndex: Int,
+    text: String,
+): LectureDocument {
+    val oldPages = existing?.pages.orEmpty()
+    val maxIndex = maxOf(pageIndex, oldPages.maxOfOrNull { it.pageIndex } ?: 0)
+    val pages = (1..maxIndex).map { idx ->
+        val old = oldPages.firstOrNull { it.pageIndex == idx }
+        if (idx == pageIndex) {
+            val clean = text.trim()
+            DocumentPage(
+                pageIndex = idx,
+                text = clean,
+                source = if (clean.isBlank()) SlideTextSource.NONE else SlideTextSource.MANUAL,
+                imageHash = old?.imageHash,
+            )
+        } else {
+            old ?: DocumentPage(idx, "", SlideTextSource.NONE)
+        }
+    }
+    return LectureDocument(
+        id = docId, courseId = courseId, lessonId = lessonId,
+        title = title.ifBlank { "雨课堂课件" }, kind = "SLIDES",
+        sha256 = LectureHash.sha256("manual:$docId"), pageCount = pages.size, pages = pages,
+        createdAtMs = existing?.createdAtMs ?: System.currentTimeMillis(),
+    )
+}
+
 // ---------- AI 问答：检索 + 生成，回答必须附来源页/时间 ----------
 
 suspend fun answerLectureQuestion(
@@ -426,6 +489,19 @@ suspend fun answerLectureQuestion(
         append("（未接入生成模型时为原文摘录，点击来源可回看对应页。）")
     }
     LectureAnswer(text.trim(), sources)
+}
+
+/** 用小U AI 网关（设置里自配的 OpenAI 兼容模型服务）做带来源问答；未配置或失败时返回 null，由调用方回退摘录式回答。 */
+internal class GatewayLectureAnswerer(context: Context) : LectureAnswerer {
+    private val gateway = AiGateway(AiCredentialStore(context.applicationContext))
+
+    override suspend fun answer(question: String, context: List<LectureSearchHit>): String? {
+        val payload = context.joinToString("\n") { "《${it.title}》第 ${it.pageIndex} 页：${it.excerpt}" }
+        val result = gateway.execute(
+            AiTaskRequest(capability = AiCapability.RAG_QA, prompt = question, text = payload),
+        )
+        return (result as? AiResult.Success)?.text
+    }
 }
 
 // ---------- PDF 文本层抽取（纯 Kotlin 尽力而为；不保证所有字体/加密 PDF，抽不出返回空串交 OCR） ----------

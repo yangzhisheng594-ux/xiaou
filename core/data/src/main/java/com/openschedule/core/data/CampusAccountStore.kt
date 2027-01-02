@@ -62,6 +62,19 @@ sealed interface CampusLoginResult {
     data class Error(val message: String) : CampusLoginResult
 }
 
+/** 从一条 Set-Cookie 里解析过期时间戳（毫秒）：Max-Age 优先，其次 Expires；解析不到返回 null（不猜默认有效期）。 */
+internal fun parseCookieExpiresAt(setCookie: String, nowMs: Long): Long? {
+    val maxAge = Regex("(?i)(?:^|;)\\s*Max-Age\\s*=\\s*(-?\\d+)").find(setCookie)?.groupValues?.getOrNull(1)?.toLongOrNull()
+    if (maxAge != null) return if (maxAge <= 0) nowMs - 1 else nowMs + maxAge * 1000L
+    val expires = Regex("(?i)(?:^|;)\\s*Expires\\s*=\\s*([^;]+)").find(setCookie)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    if (expires.isBlank()) return null
+    val fmt = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US)
+    return runCatching { fmt.parse(expires)?.time }.getOrNull()
+}
+
+/** TGC 本地过期判断：0 表示未知有效期（保守视为未过期，交给服务器判定）。 */
+internal fun isTgcExpired(expiresAtMs: Long, nowMs: Long): Boolean = expiresAtMs > 0 && nowMs >= expiresAtMs
+
 @kotlinx.serialization.Serializable
 data class LionScoreItem(
     val name: String,
@@ -90,6 +103,12 @@ class CampusAccountStore(context: Context) {
     private val scoreLock = kotlinx.coroutines.sync.Mutex()
     private val autoImportLock = Mutex()
     private val casTgcLock = Mutex()
+
+    /** casRequest 最近一次收到 TGC Set-Cookie 时解析出的过期时间（0=未给出有效期属性）。 */
+    @Volatile
+    private var lastTgcExpiresAt: Long = 0L
+
+    private fun tgcExpiresAt(): Long = prefs.getLong(K_CAS_TGC_EXPIRES, 0L)
 
     @Synchronized
     private fun updateScores(transform: (ScoreSnapshot) -> ScoreSnapshot) {
@@ -150,6 +169,12 @@ class CampusAccountStore(context: Context) {
         if (switched) {
             editor.remove("schoolScores").remove(K_EXAMS_JSON)
             _scores.value = ScoreSnapshot()
+        }
+        // TGC 过期时间跟着 TGC 走：换了新 TGC 记下这次 Set-Cookie 给的过期时间；清空 TGC 时一并清掉。
+        if (next.casTgc.isBlank()) {
+            editor.remove(K_CAS_TGC_EXPIRES)
+        } else if (next.casTgc != fallback?.casTgc) {
+            editor.putLong(K_CAS_TGC_EXPIRES, lastTgcExpiresAt)
         }
         editor.apply()
         _account.value = next
@@ -275,6 +300,7 @@ class CampusAccountStore(context: Context) {
      */
     suspend fun loginWithCasSms(phone: String, smsCode: String): CampusLoginResult =
         withContext(Dispatchers.IO) {
+            lastTgcExpiresAt = 0L
             val mobile = phone.filter(Char::isDigit)
             val code = smsCode.trim()
             if (!MOBILE_REGEX.matches(mobile)) {
@@ -382,12 +408,13 @@ class CampusAccountStore(context: Context) {
 
     private suspend fun ensureCasTgcLocked(): String = withContext(Dispatchers.IO) {
         val acc = current
-        if (acc.casTgc.isNotBlank()) return@withContext acc.casTgc
-        if (acc.username.isBlank() || acc.password.isBlank()) return@withContext ""
+        if (acc.casTgc.isNotBlank() && !isTgcExpired(tgcExpiresAt(), System.currentTimeMillis())) return@withContext acc.casTgc
+        // TGC 为空或已过本地记录的过期时间：有学号密码就重登换新票；没密码或重登失败时仍拿旧 TGC 交给服务器判定
+        if (acc.username.isBlank() || acc.password.isBlank()) return@withContext acc.casTgc
         runCatching { loginCasByPassword(acc.username.trim(), acc.password) }
             .onSuccess { putSharedKey(KEY_CAS_TGC, it) }
             .onFailure { Log.w("CampusAccountStore", "CAS TGC 获取失败", it) }
-            .getOrDefault("")
+            .getOrDefault(acc.casTgc)
     }
 
     /**
@@ -448,6 +475,7 @@ class CampusAccountStore(context: Context) {
     }
 
     private fun loginCasByPassword(username: String, password: String): String {
+        lastTgcExpiresAt = 0L
         val cookies = linkedMapOf<String, MutableMap<String, String>>()
         val (_, loginHtml) = casRequest(
             "GET", CAS_PORTAL_LOGIN_URL, cookies,
@@ -541,6 +569,7 @@ class CampusAccountStore(context: Context) {
                             val k = pair.substring(0, eq).trim()
                             val v = pair.substring(eq + 1).trim()
                             if (v.isNotEmpty() && v != "\"\"") jar[k] = v
+                            if (k == "TGC") lastTgcExpiresAt = parseCookieExpiresAt(raw, System.currentTimeMillis()) ?: 0L
                         }
                     }
                 }
@@ -1169,6 +1198,7 @@ class CampusAccountStore(context: Context) {
         private const val K_JWXT_TOKEN = "jwxt_token"
         private const val K_DISPLAY_NAME = "display_name"
         private const val K_CAS_TGC = "cas_tgc"
+        private const val K_CAS_TGC_EXPIRES = "cas_tgc_expires_at"
         private const val K_CAS_ID_TOKEN = "cas_id_token"
         private const val K_PHONE = "phone"
         private const val K_EXAMS_JSON = "exams_json"

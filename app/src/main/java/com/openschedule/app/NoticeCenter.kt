@@ -51,14 +51,18 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -87,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import com.openschedule.core.ui.luminousGlassHalo
 import com.openschedule.core.ui.XiaouLoader
 import com.openschedule.core.data.Announcement
+import com.openschedule.core.data.NoticeCategory
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -141,11 +146,14 @@ internal fun NoticeCenter(
     tasks: List<String>,
     onOpenTodo: () -> Unit,
     onBack: () -> Unit,
+    subscribedCategories: Set<NoticeCategory> = NoticeCategory.entries.toSet(),
+    onToggleCategory: (NoticeCategory) -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var source by rememberSaveable { mutableStateOf(SOURCE_ALL) }
     var tag by rememberSaveable { mutableStateOf("全部") }
     var menuOpen by remember { mutableStateOf(false) }
+    var subsOpen by remember { mutableStateOf(false) }
 
     // 两个栏目固定常驻：官方通知 + 小U精选，没有精选内容时也保留入口。
     val sources = listOf(SOURCE_ALL, SOURCE_SCHOOL, SOURCE_LOCAL)
@@ -190,6 +198,14 @@ internal fun NoticeCenter(
                             onClick = {
                                 menuOpen = false
                                 refresh()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("公告订阅", fontSize = 15.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(20.dp)) },
+                            onClick = {
+                                menuOpen = false
+                                subsOpen = true
                             },
                         )
                         DropdownMenuItem(
@@ -280,6 +296,45 @@ internal fun NoticeCenter(
             }
         }
     }
+    if (subsOpen) {
+        NoticeSubscriptionDialog(subscribedCategories, onToggleCategory) { subsOpen = false }
+    }
+}
+
+/** 公告订阅：按分类开关，只影响新公告的系统提醒，不影响上方列表展示。 */
+@Composable
+private fun NoticeSubscriptionDialog(
+    subscribed: Set<NoticeCategory>,
+    onToggle: (NoticeCategory) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NoticeCardBg,
+        title = { Text("公告订阅", fontWeight = FontWeight.SemiBold, color = NoticeInk) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "勾选的分类有新公告时会发系统提醒；通知中心列表始终显示全部。",
+                    fontSize = 13.sp, lineHeight = 18.sp, color = NoticeSummary,
+                )
+                Spacer(Modifier.height(4.dp))
+                NoticeCategory.entries.forEach { category ->
+                    Row(
+                        Modifier.fillMaxWidth().height(46.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(category.label, fontSize = 15.sp, color = NoticeInk, modifier = Modifier.weight(1f))
+                        Switch(checked = category in subscribed, onCheckedChange = { onToggle(category) })
+                    }
+                }
+                if (subscribed.isEmpty()) {
+                    Text("未订阅任何分类，不会收到新公告提醒。", fontSize = 12.sp, color = NoticePrimary)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
+    )
 }
 
 @Composable

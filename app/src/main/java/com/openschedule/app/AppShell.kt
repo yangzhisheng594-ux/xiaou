@@ -235,6 +235,8 @@ fun AppShell(
     val settings by graph.settingsStore.settings.collectAsStateWithLifecycle()
     val announcements by graph.announcementStore.announcements.collectAsStateWithLifecycle()
     val announcementReadIds by graph.announcementStore.readIds.collectAsStateWithLifecycle()
+    val noticeSubscriptions by graph.announcementStore.subscribedCategories.collectAsStateWithLifecycle()
+    val noticeAlerts by graph.announcementStore.pendingAlerts.collectAsStateWithLifecycle()
     val unreadAnnouncements = announcements.count { it.id !in announcementReadIds }
     var announcementToShow by remember { mutableStateOf<Announcement?>(null) }
     val context = LocalContext.current
@@ -310,6 +312,13 @@ fun AppShell(
     LaunchedEffect(Unit) {
         graph.announcementStore.refresh(manual = false)
         updateViewModel.autoCheck()
+    }
+    // 新公告系统提醒：同步发现已订阅分类的新公告后发一条汇总通知，点击进入通知公告页。
+    LaunchedEffect(noticeAlerts) {
+        if (noticeAlerts.isNotEmpty()) {
+            NoticeAlertNotifier(context.applicationContext).notify(noticeAlerts)
+            graph.announcementStore.consumePendingAlerts()
+        }
     }
     LaunchedEffect(Unit) { graph.hotUpdates.refresh() }
 
@@ -605,6 +614,7 @@ fun AppShell(
     }
     val assistant = remember { AssistantState.shared(context.applicationContext as android.app.Application) }
     var showTasks by rememberSaveable { mutableStateOf(false) }
+    var showNotices by rememberSaveable { mutableStateOf(false) }
     var campusImmersive by remember { mutableStateOf(false) }
     var yktReading by remember { mutableStateOf(false) }
     var profileAllSettingsOpen by remember { mutableStateOf(false) }
@@ -618,6 +628,12 @@ fun AppShell(
             openDestination("home")
             assistant.panel = ""
             showTasks = true
+            onDestinationConsumed()
+        }
+        if (requestedDestination == "notices" && !showOnboarding) {
+            openDestination("home")
+            assistant.panel = ""
+            showNotices = true
             onDestinationConsumed()
         }
         if (requestedDestination == "assistant" && !showOnboarding) {
@@ -735,7 +751,11 @@ fun AppShell(
                         if (!graph.announcementStore.refresh()) Toast.makeText(context, "刷新失败，已保留缓存，请检查网络", Toast.LENGTH_SHORT).show()
                     } }, refreshing, campusStatus, showTasks, scores.unread, openExternal, { showTasks = false },
                     onImmersiveChange = { campusImmersive = it }, pageBackground = if (campusImmersive) Color(0xFFF0F1F2) else MaterialTheme.colorScheme.background,
-                    homeScroll = campusHomeScroll)
+                    homeScroll = campusHomeScroll,
+                    noticeSubscriptions = noticeSubscriptions,
+                    onToggleNoticeCategory = { graph.announcementStore.toggleCategory(it) },
+                    showNotices = showNotices,
+                    onNoticesConsumed = { showNotices = false })
             },
         ),
         PluginDestination(

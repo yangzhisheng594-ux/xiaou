@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.openschedule.core.data.Announcement
+import com.openschedule.core.data.NoticeCategory
 import com.openschedule.core.ui.CardZoomHost
 import com.openschedule.core.ui.CardZoomOrigins
 import com.openschedule.core.ui.LiquidGlassSurface
@@ -233,6 +234,10 @@ internal fun CampusHome(
     open: (String) -> Unit, consumed: () -> Unit, onImmersiveChange: (Boolean) -> Unit = {},
     pageBackground: Color = Color.White,
     homeScroll: ScrollState = rememberScrollState(),
+    noticeSubscriptions: Set<NoticeCategory> = NoticeCategory.entries.toSet(),
+    onToggleNoticeCategory: (NoticeCategory) -> Unit = {},
+    showNotices: Boolean = false,
+    onNoticesConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("campus", 0) }
@@ -243,6 +248,9 @@ internal fun CampusHome(
     var guide by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(showTasks) {
         if (showTasks) { guide = -1; todoReturn = ""; page = "待办"; keyword = ""; consumed() }
+    }
+    LaunchedEffect(showNotices) {
+        if (showNotices) { guide = -1; todoReturn = ""; page = "消息"; keyword = ""; onNoticesConsumed() }
     }
     var tasks by remember { mutableStateOf(prefs.getString("tasks", "").orEmpty().lines().filter { it.isNotBlank() }) }
     fun saveTasks(next: List<String>) { tasks = next; prefs.edit().putString("tasks", tasks.joinToString("\n")).apply() }
@@ -289,6 +297,8 @@ internal fun CampusHome(
                     tasks = tasks,
                     onOpenTodo = { todoReturn = "消息"; page = "待办" },
                     onBack = back,
+                    subscribedCategories = noticeSubscriptions,
+                    onToggleCategory = onToggleNoticeCategory,
                 )
             }
             route == "待办" -> NoticeTodoPage(

@@ -574,9 +574,14 @@ private fun CourseDetailPane(
     onImmersiveChange: (Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf<Pair<String, YktPresentation>?>(null) }
+    var qaOpen by remember { mutableStateOf(false) }
     val target = open
     if (target != null) {
-        PresentationPane(client, target.first, target.second, course.name, onBackPane = { open = null }, onImmersiveChange = onImmersiveChange)
+        PresentationPane(client, target.first, target.second, course.name, onBackPane = { open = null }, onImmersiveChange = onImmersiveChange, courseId = course.courseId)
+        return
+    }
+    if (qaOpen) {
+        LectureQaPane(course.name, onBack = { qaOpen = false })
         return
     }
     val (start, end) = yktCoursePalette(course)
@@ -646,7 +651,7 @@ private fun CourseDetailPane(
     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
     when (tab) {
         0 -> ClassroomTab(client, course, onOpenLesson)
-        1 -> CoursewareTab(client, course, onOpen = { lessonId, pres -> open = lessonId to pres })
+        1 -> CoursewareTab(client, course, onOpen = { lessonId, pres -> open = lessonId to pres }, onOpenQa = { qaOpen = true })
         2 -> HomeworkTab(client, course)
         3 -> DiscussionTab(client, course)
         4 -> AnnouncementsTab(client, course)
@@ -726,7 +731,7 @@ private fun ClassroomTab(client: YktClient, course: YktCourse, onOpenLesson: (Yk
 }
 
 @Composable
-private fun CoursewareTab(client: YktClient, course: YktCourse, onOpen: (String, YktPresentation) -> Unit) {
+private fun CoursewareTab(client: YktClient, course: YktCourse, onOpen: (String, YktPresentation) -> Unit, onOpenQa: () -> Unit = {}) {
     var list by remember { mutableStateOf<List<YktCourseware>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -753,6 +758,22 @@ private fun CoursewareTab(client: YktClient, course: YktCourse, onOpen: (String,
             }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenQa() }.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "课件搜索 · 提问",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF3A7BF7),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text("检索已收录课件文字 / 问课件问题 ›", fontSize = 12.sp, color = Color(0xFF8A8F99))
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = Color(0xFFEFF1F4))
+                }
                 item {
                     Text(
                         "共 ${rows.size} 个课件",
@@ -1116,6 +1137,7 @@ private fun PresentationPane(
     sourceLabel: String,
     onBackPane: () -> Unit,
     onImmersiveChange: (Boolean) -> Unit,
+    courseId: String = "",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1134,6 +1156,20 @@ private fun PresentationPane(
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var downloading by remember { mutableStateOf(false) }
+    val lectureStore = remember { LectureContentStore(context) }
+    var pageTexts by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var editingPage by remember { mutableStateOf<Int?>(null) }
+    var pageDraft by remember { mutableStateOf("") }
+    LaunchedEffect(presentation.id, reload) {
+        pageTexts = withContext(Dispatchers.IO) {
+            runCatching {
+                lectureStore.documents()
+                    .firstOrNull { it.id == LecturePipeline.slideDocId(presentation.id) }
+                    ?.pages?.filter { it.text.isNotBlank() }?.associate { it.pageIndex to it.text }
+                    .orEmpty()
+            }.getOrDefault(emptyMap())
+        }
+    }
     LaunchedEffect(reload, client, presentation.id) {
         slides = null; error = null
         if (YktOpenPresentationState.current?.presentationId == presentation.id) {
@@ -1205,10 +1241,67 @@ private fun PresentationPane(
                             fontSize = 12.sp,
                             color = Color(0xFF8A8F99),
                         )
+                        val manual = pageTexts[s.index].orEmpty()
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                manual.ifBlank { "未收录文字" },
+                                modifier = Modifier.weight(1f),
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = if (manual.isBlank()) Color(0xFFB0B4BB) else Color(0xFF333333),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            TextButton(onClick = { editingPage = s.index; pageDraft = manual }) {
+                                Text(if (manual.isBlank()) "补充文字" else "改文字", fontSize = 12.sp)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+    val edit = editingPage
+    if (edit != null) {
+        AlertDialog(
+            onDismissRequest = { editingPage = null },
+            title = { Text("第 $edit 页文字") },
+            text = {
+                OutlinedTextField(
+                    value = pageDraft,
+                    onValueChange = { pageDraft = it.take(4000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("粘贴或输入这一页的文字，用于课件搜索与问答") },
+                    minLines = 4,
+                    maxLines = 8,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val text = pageDraft
+                    editingPage = null
+                    scope.launch {
+                        val doc = withContext(Dispatchers.IO) {
+                            runCatching {
+                                LecturePipeline.saveSlidePageText(
+                                    lectureStore, courseId, lessonId, presentation.id,
+                                    presentation.title.ifBlank { "雨课堂课件" }, edit, text,
+                                )
+                            }.getOrNull()
+                        }
+                        if (doc != null) {
+                            pageTexts = doc.pages.filter { it.text.isNotBlank() }.associate { it.pageIndex to it.text }
+                        }
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingPage = null }) { Text("取消") }
+            },
+        )
     }
 }
 

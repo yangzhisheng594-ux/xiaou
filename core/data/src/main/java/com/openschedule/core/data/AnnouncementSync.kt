@@ -443,8 +443,7 @@ class AnnouncementSyncRepository(
 
     /** 通知中心取新公告：只取已订阅分类中尚未通知过的条目，并标记已通知避免重复提醒。 */
     suspend fun takePendingNotifications(): List<NoticeItem> {
-        val subscribed = subscriptionStore.subscribed()
-        val pending = dao.pendingNotification().filter { it.category in subscribed }
+        val pending = filterPendingForSubscribed(dao.pendingNotification(), subscriptionStore.subscribed())
         if (pending.isNotEmpty()) {
             dao.markNotified(pending.map { it.id })
             _notices.value = dao.all()
@@ -452,3 +451,7 @@ class AnnouncementSyncRepository(
         return pending
     }
 }
+
+/** 待通知队列只保留已订阅的分类（纯函数，便于单测）。 */
+internal fun filterPendingForSubscribed(pending: List<NoticeItem>, subscribed: Set<NoticeCategory>): List<NoticeItem> =
+    pending.filter { it.category in subscribed }
