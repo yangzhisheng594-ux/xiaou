@@ -1,6 +1,6 @@
 # 小U · 华中农业大学校园助手
 
-**当前版本 0.1.0-alpha106（versionCode 143）· 双形态助手 + 雨课堂原生登录 + 校园网络诊断** · Android 10 及以上（minSdk 29）· arm64-v8a · `com.youyou.xiaou`
+**当前版本 0.1.0-alpha107（versionCode 144）· 多源公告接入通知中心** · Android 10 及以上（minSdk 29）· arm64-v8a · `com.youyou.xiaou`
 
 基于 [Open School（开源大学）1.1.4](https://github.com/OpeningSchool/Open-School) 二次开发的社区项目，不是校方官方产品。采用 AGPL-3.0，见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
