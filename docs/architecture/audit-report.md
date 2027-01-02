@@ -44,7 +44,7 @@ app
  ├─ CampusNetDialog（新增“网络诊断”入口）
  └─ Agent → adapter:mika（保留）
 core:data
- ├─ AnnouncementSync: NoticeSourceAdapter[HzauSchoolNotice, BksyNoticeAdapter(教务处/本科生院), CloudFeed]
+ ├─ AnnouncementSync: NoticeSourceAdapter[BksyNoticeAdapter(教务处/本科生院), CloudFeed]
  │      → mergeNotices(按 id+fingerprint, 保留 read/notified) → SqliteNoticeDao(库 v2 带 category)
  │      → StateFlow → (订阅过滤) takePendingNotifications
  └─ AiGateway: AiCapability(OCR/ASR/SUMMARY/SEARCH/RAG_QA/NOTES/ASSIGNMENT_PARSE)
@@ -80,7 +80,7 @@ plugin:yuketang
 - 任务 B：CAS 先准备再加载、TGC 注入+flush、导航 ID 日志、onPageFinished 去重、渲染进程异常重建、错误四分类、选课指南独立组件带版本。
 - 任务 C：8 项校园服务分级（公网/校园网/aTrust/校园网+CAS）、DNS/HTTPS/HTTP/CAS/业务页探测、最近成功时间、耗时、错误码、脱敏报告复制。
 - 任务 D：统一模型（Course/Lesson/Slide/Document/Audio/Transcript/Timeline/Assignment/Discussion/Announcement/Note）、PDF 文本层优先、OCR/ASR 可插拔接口、sha256 去重、全文检索、带来源页码/时间锚点的问答、回放时间轴及人工锚点/文本纠错。
-- 任务 E：多源 Adapter（学校官网、本科生院/教务处 `https://bksy.hzau.edu.cn/jgsz/tzgg/11.htm` 网页采集、GitHub raw 兜底）、Hash 去重与更新检测、SQLite 本地缓存离线可读、30 分钟增量同步+force 强制、6 分类+订阅过滤、单源失败隔离、待通知队列幂等标记。
+- 任务 E：多源 Adapter（本科生院/教务处 `https://bksy.hzau.edu.cn/jgsz/tzgg.htm` 网页采集、GitHub raw 兜底）、Hash 去重与更新检测、SQLite 本地缓存离线可读、30 分钟增量同步+force 强制、6 分类+订阅过滤、单源失败隔离、待通知队列幂等标记。
 - 任务 F：AI Gateway 客户端边界（7 类能力路由、HTTPS 校验、密钥加密与脱敏、超时/重试/配额/幂等/临时文件生命周期、OpenAI 兼容后端）。
 
 ## 六、未完成 / 阻塞 / 已知限制（截至 alpha111 更新）
@@ -99,7 +99,7 @@ plugin:yuketang
 
 1. 微信同机自动授权：无微信开放平台 App SDK 资质，仅支持 app-web 扫码 + 6 位动态码兜底。
 2. 雨课堂 `totp/bind/*`、`totp/verify`、`/pc/web_login` 字段以现有代码/文档为准，仍需真实账号真机实测；50201/50202 分支同理。
-3. 学校官网首页（`www.hzau.edu.cn`）实测已无「通知公告」区，`HzauSchoolNoticeAdapter` 会按失败处理并保留旧缓存；有效公告源为本科生院 tzgg.htm + 小U云端 announcements.json。
+3. 学校官网首页（`www.hzau.edu.cn`）已无「通知公告」区，官网公告源已下线；当前公告源为本科生院 tzgg.htm + 小U云端 announcements.json。
 4. 真实 AI 模型请求需用户在设置页填自己的 HTTPS 兼容服务与 Key；仓库单测只验证到本机 HTTP 桩的请求/解析。
 5. ASR 引擎已接 Gateway，但还没有录音/回放音频转写的 UI 入口（回放接口未确认音频地址，不伪造）。
 6. 公告云端采集是 GitHub Actions 定时（4 小时一次），不是实时推送。

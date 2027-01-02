@@ -5,7 +5,7 @@
 ## 一、后端模块（单进程、单数据库，不拆微服务）
 
 1. **notice-collector**：定时（建议 30 分钟）拉取各公告源 → 各源独立 Adapter → 解析 → 去重（url/SHA-256 fingerprint）→ 写库 `notices(id, source_id, source_name, title, url, summary, published_at, fetched_at, fingerprint, category, updated_at)` → 暴露 `GET /api/v1/notices?since=<fetchedAt>&source=&category=` 增量接口；单源异常只记源状态（`notice_sources(id, last_ok_at, last_error)`），不影响其它源。
-   - 源清单：学校官网 `https://www.hzau.edu.cn/`、本科生院（教务处）`https://bksy.hzau.edu.cn/jgsz/tzgg/11.htm`（网页列表采集，仅 `/info/` 详情链接）、GitHub raw 兜底 `announcements.json`。抓取需遵守 robots/合理频率（≥30 分钟/源，正文访问并发 ≤2，2MB 上限，UA 标明小U）。
+   - 源清单：本科生院（教务处）`https://bksy.hzau.edu.cn/jgsz/tzgg.htm`（网页列表采集，仅 `/info/` 详情链接）、GitHub raw 兜底 `announcements.json`。学校官网首页无公告区，已不接入。抓取需遵守 robots/合理频率（≥30 分钟/源，正文访问并发 ≤2，2MB 上限，UA 标明小U）。
 2. **ai-orchestrator**：提交异步任务 `POST /api/v1/ai/tasks`（能力：OCR/ASR/SUMMARY/SEARCH/RAG_QA/NOTES/ASSIGNMENT_PARSE；幂等键 `Idempotency-Key`）→ 入队 → worker 调模型/OCR/ASR → 结果写库 → `GET /api/v1/ai/tasks/{id}` 返回状态/结果。文件走 `POST /api/v1/files` 上传，对象存储或本地卷，TTL 到期定时删除。
 3. **content-index**：课件页/转写片段全文索引（服务端可用 SQLite FTS5 或 PostgreSQL 全文），提供 RAG 检索片段（带 documentId/pageIndex/时间锚点），模型回答必须附来源。
 

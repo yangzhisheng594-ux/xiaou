@@ -107,38 +107,6 @@ internal fun noticeFingerprint(title: String, url: String, summary: String): Str
 internal fun canonicalNoticeUrl(raw: String): String =
     raw.trim().substringBefore('#').substringBefore('?').trimEnd('/').lowercase()
 
-/** 学校官网通知公告源：复用现有 schoolNoticeFeed 解析器，解析失败返回 Failure。 */
-class HzauSchoolNoticeAdapter(
-    private val url: String = "https://www.hzau.edu.cn/",
-) : NoticeSourceAdapter {
-    override val id: String = "hzau-www"
-    override val name: String = "学校官网"
-
-    override suspend fun fetch(nowMs: Long): NoticeFetchResult {
-        val html = noticeHttpGet(url) ?: return NoticeFetchResult.Failure("学校官网不可达（需校园网或 aTrust）")
-        val parsed = schoolNoticeFeed(html) ?: return NoticeFetchResult.Failure("学校官网页面结构无法识别")
-        val items = parsed.mapNotNull { a ->
-            val link = a.sourceUrl.ifBlank { a.linkUrl }
-            if (a.title.isBlank() || link.isBlank() || !verifiedNoticeUrl(link)) return@mapNotNull null
-            val key = canonicalNoticeUrl(link)
-            NoticeItem(
-                id = "hzau:$key",
-                sourceId = id,
-                sourceName = name,
-                title = a.title.trim(),
-                url = link,
-                summary = a.content.take(200),
-                publishedAt = a.date,
-                fetchedAt = nowMs,
-                fingerprint = noticeFingerprint(a.title.trim(), key, a.content.take(200)),
-                category = classifyNotice(a.title, a.content),
-                notified = false,
-            )
-        }
-        return NoticeFetchResult.Success(items)
-    }
-}
-
 /** 小U 云端静态公告源（GitHub raw announcements.json）：仅作兜底补充，不算官方自动采集。 */
 class CloudFeedNoticeAdapter(
     private val urls: List<String> = listOf(
@@ -379,7 +347,7 @@ data class NoticeSyncSummary(
 class AnnouncementSyncRepository(
     context: Context,
     private val adapters: List<NoticeSourceAdapter> = listOf(
-        HzauSchoolNoticeAdapter(), BksyNoticeAdapter(), CloudFeedNoticeAdapter(),
+        BksyNoticeAdapter(), CloudFeedNoticeAdapter(),
     ),
     private val dao: NoticeDao = SqliteNoticeDao(context),
     private val subscriptionStore: NoticeSubscriptionStore = NoticeSubscriptionStore(context),
