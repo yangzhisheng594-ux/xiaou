@@ -1,14 +1,14 @@
 {
-  "version": "0.1.0-alpha117",
-  "title": "小U 0.1.0-alpha117 · 人偶去灰底 + 课表小节网格",
-  "notes": "小U 0.1.0-alpha117 · 人偶去灰底 + 课表小节网格\n1）去掉人偶点按/长按时染出的灰色方底与浅色光晕，人偶透明贴合页面，按压只保留 Q 弹反馈。\n2）课表改为小节网格（与「狮山有你」一致）：一行一小节，两格一节大课，连堂课跨上下两格；空白大节仍先点变灰出「+」、再点添加，默认两节连堂。\n3）含 alpha116：3D 小人偶四态 + 雨课堂去白底。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha117",
-  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha117/xiaou-0.1.0-alpha117.apk",
-  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha117/xiaou-0.1.0-alpha117.apk",
+  "version": "0.1.0-alpha118",
+  "title": "小U 0.1.0-alpha118 · 课表点格去灰块 + 极简全屏添课",
+  "notes": "小U 0.1.0-alpha118 · 课表点格去灰块 + 极简全屏添课\n1）点课表空白格时只出现圆弧角灰底「+」，不再出现旁边矩形按压灰块/水波纹。\n2）点灰格后不再从底部弹出复杂表单，改为仿「狮山有你」的极简全屏添课页：从右侧快速滑入拉满全屏，课程名 / 教室 / 教师 / 周数 / 节数清晰分行。\n3）底部「更多编辑」保留颜色、自定义色、备注、多时间段与删除课程等高级功能；任意填一项即可保存，默认两节连堂不变。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha118",
+  "apkUrl": "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha118/xiaou-0.1.0-alpha118.apk",
+  "fallbackApkUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha118/xiaou-0.1.0-alpha118.apk",
   "mirrors": [
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha117/xiaou-0.1.0-alpha117.apk"
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha118/xiaou-0.1.0-alpha118.apk"
   ],
-  "sha256": "a428f735d6d7b1be8b7ed1f7ee3ad7b113cd16701aa3d20951a4066c9d2bf2bb",
-  "sizeBytes": 33573091,
+  "sha256": "33c4d0132d6677a4b638da0f7ff8a1f004a5a8d72c67b69d2e282a34ac77db2b",
+  "sizeBytes": 33581283,
   "forced": false
 }

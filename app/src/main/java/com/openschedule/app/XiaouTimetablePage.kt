@@ -760,12 +760,14 @@ private fun WeekCanvas(
                         val taken = blocks.any { it.slot.startPeriod <= to && from <= it.slot.endPeriod }
                         if (!taken) {
                             val loading = preloadCell == (day to big)
+                            val tapSource = remember(day, big) { MutableInteractionSource() }
                             Box(
                                 Modifier
                                     .offset(y = rowHeight * (from - 1))
                                     .width(laneW)
                                     .height(rowHeight * spanCells)
-                                    .clickable(role = Role.Button) { onEmptyClick(day, from) },
+                                    // 不要默认矩形水波纹：点击反馈只由圆弧角灰格「+」承担
+                                    .clickable(interactionSource = tapSource, indication = null, role = Role.Button) { onEmptyClick(day, from) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (loading) {
