@@ -1161,15 +1161,21 @@ private val MEM_THEMES = listOf(
 )
 
 private enum class MemDifficulty(val id: String, val label: String, val pairs: Int) {
-    EASY("easy", "低难度", 8),
+    EASY("easy", "低难度", 4),
     NORMAL("normal", "中等难度", 8),
     HARD("hard", "高难度", 12),
 }
 
 private fun memoryBestKey(themeId: String, difficultyId: String): String =
-    "best_memory_${themeId}_$difficultyId"
+    "best_memory_${themeId}_${if (difficultyId == MemDifficulty.EASY.id) "easy_v2" else difficultyId}"
 
 private data class MemoryRound(val deck: List<MemCard>, val pairs: List<MemPair>)
+
+private fun memoryLowFace(pair: MemPair): MemFace {
+    val aCjk = pair.a.text.count { it.code in 0x4E00..0x9FFF }
+    val bCjk = pair.b.text.count { it.code in 0x4E00..0x9FFF }
+    return if (aCjk > bCjk) pair.a else pair.b
+}
 
 private fun buildMemoryRound(theme: MemTheme, difficulty: MemDifficulty): MemoryRound {
     val deck = ArrayList<MemCard>(24)
@@ -1185,9 +1191,10 @@ private fun buildMemoryRound(theme: MemTheme, difficulty: MemDifficulty): Memory
     val chosen = theme.pairs.shuffled().take(difficulty.pairs)
     chosen.forEachIndexed { i, p ->
         if (difficulty == MemDifficulty.EASY) {
-            // 低难度：只认同一面，例如 CH4 ↔ CH4
-            deck += MemCard(i, p.a)
-            deck += MemCard(i, p.a)
+            // 低难度：4 对 8 张，只配中文名，不考化学式辨认
+            val face = memoryLowFace(p)
+            deck += MemCard(i, face)
+            deck += MemCard(i, face)
         } else {
             deck += MemCard(i, p.a)
             deck += MemCard(i, p.b)
@@ -1226,8 +1233,8 @@ private fun MemoryGame(onBack: () -> Unit) {
     val allThemes = remember(packs) { MEM_THEMES + packs.map { it.toMemTheme() } }
     var themeId by rememberSaveable { mutableStateOf(MEM_THEMES.first().id) }
     val theme = allThemes.firstOrNull { it.id == themeId } ?: MEM_THEMES.first()
-    var difficultyId by rememberSaveable { mutableStateOf(MemDifficulty.NORMAL.id) }
-    val difficulty = MemDifficulty.entries.firstOrNull { it.id == difficultyId } ?: MemDifficulty.NORMAL
+    var difficultyId by rememberSaveable { mutableStateOf(MemDifficulty.EASY.id) }
+    val difficulty = MemDifficulty.entries.firstOrNull { it.id == difficultyId } ?: MemDifficulty.EASY
     var roundData by remember { mutableStateOf(buildMemoryRound(theme, difficulty)) }
     val deck = roundData.deck
     var open by remember { mutableStateOf<List<Int>>(emptyList()) }
@@ -1352,7 +1359,7 @@ private fun MemoryGame(onBack: () -> Unit) {
                 GameSound.play(Sfx.COIN, 0.55f)
                 haptics.tick()
                 lastMatched = if (difficulty == MemDifficulty.EASY) {
-                    roundData.pairs.getOrNull(pairId)?.a?.text
+                    roundData.pairs.getOrNull(pairId)?.let { memoryLowFace(it).text }
                 } else {
                     memoryPairSummary(roundData, pairId)
                 }
@@ -1449,7 +1456,7 @@ private fun MemoryGame(onBack: () -> Unit) {
         }
         Text(
             when (difficulty) {
-                MemDifficulty.EASY -> "低难度：同一张牌两张配对"
+                MemDifficulty.EASY -> "低难度：4 对 8 张，中文名同面配对"
                 MemDifficulty.NORMAL -> "中等难度：正面 ↔ 背面对照"
                 MemDifficulty.HARD -> "高难度：12 对，24 张牌"
             },
