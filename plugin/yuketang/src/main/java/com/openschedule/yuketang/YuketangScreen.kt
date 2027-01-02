@@ -55,6 +55,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.openschedule.core.ui.XiaouLoader
 import com.openschedule.core.ui.XiaouLoading
+import com.openschedule.core.data.AiCapability
+import com.openschedule.core.data.AiCredentialStore
+import com.openschedule.core.data.AiGateway
+import com.openschedule.core.data.AiGatewayOcrProvider
+import com.openschedule.core.data.AiResult
+import com.openschedule.core.data.AiTaskRequest
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -1160,6 +1166,9 @@ private fun PresentationPane(
     var pageTexts by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var editingPage by remember { mutableStateOf<Int?>(null) }
     var pageDraft by remember { mutableStateOf("") }
+    val aiOcrStore = remember { AiCredentialStore(context) }
+    val aiOcrGateway = remember(aiOcrStore) { AiGateway(aiOcrStore, ocrProvider = AiGatewayOcrProvider(aiOcrStore)) }
+    var ocrBusyPage by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(presentation.id, reload) {
         pageTexts = withContext(Dispatchers.IO) {
             runCatching {
@@ -1255,6 +1264,50 @@ private fun PresentationPane(
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            TextButton(
+                                enabled = ocrBusyPage == null,
+                                onClick = {
+                                    ocrBusyPage = s.index
+                                    scope.launch {
+                                        // 先走本机离线 OCR（ML Kit，免费秒出）；识别不出再走设置里自配的 AI 视觉模型（需模型支持图片）。
+                                        val outcome = withContext(Dispatchers.IO) {
+                                            val bytes = runCatching { LecturePipeline.slideImage(client, s.cover) }.getOrNull()
+                                            if (bytes == null) return@withContext null to "课件图片下载失败，请检查网络后重试"
+                                            val local = runCatching { LocalSlideOcrEngine.recognize(bytes) }.getOrNull()
+                                            if (!local.isNullOrBlank()) return@withContext local to null
+                                            val r = runCatching {
+                                                aiOcrGateway.execute(AiTaskRequest(capability = AiCapability.OCR, images = listOf(bytes)))
+                                            }.getOrElse { AiResult.Failure("", AiCapability.OCR, "ERROR", it.message ?: "AI 识别失败") }
+                                            when (r) {
+                                                is AiResult.Success -> r.text to null
+                                                is AiResult.Failure -> null to r.message
+                                            }
+                                        }
+                                        val (text, errMsg) = outcome
+                                        if (text.isNullOrBlank()) {
+                                            ocrBusyPage = null
+                                            Toast.makeText(context, "识别失败：${errMsg ?: "没有识别到文字"}", Toast.LENGTH_LONG).show()
+                                            return@launch
+                                        }
+                                        val doc = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                LecturePipeline.saveSlidePageText(
+                                                    lectureStore, courseId, lessonId, presentation.id,
+                                                    presentation.title.ifBlank { "雨课堂课件" }, s.index, text,
+                                                    SlideTextSource.OCR,
+                                                )
+                                            }.getOrNull()
+                                        }
+                                        ocrBusyPage = null
+                                        if (doc != null) {
+                                            pageTexts = doc.pages.filter { it.text.isNotBlank() }.associate { it.pageIndex to it.text }
+                                            Toast.makeText(context, "已识别第 ${s.index} 页", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "文字已识别但保存失败", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                            ) { Text(if (ocrBusyPage == s.index) "识别中…" else "识别文字", fontSize = 12.sp) }
                             TextButton(onClick = { editingPage = s.index; pageDraft = manual }) {
                                 Text(if (manual.isBlank()) "补充文字" else "改文字", fontSize = 12.sp)
                             }

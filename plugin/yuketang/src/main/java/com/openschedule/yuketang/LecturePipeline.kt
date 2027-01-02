@@ -1,9 +1,16 @@
 package com.openschedule.yuketang
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.openschedule.core.data.AiCapability
 import com.openschedule.core.data.AiCredentialStore
 import com.openschedule.core.data.AiGateway
+import com.openschedule.core.data.AiGatewayAsrProvider
 import com.openschedule.core.data.AiResult
 import com.openschedule.core.data.AiTaskRequest
 import okhttp3.Request
@@ -14,7 +21,10 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.zip.Inflater
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * 雨课堂课件 / 回放统一资源模型与处理管线。
@@ -143,6 +153,48 @@ fun interface SpeechRecognizerEngine {
 
 object UnavailableSpeechRecognizer : SpeechRecognizerEngine {
     override suspend fun transcribe(audio: File): List<TranscriptSegment>? = null
+}
+
+/**
+ * 本机离线 OCR：ML Kit 中日文 + 英文文字识别（模型随包内置，不联网、不用配 key）。
+ * 给雨课堂课件页图做「识别文字」：解码失败或识别不出返回 null。
+ */
+object LocalSlideOcrEngine : SlideOcrEngine {
+    private val chinese: TextRecognizer by lazy {
+        TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+    }
+    private val latin: TextRecognizer by lazy {
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+
+    override suspend fun recognize(imageBytes: ByteArray): String? {
+        val bitmap = runCatching { BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size) }.getOrNull() ?: return null
+        return try {
+            val image = InputImage.fromBitmap(bitmap, 0)
+            val c = runCatching { read(chinese, image) }.getOrNull().orEmpty().trim()
+            val l = runCatching { read(latin, image) }.getOrNull().orEmpty().trim()
+            val merged = when {
+                c.isBlank() -> l
+                l.isBlank() -> c
+                else -> {
+                    val extra = l.lineSequence().map { it.trim() }.filter { it.length >= 2 && it !in c }.toList()
+                    if (extra.isEmpty()) c else c + "\n" + extra.joinToString("\n")
+                }
+            }
+            merged.trim().takeIf { it.isNotBlank() }
+        } finally {
+            runCatching { bitmap.recycle() }
+        }
+    }
+
+    private suspend fun read(recognizer: TextRecognizer, image: InputImage): String =
+        suspendCancellableCoroutine { cont ->
+            recognizer.process(image).addOnCompleteListener { task ->
+                if (!cont.isActive) return@addOnCompleteListener
+                if (task.isSuccessful) cont.resume(task.result?.text.orEmpty())
+                else cont.resumeWithException(task.exception ?: IllegalStateException("OCR failed"))
+            }
+        }
 }
 
 /** 外部 AI 回答器（可接小U内置模型）；返回 null 时回退到抽取式回答，始终附来源。 */
@@ -398,7 +450,7 @@ object LecturePipeline {
     /** 雨课堂课件在文本库里的文档 id（同一份课件多页共用一篇文档）。 */
     internal fun slideDocId(presentationId: String): String = "slides:$presentationId"
 
-    /** 人工补充/修改某页文字并写入课件文本库（同一份课件按页合并覆盖）。 */
+    /** 人工补充/修改某页文字并写入课件文本库（同一份课件按页合并覆盖）；OCR 结果传入 source = OCR。 */
     fun saveSlidePageText(
         store: LectureContentStore,
         courseId: String,
@@ -407,11 +459,15 @@ object LecturePipeline {
         title: String,
         pageIndex: Int,
         text: String,
+        source: SlideTextSource = SlideTextSource.MANUAL,
     ): LectureDocument {
         val docId = slideDocId(presentationId)
         val existing = store.documents().firstOrNull { it.id == docId }
-        return store.saveDocument(mergeManualPageText(existing, docId, courseId, lessonId, title, pageIndex, text))
+        return store.saveDocument(mergeManualPageText(existing, docId, courseId, lessonId, title, pageIndex, text, source))
     }
+
+    /** 下载某页课件原图（OCR 用）；失败返回 null。 */
+    suspend fun slideImage(client: YktClient, cover: String): ByteArray? = fetchSlideBytes(client, cover)
 
     private fun fetchSlideBytes(client: YktClient, cover: String): ByteArray? {
         val url = when {
@@ -435,7 +491,7 @@ object LecturePipeline {
     }
 }
 
-/** 人工补充单页文字后的课件文档（纯函数）：同课件按页合并，其余页原样保留；清空文字则回退为 NONE。 */
+/** 人工补充或 OCR 写入单页文字后的课件文档（纯函数）：同课件按页合并，其余页原样保留；清空文字则回退为 NONE。 */
 internal fun mergeManualPageText(
     existing: LectureDocument?,
     docId: String,
@@ -444,6 +500,7 @@ internal fun mergeManualPageText(
     title: String,
     pageIndex: Int,
     text: String,
+    source: SlideTextSource = SlideTextSource.MANUAL,
 ): LectureDocument {
     val oldPages = existing?.pages.orEmpty()
     val maxIndex = maxOf(pageIndex, oldPages.maxOfOrNull { it.pageIndex } ?: 0)
@@ -454,7 +511,7 @@ internal fun mergeManualPageText(
             DocumentPage(
                 pageIndex = idx,
                 text = clean,
-                source = if (clean.isBlank()) SlideTextSource.NONE else SlideTextSource.MANUAL,
+                source = if (clean.isBlank()) SlideTextSource.NONE else source,
                 imageHash = old?.imageHash,
             )
         } else {
@@ -501,6 +558,22 @@ internal class GatewayLectureAnswerer(context: Context) : LectureAnswerer {
             AiTaskRequest(capability = AiCapability.RAG_QA, prompt = question, text = payload),
         )
         return (result as? AiResult.Success)?.text
+    }
+}
+
+/**
+ * 用小U AI 网关（设置里自配的 OpenAI 兼容服务 /audio/transcriptions）转写整段音频。
+ * 未配置或失败返回 null；接口不返回分段时间戳，整段记成一个 [0, durationMs] 片段，不虚构时间。
+ */
+internal class GatewaySpeechRecognizer(context: Context) : SpeechRecognizerEngine {
+    private val store = AiCredentialStore(context.applicationContext)
+    private val gateway = AiGateway(store, asrProvider = AiGatewayAsrProvider(store))
+
+    override suspend fun transcribe(audio: File): List<TranscriptSegment>? {
+        val result = gateway.execute(AiTaskRequest(capability = AiCapability.ASR, audioFile = audio))
+        val text = (result as? AiResult.Success)?.text?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        return listOf(TranscriptSegment(id = "asr:${audio.name}", lessonId = "", startMs = 0L, endMs = 0L, text = text, source = "ASR"))
     }
 }
 

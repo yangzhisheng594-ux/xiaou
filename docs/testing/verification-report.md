@@ -1,60 +1,53 @@
-# 测试与验收报告（2027-01-02，Windows 本机）
+# 测试与验收报告（2027-01-02，alpha111 基线，Windows 本机）
 
-环境：`JAVA_HOME=D:\Tools\jdk\jdk-25.0.5.1+2`，Gradle 全部 `--offline`，仓库 `D:\work\xiaou-dual`。
+环境：`JAVA_HOME=D:\Tools\jdk\jdk-25.0.5.1+2`，`ANDROID_HOME=D:\Android\Sdk`，Gradle `--offline --no-build-cache`，worktree `D:\work\xiaou-aigw`。
 
-## 一、已执行的命令与真实结果
+## 一、已执行的命令与真实结果（alpha111）
 
-| 命令 | 结果 |
+| 任务 | 结果 |
 |---|---|
-| `:plugin:yuketang:compileDebugKotlin` | 通过（exit 0） |
-| `:core:data:testDebugUnitTest` | 通过（共 87 条，0 失败） |
-| `:app:compileSheetDebugKotlin` / `:app:compilePocketDebugKotlin` | 均通过（exit 0） |
-| `:app:testSheetDebugUnitTest` | 通过（118 条，0 失败） |
-| `:app:assembleSheetDebug` | BUILD SUCCESSFUL（约 4 分钟） |
-| `:app:assemblePocketDebug` + `:app:testPocketDebugUnitTest` | BUILD SUCCESSFUL（exit 0）；pocket 单测 118 条，0 失败；产物 `app/build/outputs/apk/pocket/debug/app-pocket-debug.apk`（约 71MB） |
-| `python scripts/verify_android.py` | 失败：脚本调用 `:app:assembleDebug`，双 flavor 下歧义；未修改该脚本，改用上表 Gradle 任务 |
+| `:core:data:testDebugUnitTest` | 101 条，0 失败 |
+| `:plugin:yuketang:testDebugUnitTest` | 14 条，0 失败 |
+| `:app:testSheetDebugUnitTest` | 118 条，0 失败 |
+| `:app:testPocketDebugUnitTest` | 118 条，0 失败 |
+| `:app:assembleSheetRelease` / `:app:assemblePocketRelease` | BUILD SUCCESSFUL（4 分 38 秒） |
+| Release 签名 | `zipalign -p 4` + `apksigner`（debug.keystore），`aapt2 dump badging` 核对 versionCode 148 / 0.1.0-alpha111 |
 
-## 二、本次新增测试（全部为 JVM 单测，不依赖真实服务）
+## 二、本轮新增测试（全部 JVM 单测）
 
-- `app/.../CampusTaskBCTest.kt`（10 条）：`isCasLoginUrl`、`isEnrollSystemHost`、`classifyWebViewError`、`classifyHttpError`、`EnrollGuideRepository.current` 版本字段、`sanitizeDiagnosticUrl`、`buildDiagnosticReport` 完整性+脱敏、`summarizeCampusDiagnosis` 三档、`isCasRedirect`、`CampusServiceRegistry` 覆盖全部访问类别。
-- `core/data/.../NoticeSyncTest.kt`（3 条）：`mergeNotices` 去重/更新/保留已读已通知、`canonicalNoticeUrl`、`noticeFingerprint`。
-- `core/data/.../AiGatewayTest.kt`（9 条）：HTTPS/Key/模型校验、日志脱敏、Key 掩码、重试策略与退避、配额滑动窗口、幂等缓存 LRU、临时文件 TTL 清理、各能力系统提示词、公告分类。
+- `core/data/.../AiBackendHttpTest.kt`（7 条）：用本机回环 HTTP 桩验证 `OpenAiCompatibleBackend`：chat 请求体（model / system+user messages / Bearer 头）与回复解析、vision 的 `image_url` base64 data URL、transcribe 的 multipart（model + file 文件名）、非 2xx 返回 `HTTP xxx`、坏 JSON 返回「模型返回格式无法解析」、content 数组解析、图片 MIME 识别。
+- `plugin/yuketang/.../YuketangAuthTest.kt`（8 条）：RFC 6238 SHA1 官方向量 6 组（8 位码）、6 位码、30 秒步长与 stepOffset、密钥小写/空格/填充容错、空密钥报错、otpauth 二维码 secret 提取、OCR 文本按 OCR 来源合并并保留人工页、OCR 页可被全文检索命中。
+- 沿用：`core/data` 的 `AiGatewayTest`、`CasTgcExpiryTest`、`NoticeSyncTest` 等；`plugin:yuketang` 的 `LecturePipelineTest`（6 条）；app 双 flavor 各 118 条。
 
 ## 三、Mock 与真实测试的区分
 
-- 上述单测全部是纯函数/本地存储策略测试，**没有**访问雨课堂/CAS/AI 服务，不能证明真实协议连通。
-- 公告 `BksyNoticeAdapter` 的列表 URL `https://bksy.hzau.edu.cn/jgsz/tzgg/11.htm` 来源为 2027-01-02 公开搜索结果，未在真机/本机 HTTP 实测解析出条目；首次真机同步需看 `lastSummary` 的源状态。
-- `OpenAiCompatibleBackend` 未发过真实请求，仅代码路径审查。
+- 单测不访问雨课堂 / CAS / 真实 AI 服务；AI 后端只验证到本机 HTTP 桩的请求与解析，真实模型请求需要用户在「设置 → AI 模型服务」填自己的 HTTPS 服务地址与 Key。
+- `scripts/collect_notices.py` 本机对真实页面 `https://bksy.hzau.edu.cn/jgsz/tzgg.htm` 跑通：解析 18 条通知（2026-09 ~ 2026-12），`--dry-run` 不改文件。
+- GitHub Actions `notices.yml` 首次运行结果见该次 Actions 运行记录（提交 announcements.json 到 main）。
 
-## 四、真机验证步骤（需用户执行，提供证据后闭环）
+## 四、真机验收步骤（用户执行）
 
-### A. 雨课堂登录
-1. 装 `sheet` 包（`com.youyou.xiaou`），断网→进雨课堂→点登录：应显示网络错误可重试，不静默卡等待。
-2. 联网打开二维码，用微信扫码并在微信内确认：登录页应依次显示“等待扫码→已验证，正在换取会话→校验会话”，成功后进课程列表。
-3. 若服务端要求 TOTP：页面出现 6 位动态码输入框；输入官方验证器当前码，点击“验证动态码”应进入会话校验并成功；若提示需绑定 TOTP，按官方端完成绑定后再登。
-4. 二维码过期等待或刷新：应显示已过期并能重新获取，不重复扫码。
-5. 杀进程/旋转屏幕/断网后再恢复：重新进入登录页不应复用失效 pending；已登录 session 在有效期内直接进课程。
-6. 证据：各阶段截图 + `logcat -s Xiaou`/崩溃日志（不要发 sessionid/TOTP）。
+### A. 雨课堂课件「识别文字」（本轮核心）
+1. 装 sheet 包 → 进雨课堂 → 任一课程 → 课件 → 打开一份有页图的课件。
+2. 任意一页点「识别文字」：等 1–3 秒，页下应出现识别出的文字（按钮回到「识别文字」），提示「已识别第 N 页」。
+3. 返回课件页顶部「课件搜索 · 提问」→ 搜刚才识别出的关键词：应命中该页（来源标 OCR）。
+4. 断网后再点另一页「识别文字」：本机离线 OCR 仍应成功；若图片下载失败会提示「课件图片下载失败…」。
+5. 配了支持图片的 AI 模型时（设置 → AI 模型服务）：故意用一张纯图/超模糊图验证会走 AI 识图；未配置或模型不支持时提示「识别失败：…」。
 
-### B. CAS 门户 / 评教 / 选课
-1. 门户 `https://portal-paas.hzau.edu.cn/`：未登录状态点开，应显示“正在准备统一认证…”后直达门户业务页；不出现先跳 CAS 登录页再回跳的闪烁。
-2. 选课 `https://jyjx.hzau.edu.cn/personal-center`：进入选课系统后点右上工具栏「选课指南」，应弹出带 `v2027.01 · 更新 2027-01-02` 的指南。
-3. 评教：从教育教学在线进入评教入口，确认显示真实评教页面（不能只看门户成功）。
-4. 退出登录后重进 CAS 页：显示“统一认证已失效，请重新登录”而非白屏。
-5. 证据：3 个系统各自成功页截图（含地址栏/导航栏）+ 失败时错误分类文案。
+### B. 公告自动采集
+1. 打开通知中心/公告页：本科生院来源应能看到最新通知（2026-12-29 表彰通知、12-23 计算机等级考试报名等）。
+2. 订阅了分类时：新公告应发汇总系统通知（首次只建基线不打扰）。
 
-### C. 网络诊断
-1. 校园网下：打开「网络状态」→「网络诊断」→ 一键检测，8 项服务应给出 DNS/HTTPS/HTTP/CAS/业务页/耗时/错误码/最近成功时间；复制报告应不含 TGC/Cookie/学号。
-2. 切 4G/校外：需 aTrust 服务应标红并说明需 aTrust，公网服务仍绿，不因一次探测把全部服务判为可用。
-3. 证据：诊断页截图 + 复制的报告文本。
+### C. AI 模型服务（alpha108 起）
+1. 设置 → AI 模型服务：填 HTTPS 地址 / Key / 模型名，保存后显示掩码；清除配置后课件问答回退摘录式回答。
 
-### D. 公告 / 课件 / AI（当前代码层，未接 UI 的项仅需验证已接部分）
-- 公告：暂无 UI 接线，验证方式为后续接入后看 `AnnouncementSyncRepository.lastSummary` 三源状态；当前可单测验证。
+### D. 回归（alpha109/110 已有）
+1. 课表：空白格点一下 → 灰色「+」预载画面 → 导入教务课表。
+2. 公告订阅 6 类开关；雨课堂登录（扫码 → 若 50201 输入 6 位动态码）；CAS 门户/选课/评教直达；网络诊断 8 项。
 
 ## 五、仍未覆盖的测试缺口
 
-- 雨课堂认证状态机/50201/50202/TOTP/Session 恢复（`pollLogin` 依赖 OkHttp 静态 client 与 Android 环境）；
-- CAS Cookie 策略与 TGC 过期判断（`CampusAccountStore` 未抽纯函数）；
-- WebView 导航状态机（只能仪器测试）；
-- Transcript 时间轴/检索/PDF 文本层（`LecturePipeline` 在 plugin 模块，未建 test 目录）；
-- 双 flavor 真机对比（仅编译与 JVM 单测）。
+- 雨课堂 `pollLogin` 长轮询（依赖 OkHttp 静态 client，只能真机验）；
+- WebView 导航状态机（只能仪器/真机测）；
+- 真实 AI 模型（需用户自配 Key）；
+- ASR 转写没有 UI 入口，只有 `GatewaySpeechRecognizer` 代码路径与单测级验证。

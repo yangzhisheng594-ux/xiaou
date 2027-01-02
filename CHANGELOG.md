@@ -3,6 +3,14 @@
 小U 版本规则：`0.1.0-alphaN`，versionCode 单调递增。中间版本不建标签，只记在这里与对应 Release 说明；标签只留发布版。
 早期 alpha01–alpha59 共 49 个标签与 Release 已于 2026-12-31 清理（git 历史仍可追溯），各模块里程碑见 [docs/reports/2026-12-31-多窗口并行开发复盘.md](docs/reports/2026-12-31-多窗口并行开发复盘.md) 第 2.3 节。
 
+## v0.1.0-alpha111（2027-01-02）· 课件离线 OCR + 公告自动采集 + AI 识图/转写接线 · versionCode 148
+
+- 雨课堂课件页每页新增「识别文字」：先走本机 ML Kit 离线 OCR（中日英，免费不联网），识别不出再走设置里自配的 AI 视觉模型（image_url base64）；结果按页写入课件文本库（source=OCR），可直接被「课件搜索 · 提问」检索到
+- AI Gateway 补上 OCR/ASR 提供方：`AiGatewayOcrProvider`（多模态 chat）、`AiGatewayAsrProvider`（`/audio/transcriptions` multipart）；`GatewaySpeechRecognizer` 把转写结果接成时间轴片段
+- 公告自动采集：新增 GitHub Actions 定时任务 `notices.yml` + `scripts/collect_notices.py`，每 4 小时抓本科生院通知公告（`bksy.hzau.edu.cn/jgsz/tzgg.htm`）合并写入 `announcements.json`；App 内公告源的列表页同步改为 tzgg.htm
+- 单测：新增 `AiBackendHttpTest`（本机 HTTP 桩验证 chat/vision/transcribe 请求体与解析）、`YuketangAuthTest`（RFC 6238 TOTP 向量、二维码 secret 提取、OCR 页合并与检索）
+- 文档：更新架构审计报告未完成清单与测试验收报告
+
 ## v0.1.0-alpha110（2027-01-02）· 课表白网格点按预载导入 · versionCode 147
 
 - 课表平时显示白色网格（空课表也一样）：去掉空态大按钮和常驻加号，空白格保持白的

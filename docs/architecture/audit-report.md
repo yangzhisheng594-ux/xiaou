@@ -83,16 +83,26 @@ plugin:yuketang
 - 任务 E：多源 Adapter（学校官网、本科生院/教务处 `https://bksy.hzau.edu.cn/jgsz/tzgg/11.htm` 网页采集、GitHub raw 兜底）、Hash 去重与更新检测、SQLite 本地缓存离线可读、30 分钟增量同步+force 强制、6 分类+订阅过滤、单源失败隔离、待通知队列幂等标记。
 - 任务 F：AI Gateway 客户端边界（7 类能力路由、HTTPS 校验、密钥加密与脱敏、超时/重试/配额/幂等/临时文件生命周期、OpenAI 兼容后端）。
 
-## 六、未完成 / 阻塞 / 已知限制（如实）
+## 六、未完成 / 阻塞 / 已知限制（截至 alpha111 更新）
 
-1. 微信同机自动授权：无微信开放平台 App SDK 资质，无法实现合法 OAuth 回调；仅支持 app-web 扫码 + 6 位动态码兜底。
-2. 雨课堂 `totp/bind/*`、`totp/verify`、`/pc/web_login` 字段以现有代码/文档为准，尚未用真实账号在真机走通；若协议字段不同需按实测调整。
-3. `CampusAccountStore.ensureCasTgc()` 仍未做 TGC 过期时间判断（仅 `casSsoUrl` 换票失败时清空重登一次）；CAS 二次验证失败会抛错给 UI。
-4. 任务 A 状态机/50201/50202/TOTP/Session 恢复、CAS Cookie 策略、WebView 导航状态、Transcript 时间轴尚无 JVM 单测（相关逻辑依赖 OkHttp/Android 静态对象或位于 plugin 模块未抽纯函数）。
-5. OCR/ASR 仅接口与 Gateway 路由，未接离线或云端引擎；`LecturePipeline` 未接雨课堂 UI；`AiGateway` 未接设置页 UI。后端（公告采集服务 + AI 异步任务服务）仅交付设计与接口契约，本机无部署环境未实际部署。
-6. 新 `AnnouncementSyncRepository` 与旧 `AnnouncementStore`/通知中心尚未接线（避免破坏现有公告功能）；`TakePendingNotifications` 需通知中心调用后启用。
-7. `CampusBrowser` 目前以 `jyjx.hzau.edu.cn` 作为选课/评教统一入口判断；若评教独立域名需补充常量。
-8. `scripts/verify_android.py` 调用 `:app:assembleDebug` 在双 flavor 下报歧义（脚本自身问题），未修改。
+原 alpha106 遗留项的处理结果：
+
+- 第 3 条 TGC 过期：已实现。`CampusAccountStore` 解析 Set-Cookie 的 Max-Age/Expires 记录 TGC 过期时间，过期自动用学号密码重登（`CasTgcExpiryTest` 5 条）。
+- 第 4 条 单测缺口：已补 `plugin/yuketang` test（`LecturePipelineTest`、`YuketangAuthTest`：RFC 6238 TOTP 官方向量、二维码 secret 提取、OCR 页合并与检索）、`core:data` 的 `AiBackendHttpTest`（本机 HTTP 桩验证 chat / vision / transcribe 请求体与解析）、`CasTgcExpiryTest`、`NoticeSyncTest`。登录长轮询 `pollLogin` 仍依赖 OkHttp 静态 client，未做 JVM 单测。
+- 第 5 条 OCR/ASR/UI 接线：课件页每页「识别文字」= 本机 ML Kit 离线 OCR（`LocalSlideOcrEngine`）→ 识别不出再走 `AiGatewayOcrProvider`（OpenAI 兼容视觉模型 image_url data URL）；ASR 走 `AiGatewayAsrProvider`（`/audio/transcriptions` multipart）+ `GatewaySpeechRecognizer`；`LecturePipeline` 已接雨课堂课件页与课件问答（alpha109）；`AiGateway` 设置页已在 alpha108 上线。
+- 第 5 条 公告采集：`.github/workflows/notices.yml` 每 4 小时跑 `scripts/collect_notices.py`，抓本科生院通知公告 `https://bksy.hzau.edu.cn/jgsz/tzgg.htm` 合并写回 `announcements.json`（App 云端公告源）；`BksyNoticeAdapter` 默认列表页同步改为 tzgg.htm（原 `jgsz/tzgg/11.htm` 是 2026-09 的旧列表）。AI 异步任务服务仍未部署（无服务器环境，客户端侧 Gateway 可用）。
+- 第 6 条 公告管线：保留旧 `AnnouncementStore` + alpha109 公告订阅/新公告提醒；`AnnouncementSyncRepository` 未单独接 UI（alpha107 已把多源公告接入通知中心，两套未合并，仅作数据层）。
+- 第 7 条 评教域名：经查本科生院通知，原教务系统入口已并入「教育教学在线」`jyjx.hzau.edu.cn`，未查到独立评教域名，维持现有常量。
+- 第 8 条 `scripts/verify_android.py`：已重写支持 `--flavor sheet|pocket`。
+
+仍未完成 / 已知限制：
+
+1. 微信同机自动授权：无微信开放平台 App SDK 资质，仅支持 app-web 扫码 + 6 位动态码兜底。
+2. 雨课堂 `totp/bind/*`、`totp/verify`、`/pc/web_login` 字段以现有代码/文档为准，仍需真实账号真机实测；50201/50202 分支同理。
+3. 学校官网首页（`www.hzau.edu.cn`）实测已无「通知公告」区，`HzauSchoolNoticeAdapter` 会按失败处理并保留旧缓存；有效公告源为本科生院 tzgg.htm + 小U云端 announcements.json。
+4. 真实 AI 模型请求需用户在设置页填自己的 HTTPS 兼容服务与 Key；仓库单测只验证到本机 HTTP 桩的请求/解析。
+5. ASR 引擎已接 Gateway，但还没有录音/回放音频转写的 UI 入口（回放接口未确认音频地址，不伪造）。
+6. 公告云端采集是 GitHub Actions 定时（4 小时一次），不是实时推送。
 
 ## 七、维护指南
 

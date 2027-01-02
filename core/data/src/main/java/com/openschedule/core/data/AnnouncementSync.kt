@@ -180,7 +180,7 @@ class CloudFeedNoticeAdapter(
 
 /** 本科生院（教务处）通知公告网页采集：官方列表页无 RSS 时按固定频率抓取，只取 /info/ 详情链接。 */
 class BksyNoticeAdapter(
-    private val listUrl: String = "https://bksy.hzau.edu.cn/jgsz/tzgg/11.htm",
+    private val listUrl: String = "https://bksy.hzau.edu.cn/jgsz/tzgg.htm",
 ) : NoticeSourceAdapter {
     override val id: String = "hzau-bksy"
     override val name: String = "本科生院（教务处）"

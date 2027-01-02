@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -217,40 +218,141 @@ class OpenAiCompatibleBackend : AiChatBackend {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     override suspend fun chat(config: AiGatewayConfig, systemPrompt: String, userPrompt: String): AiBackendResponse =
-        withContext(Dispatchers.IO) {
-            val url = config.baseUrl.trimEnd('/') + "/chat/completions"
-            val body = buildJsonObject {
-                put("model", config.model)
-                put("messages", buildJsonArray {
-                    add(buildJsonObject { put("role", "system"); put("content", systemPrompt) })
-                    add(buildJsonObject { put("role", "user"); put("content", userPrompt) })
+        postJson(config, buildJsonObject {
+            put("model", config.model)
+            put("messages", buildJsonArray {
+                add(buildJsonObject { put("role", "system"); put("content", systemPrompt) })
+                add(buildJsonObject { put("role", "user"); put("content", userPrompt) })
+            })
+        }.toString())
+
+    /** 多模态识图（image_url data URL）：给支持视觉的兼容模型做 OCR；模型不支持图片时返回错误由上层提示。 */
+    suspend fun vision(config: AiGatewayConfig, systemPrompt: String, userPrompt: String, image: ByteArray): AiBackendResponse =
+        postJson(config, buildJsonObject {
+            put("model", config.model)
+            put("messages", buildJsonArray {
+                add(buildJsonObject { put("role", "system"); put("content", systemPrompt) })
+                add(buildJsonObject {
+                    put("role", "user")
+                    put("content", buildJsonArray {
+                        add(buildJsonObject { put("type", "text"); put("text", userPrompt) })
+                        add(buildJsonObject {
+                            put("type", "image_url")
+                            put("image_url", buildJsonObject {
+                                put("url", "data:${imageMimeType(image)};base64," + java.util.Base64.getEncoder().encodeToString(image))
+                            })
+                        })
+                    })
                 })
-            }.toString()
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 10_000
-                readTimeout = config.timeoutMs.toInt().coerceIn(5_000, 180_000)
-                doOutput = true
-                instanceFollowRedirects = false
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+            })
+        }.toString())
+
+    /** 语音转写：OpenAI 兼容 /audio/transcriptions（multipart 上传音频文件）。 */
+    suspend fun transcribe(config: AiGatewayConfig, audio: File): AiBackendResponse = withContext(Dispatchers.IO) {
+        val url = config.baseUrl.trimEnd('/') + "/audio/transcriptions"
+        val boundary = "----xiaou" + System.nanoTime()
+        val conn = openConnection(url, config, "multipart/form-data; boundary=$boundary")
+        try {
+            conn.outputStream.use { out ->
+                fun textPart(name: String, value: String) {
+                    out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray(Charsets.UTF_8))
+                }
+                textPart("model", config.model)
+                val fileName = audio.name.takeIf { it.isNotBlank() } ?: "audio.m4a"
+                out.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$fileName\"\r\nContent-Type: application/octet-stream\r\n\r\n".toByteArray(Charsets.UTF_8))
+                audio.inputStream().use { it.copyTo(out) }
+                out.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
             }
-            try {
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val status = conn.responseCode
-                val stream = if (status in 200..299) conn.inputStream else conn.errorStream
-                val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (status !in 200..299) return@withContext AiBackendResponse(status, null, "HTTP $status")
-                val text = runCatching {
-                    val root = json.parseToJsonElement(raw).jsonObject
-                    root["choices"]!!.jsonArray[0].jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
-                }.getOrNull()?.takeIf { it.isNotBlank() }
-                    ?: return@withContext AiBackendResponse(status, null, "模型返回格式无法解析")
-                AiBackendResponse(status, text)
-            } finally {
-                conn.disconnect()
-            }
+            readResponse(conn) { raw -> json.parseToJsonElement(raw).jsonObject["text"]?.jsonPrimitive?.content }
+        } finally {
+            conn.disconnect()
         }
+    }
+
+    private suspend fun postJson(config: AiGatewayConfig, body: String): AiBackendResponse = withContext(Dispatchers.IO) {
+        val conn = openConnection(config.baseUrl.trimEnd('/') + "/chat/completions", config, "application/json; charset=utf-8")
+        try {
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            readResponse(conn) { raw -> extractChatContent(raw, json) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun openConnection(url: String, config: AiGatewayConfig, contentType: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = config.timeoutMs.toInt().coerceIn(5_000, 180_000)
+            doOutput = true
+            instanceFollowRedirects = false
+            setRequestProperty("Content-Type", contentType)
+            setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+        }
+
+    private inline fun readResponse(conn: HttpURLConnection, parse: (String) -> String?): AiBackendResponse {
+        val status = conn.responseCode
+        val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+        val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) return AiBackendResponse(status, null, "HTTP $status")
+        val text = runCatching { parse(raw) }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: return AiBackendResponse(status, null, "模型返回格式无法解析")
+        return AiBackendResponse(status, text)
+    }
+}
+
+/** 解析 chat/completions 的回复文本：content 可为字符串或 [{type:text,text}] 数组；解析不了返回 null。 */
+internal fun extractChatContent(raw: String, json: Json = Json { ignoreUnknownKeys = true; isLenient = true }): String? {
+    val root = json.parseToJsonElement(raw).jsonObject
+    val content = root["choices"]!!.jsonArray[0].jsonObject["message"]!!.jsonObject["content"]!!
+    return when (content) {
+        is JsonPrimitive -> content.content
+        is JsonArray -> content.joinToString("") { part -> part.jsonObject["text"]?.jsonPrimitive?.content.orEmpty() }
+        else -> null
+    }
+}
+
+/** 按文件头猜图片 MIME（PNG/JPEG/WebP/GIF），猜不出按 png。 */
+internal fun imageMimeType(bytes: ByteArray): String = when {
+    bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() -> "image/png"
+    bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "image/jpeg"
+    bytes.size >= 12 && String(bytes, 0, 4, Charsets.ISO_8859_1) == "RIFF" && String(bytes, 8, 4, Charsets.ISO_8859_1) == "WEBP" -> "image/webp"
+    bytes.size >= 4 && String(bytes, 0, 4, Charsets.ISO_8859_1) == "GIF8" -> "image/gif"
+    else -> "image/png"
+}
+
+/**
+ * OCR 提供方：优先用本地离线 OCR（真机 ML Kit 中日文识别，不耗流量/无 key），失败或未装模块时回退到
+ * 用户自配的 OpenAI 兼容多模态模型（chat/completions 带 image_url）。两者都没有时返回 null。
+ */
+class AiGatewayOcrProvider(
+    private val store: AiCredentialStore,
+    private val backend: OpenAiCompatibleBackend = OpenAiCompatibleBackend(),
+    private val localOcr: (suspend (ByteArray) -> String?)? = null,
+) : AiOcrProvider {
+    override suspend fun recognize(image: ByteArray): String? {
+        localOcr?.let { local -> runCatching { local(image) }.getOrNull()?.trim()?.takeIf { it.isNotBlank() }?.let { return it } }
+        val config = store.load()
+        if (validateAiGatewayConfig(config) != null) return null
+        return backend.vision(
+            config,
+            "你是 OCR 文字识别助手。只输出图片里的文字，按阅读顺序分行；不翻译、不解释、不补全。",
+            "识别这张图片里的全部文字。",
+            image,
+        ).text?.trim()?.takeIf { it.isNotBlank() }
+    }
+}
+
+/** ASR 提供方：走 OpenAI 兼容 /audio/transcriptions（Whisper 类接口）。 */
+class AiGatewayAsrProvider(
+    private val store: AiCredentialStore,
+    private val backend: OpenAiCompatibleBackend = OpenAiCompatibleBackend(),
+) : AiAsrProvider {
+    override suspend fun transcribe(audio: File): String? {
+        val config = store.load()
+        if (validateAiGatewayConfig(config) != null) return null
+        return backend.transcribe(config, audio).text?.trim()?.takeIf { it.isNotBlank() }
+    }
 }
 
 /** 各能力的系统提示词：统一在此定义，避免 UI 层各自拼协议。 */
