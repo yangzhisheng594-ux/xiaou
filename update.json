@@ -1,15 +1,15 @@
 {
-  "version": "0.1.0-alpha111",
-  "title": "小U 0.1.0-alpha111 · 课件离线 OCR + 公告自动采集 + AI 识图/转写接线",
-  "notes": "小U 0.1.0-alpha111 · 课件离线 OCR + 公告自动采集 + AI 识图/转写接线\n1）雨课堂课件页每页新增「识别文字」：先走本机 ML Kit 离线 OCR（中日英，免费不联网），识别不出再走设置里自配的 AI 视觉模型；结果按页写入课件文本库，可直接被「课件搜索 · 提问」检索到。\n2）AI Gateway 补上 OCR/ASR 提供方：多模态识图（image_url）、语音转写（/audio/transcriptions multipart）。\n3）公告自动采集：新增 GitHub Actions 定时任务，每 4 小时抓本科生院通知公告写入云端公告源 announcements.json；App 内本科生院公告源列表页同步改为最新页。\n4）新增 AI 后端请求/解析单测与 TOTP 单测。",
-  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha111",
-  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha111/xiaou-0.1.0-alpha111.apk",
-  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha111/xiaou-0.1.0-alpha111.apk",
+  "version": "0.1.0-alpha112",
+  "title": "小U 0.1.0-alpha112 · 课表点空格＝手动添加该时间段课程",
+  "notes": "小U 0.1.0-alpha112 · 课表点空格＝手动添加该时间段课程\n1）修正点空白格误触发重新导入教务课表的毛病：点空白格改为打开「添加课程」弹层（等同右上角「+」），并自动预填点的那一天和那一大节（默认两节连堂）。\n2）点击后该格变灰出「+」作选中态，关掉弹层恢复白格；不再弹「已自动导入课表」提示。\n3）含 alpha111：雨课堂课件离线 OCR 识别、公告自动采集、AI 识图/转写接线。",
+  "pageUrl": "https://github.com/yangzhisheng594-ux/xiaou/releases/tag/v0.1.0-alpha112",
+  "apkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha112/xiaou-0.1.0-alpha112.apk",
+  "fallbackApkUrl": "https://gh-proxy.com/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha112/xiaou-0.1.0-alpha112.apk",
   "mirrors": [
-    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha111/xiaou-0.1.0-alpha111.apk",
-    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha111/xiaou-0.1.0-alpha111.apk"
+    "https://ghproxy.net/https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha112/xiaou-0.1.0-alpha112.apk",
+    "https://github.com/yangzhisheng594-ux/xiaou/releases/download/v0.1.0-alpha112/xiaou-0.1.0-alpha112.apk"
   ],
-  "sha256": "25c287ce668db3e350b8038d55ddcfdf9e88a5c7a23afbae25cd8d7775dd0968",
+  "sha256": "a582d497250506fbd809f52b030d18f95ca66ac03e3b5f1589efa19378422863",
   "sizeBytes": 32995331,
   "forced": false
 }
